@@ -7,7 +7,7 @@ export function objectKey(f){
  const folder=level.includes('btec')?'btec-applied-science':level.startsWith('t-level')?'t-level-science':
  level==='gcse'?'gcse-'+(subject==='maths'?'mathematics':subject):level+'-'+subject;
  const ext=f.file_name.split('.').pop().toLowerCase();
- if(!/^(pdf|docx?|pptx?|xlsx?|png|jpg|jpeg|webp)$/.test(ext))throw Error('Unsupported extension for R2');
+ if(!/^(pdf|docx?|pptx?|xlsx?|png|jpg|jpeg|webp|txt|md|odt)$/.test(ext))throw Error('Unsupported extension for R2');
  return [folder,slug(f.exam_board),slug(f.resource_category),randomUUID()+'.'+ext].join('/');
 }
 export function validKey(key){
@@ -16,7 +16,8 @@ export function validKey(key){
 const hmac=(k,s)=>createHmac('sha256',k).update(s).digest();
 export function sign(method,key,now=new Date(),env=process.env){
  if(!validKey(key)||!['PUT','GET','HEAD'].includes(method))throw Error('Invalid R2 request');
- const {R2_ACCOUNT_ID:id,R2_ACCESS_KEY_ID:access,R2_SECRET_ACCESS_KEY:secret}=env;
+ const clean=value=>String(value||'').trim().replace(/^["']|["']$/g,'').trim();
+ const id=clean(env.R2_ACCOUNT_ID),access=clean(env.R2_ACCESS_KEY_ID),secret=clean(env.R2_SECRET_ACCESS_KEY);
  if(!/^[0-9a-f]{32}$/.test(id||'')||!access||!secret)throw Error('R2 settings missing');
  const host=id+'.r2.cloudflarestorage.com',path='/'+bucket+'/'+key;
  const stamp=now.toISOString().replace(/[:-]|\.\d{3}/g,''),day=stamp.slice(0,8);
