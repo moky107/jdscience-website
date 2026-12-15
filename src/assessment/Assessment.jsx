@@ -41,7 +41,7 @@ export default function Assessment() {
   const [updatedAt,setUpdatedAt] = useState(null);
   const [approved,setApproved] = useState(false); const [jsonText,setJsonText] = useState('');
   async function checkAccess() {
-    try { const r = await api('GET'); setAI(!!r.aiConfigured); setAccess(r.authorised ? 'teacher' : 'login'); }
+    try { if(!await token()){setAccess('login');return;} const r = await api('GET'); setAI(!!r.aiConfigured); setAccess(r.authorised ? 'teacher' : 'login'); }
     catch(e) { setAccess('login'); setMessage(e.message); }
   }
   useEffect(() => { if (!isLocal) checkAccess(); }, []);
@@ -96,7 +96,7 @@ export default function Assessment() {
     resetCandidate();
     setTab('responses');
   })}>Next candidate with this scheme</button>;
-  async function login(e) {e.preventDefault(); await run(async()=>{const {error}=await supabase.auth.signInWithPassword({email,password}); if(error) throw error; setPassword(''); await checkAccess();});}
+  async function login(e) {e.preventDefault(); await run(async()=>{const {error}=await supabase.auth.signInWithPassword({email,password}); if(error) throw Error('Sign-in failed. Check your details or try again later. Printable worksheets are still available.'); setPassword(''); await checkAccess();});}
   async function loadRecords() {
     const {data,error}=await supabase.from('assessment_records').select('id, title, updated_at, payload').order('updated_at',{ascending:false}).limit(100);
     if(error) throw error; setRecords(data || []);
@@ -183,8 +183,25 @@ export default function Assessment() {
     setDecisions(d=>({...d,...next})); setApproved(false); setConsent(false); setMessage('Suggestions ready. Review every point before approval.');
   }
   const total=totals(scheme,answers,decisions);
-  if(access==='loading') return <div className="assess">Checking teacher access…</div>;
-  if(access==='login') return <div className="assess ac-login"><a href="/">← JD Science</a><section><h1>Assessment Centre</h1><p>Sign in with an authorised teacher account.</p><form onSubmit={login}><label>Email<input type="email" value={email} onChange={e=>setEmail(e.target.value)} required /></label><label>Password<input type="password" value={password} onChange={e=>setPassword(e.target.value)} required /></label><button disabled={busy}>Sign in</button></form><p role="status">{message}</p></section></div>;
+  if(access==='loading'||access==='login') return <main className="assess ac-entry">
+    <div className="ac-top"><a href="/"><img src="/jdscience-logo.webp" width="50" alt=""/>JD Science</a></div>
+    <div className="ac-hero">
+      <small>TEACHER TOOLS</small>
+      <h2>Assessment Centre</h2>
+      <p>Create a worksheet, choose the writing space and print a class set. No account needed.</p>
+      <a className="ac-paper" href="/assessment/worksheet">Create a printable worksheet →</a>
+    </div>
+    <section>
+      <h2>Teacher sign-in</h2>
+      <p>Authorised teachers can mark responses, save assessments and download feedback.</p>
+      {access==='loading'?<p>Checking teacher access…</p>:<form onSubmit={login}>
+        <label>Email<input type="email" autoComplete="email" value={email} onChange={e=>setEmail(e.target.value)} required /></label>
+        <label>Password<input type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} required /></label>
+        <button className="primary" disabled={busy}>Sign in</button>
+      </form>}
+      <p role="status">{message}</p>
+    </section>
+  </main>;
   return <main className="assess" inert={busy} aria-busy={busy}>
     <div className="ac-top"><a href="/"><img src="/jdscience-logo.webp" width="50" alt=""/>JD Science</a>
       {access==='demo' ? <small>Demo · synthetic data only · clears on refresh</small> :

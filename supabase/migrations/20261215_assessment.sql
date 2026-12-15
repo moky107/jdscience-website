@@ -16,7 +16,7 @@ create table if not exists public.assessment_records (
   updated_at timestamptz not null default now()
 );
 alter table public.assessment_records enable row level security;
-revoke all on public.assessment_records from anon;
+revoke all on public.assessment_records from anon, authenticated;
 grant select, insert, update, delete on public.assessment_records to authenticated;
 drop policy if exists assessment_owner on public.assessment_records;
 create policy assessment_owner on public.assessment_records for all to authenticated

@@ -44,7 +44,7 @@ export default function Worksheet({sheet,setSheet,scheme}) {
   return <section className="worksheet">
     <h2>Printable worksheet</h2>
     <p>Create an A4 student copy with space to write. Only the title, instructions, numbered questions and marks appear alongside blank name, class and date fields.</p>
-    <button onClick={()=>replace(fromScheme(scheme))}>Copy current assessment questions</button>
+    {scheme && <button onClick={()=>replace(fromScheme(scheme))}>Copy current assessment questions</button>}
     <button onClick={()=>replace(blankSheet())}>Start blank</button>
     <label>Worksheet title<input maxLength={120} value={sheet.title} onChange={e=>update({title:e.target.value})} placeholder="e.g. Acids and carbonates"/></label>
     <label>Instructions (optional)<textarea maxLength={1000} value={sheet.instructions} onChange={e=>update({instructions:e.target.value})} placeholder="Show your working and include units."/></label>

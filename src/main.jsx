@@ -3,7 +3,8 @@ import { createRoot } from "react-dom/client";
 import "./styles.css";
 
 const assessment = /^\/assessment\/?$/.test(window.location.pathname);
-const page = assessment ? import("./assessment/Assessment.jsx") : import("./App.jsx");
+const worksheet = /^\/assessment\/worksheet\/?$/.test(window.location.pathname);
+const page = worksheet ? import('./assessment/PublicWorksheet.jsx') : assessment ? import("./assessment/Assessment.jsx") : import("./App.jsx");
 page.then(({ default: App }) => {
   createRoot(document.getElementById("root")).render(
     <React.StrictMode><App /></React.StrictMode>
