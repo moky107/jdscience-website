@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {available,studentView,validate,summary} from '../api/assessment.js';
+import {available,studentView,validate,summary} from '../api/_lib/assessment.js';
 const q={id:'1',type:'MCQ',prompt:'Symbol for sodium',options:['Na','S'],answer:'Na',marks:1};
 const second={id:'2',type:'Calculation',prompt:'2+2',options:[],answer:'4',marks:2};
 const t={opens:'2026-01-01T10:00:00Z',closes:'2026-01-01T11:00:00Z',kind:'Exam',questions:[q,second],scheme:'secret'};
