@@ -1,6 +1,7 @@
+import {download} from './_lib/r2Resources.js';
 import { createClient } from '@supabase/supabase-js';
 import { handleShopAdminRequest, wantsShopAdminRequest } from './_lib/shopHandlers.js';
-import { handleResourceUploadRequest, wantsResourceUploadRequest } from './_lib/resourceUpload.js';
+import { createResourceUploadClient, handleResourceUploadRequest, wantsResourceUploadRequest } from './_lib/resourceUpload.js';
 import { handleAdminAnalyticsRequest, wantsAdminAnalyticsRequest } from './_lib/analyticsHandlers.js';
 import { handleFeaturedVideoAdminRequest, wantsFeaturedVideoAdminRequest } from './_lib/featuredVideos.js';
 import { parseRequestBody, safeTrim } from './_lib/tutors.js';
@@ -49,6 +50,10 @@ function normalizePost(body) {
 }
 
 export default async function handler(req, res) {
+  if (req.method === 'GET' && req.query?.jdResource) {
+    try { return await download(createResourceUploadClient(), req.query.jdResource, res); }
+    catch { return res.status(503).end(); }
+  }
   if (req.method !== 'POST') {
     res.setHeader('Allow', 'POST');
     return res.status(405).json({ error: 'Method not allowed' });
