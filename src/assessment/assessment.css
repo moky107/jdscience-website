@@ -1,0 +1,20 @@
+.assess { box-sizing:border-box; max-width:1000px; margin:0 auto; padding:24px; color:#192d40; background:#f6f8fb; min-height:100vh; font-family:system-ui,sans-serif; line-height:1.5 }
+.assess * { box-sizing:border-box }
+.assess header,.assess section,.assess article,.assess fieldset,.assess details { background:white; border:1px solid #d1dce7; border-radius:12px; padding:18px; margin:12px 0 }
+.assess header { background:#123452; color:white }
+.assess header a { color:#d4edff }
+.assess h1,.assess h2,.assess h3 { line-height:1.25; margin:0 0 12px; color:inherit }
+.assess nav { display:flex; flex-wrap:wrap; gap:8px; position:sticky; top:0; background:#f6f8fb; padding:8px 0; z-index:1 }
+.assess button { border:1px solid #8aa2b8; border-radius:8px; padding:9px 14px; margin:4px 2px; background:white; color:#15334f; cursor:pointer; font:inherit }
+.assess button[aria-current=page],.assess .primary { background:#12629a; color:white; border-color:#12629a }
+.assess button:disabled { opacity:.55; cursor:not-allowed }
+.assess label { display:block; margin:10px 0; font-weight:550 }
+.assess input:not([type=checkbox]),.assess textarea,.assess select { display:block; width:100%; padding:9px; border:1px solid #9aafc1; border-radius:6px; color:#192d40; background:white; font:inherit; margin-top:4px }
+.assess textarea { min-height:75px; resize:vertical }
+.assess input[type=checkbox] { width:18px; height:18px; vertical-align:middle }
+.assess .notice { background:#e0f0fa; color:#123452; border-radius:8px; padding:12px }
+.assess blockquote { border-left:4px solid #7da9c6; padding:8px 14px; background:#f1f6fa; margin:12px 0; white-space:pre-wrap }
+.assess summary { cursor:pointer; font-weight:600 }
+.assess :focus-visible { outline:3px solid #e79d31; outline-offset:2px }
+@media(max-width:600px) { .assess { padding:10px } .assess header,.assess section,.assess article,.assess fieldset { padding:12px } }
+@media print { .assess nav,.assess button,.assess footer,.assess details { display:none } }

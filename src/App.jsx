@@ -3467,6 +3467,7 @@ function AdminDashboard({ onClose, onSiteLogout, section = "bookings", onSection
           </nav>
         </div>
         <div className="stack-on-mobile" style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <a href="/assessment" style={{ padding: "8px 14px", borderRadius: 8, border: "1px solid #dbeafe", background: "#eff6ff", color: "#1d4ed8", textDecoration: "none", fontWeight: 700 }}>Assessment workspace</a>
           {activeSection === "bookings" && (
             <button onClick={() => load(password)} disabled={loading} style={{ padding: "8px 14px", borderRadius: 8, border: "1px solid #e2e8f0", background: "#fff", cursor: "pointer", fontWeight: 700 }}>{loading ? "Refreshing…" : "↻ Refresh"}</button>
           )}
