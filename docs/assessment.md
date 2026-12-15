@@ -31,3 +31,7 @@ Use anonymous class codes and assessment titles. The Supabase index contains the
 Classes group saved work by code. Results use the most recent 100 saved records and calculate the mean of approved percentages grouped by class code and title. Reports open approved assessments for text feedback downloads. Reuse scheme clears prior candidate data.
 
 Database and R2 operations are separate. Investigate cleanup warnings and reconcile retained versions against the current index before deleting anything. Removing a teacher account does not automatically purge R2 objects. Establish a retention process before using real student data.
+
+## Paper worksheets
+
+Choose Printable worksheet on the dashboard. Start blank or copy the current assessment questions, then edit the student copy independently. Marks are optional and each question supports 0–16 ruled lines. Check the preview for any answers typed into the question text itself. Download the A4 PDF or print it from the PDF viewer. Some browsers require allowing pop-ups or selecting Print in the viewer. Worksheet drafts are held in memory and cleared on sign-out or reload. Creating a PDF does not require AI, a marking scheme, or a storage upload.

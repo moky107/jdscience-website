@@ -1,3 +1,5 @@
+import Worksheet from './Worksheet.jsx';
+import {blankSheet} from './worksheet.js';
 import {Dashboard,Library,sections} from './Centre.jsx';
 import React, { useEffect, useState } from 'react';
 import { supabase } from '../supabaseClient';
@@ -25,6 +27,7 @@ async function imageData(file) {
   return canvas.toDataURL('image/jpeg',0.82);
 }
 export default function Assessment() {
+  const [sheet,setSheet]=useState(blankSheet);
   const [classCode,setClassCode]=useState('');
   const [ai,setAI]=useState(false);
   const [access,setAccess] = useState(isLocal ? 'demo' : 'loading');
@@ -185,12 +188,13 @@ export default function Assessment() {
   return <main className="assess" inert={busy} aria-busy={busy}>
     <div className="ac-top"><a href="/"><img src="/jdscience-logo.webp" width="50" alt=""/>JD Science</a>
       {access==='demo' ? <small>Demo · synthetic data only · clears on refresh</small> :
-        <button onClick={()=>run(async()=>{const {error}=await supabase.auth.signOut();if(error)throw error;resetCandidate();setClassCode('');setScheme(demoScheme());setRecords([]);setTab('dashboard');setAccess('login');})}>Sign out</button>}
+        <button onClick={()=>run(async()=>{const {error}=await supabase.auth.signOut();if(error)throw error;resetCandidate();setClassCode('');setScheme(demoScheme());setRecords([]);setSheet(blankSheet());setTab('dashboard');setAccess('login');})}>Sign out</button>}
     </div>
-    {tab!=='dashboard' && <nav aria-label="Assessment stages">{Object.entries({dashboard:'Dashboard',scheme:'Scheme',responses:'Responses',review:'Review',library:'Library'}).map(([t,label])=><button key={t} aria-current={tab===t?'page':undefined} onClick={()=>go(t)}>{label}</button>)}</nav>}
+    {tab!=='dashboard' && <nav aria-label="Assessment stages">{Object.entries({dashboard:'Dashboard',scheme:'Scheme',responses:'Responses',review:'Review',library:'Library',worksheet:'Worksheet'}).map(([t,label])=><button key={t} aria-current={tab===t?'page':undefined} onClick={()=>go(t)}>{label}</button>)}</nav>}
     {message && <p role="status" className="notice">{message}</p>}
     {tab==='dashboard' && <Dashboard {...{records,go,start,scheme,total,approved,ai}} open={r=>run(()=>openRecord(r))}/>}
     {tab in sections && <Library key={tab} tab={tab} records={records} open={(r,reuse)=>run(()=>openRecord(r,reuse))} remove={r=>run(()=>deleteRecord(r))}/>}
+    {tab==='worksheet' && <Worksheet {...{sheet,setSheet,scheme}}/>}
     {tab==='scheme' && <section><h2>1. Marking scheme</h2><label>Scheme paper reference (if available)<input value={scheme.reference||''} onChange={e=>changeScheme({...scheme,reference:e.target.value})} placeholder="e.g. P67521A"/></label><label>Assessment title<input value={scheme.title} onChange={e=>changeScheme({...scheme,title:e.target.value})}/></label>
       {scheme.questions.map((q,i)=><article key={q.id}><label>Question label<input value={q.label} onChange={e=>updateQ(i,{label:e.target.value})}/></label>
         <label>Question text<textarea value={q.prompt} onChange={e=>updateQ(i,{prompt:e.target.value})}/></label>
@@ -210,6 +214,7 @@ export default function Assessment() {
       </details>
       {access==='teacher' && ai && <details><summary>Extract a scheme from a PDF or image with AI</summary><input type="file" accept="application/pdf,image/jpeg,image/png,image/webp" onChange={e=>{setConsent(false);setSchemeFile(e.target.files[0]);}}/><label><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/> I have permission to send this material to the AI provider.</label><button disabled={busy||!consent} onClick={()=>run(importAI)}>Extract and replace scheme</button></details>}
       <button className="primary" onClick={()=>run(async()=>{validateScheme(scheme);setTab('responses');})}>Continue to responses</button>
+      <button onClick={()=>go('worksheet')}>Create a printable worksheet</button>
     </section>}
     {tab==='responses' && <section><h2>2. Student responses</h2>
       <label>Student paper reference (if available)<input value={paperReference} onChange={e=>{setPaperReference(e.target.value);setApproved(false);}}/></label>

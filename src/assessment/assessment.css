@@ -56,3 +56,10 @@ body:has(.assess) {background:#f5f9fa}
 .assess fieldset {min-width:0}
 @media(max-width:800px){.ac-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.assess{padding:12px 16px 48px}.ac-hero svg[viewBox="0 0 240 190"]{display:none}.ac-hero p{max-width:100%}.assess .ac-hero{padding:24px}.assess nav{gap:3px}.assess nav button{font-size:13px;padding:7px;margin:1px}}
 @media(max-width:540px){.ac-grid{grid-template-columns:1fr;gap:10px}.assess .ac-grid button:not(.ac-current){padding:15px 35px 15px 72px}.ac-grid i{position:absolute;left:16px}.ac-arrow{right:12px}.ac-top small{font-size:11px}.ac-top a{font-size:16px}.assess .ac-top img{width:34px}.assess nav{position:static}}
+
+.assess .ws-actions,.assess .ws-fields {display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.assess .ws-actions button {display:inline-flex;align-items:center;gap:8px}
+.assess .ws-fields label {flex:1 1 145px}
+.assess .ac-hero .ws-actions {max-width:65%}
+.assess .ac-hero .ws-actions button+button {color:white;background:transparent;border:1px solid #98cec8}
+@media(max-width:800px){.assess .ac-hero .ws-actions{max-width:none}}

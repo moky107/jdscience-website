@@ -1,5 +1,5 @@
 import React, {useState} from 'react';
-import {ArrowUpRight, BookOpen, ChartColumn, FileCheck2, ScanText, Users, ArrowRight} from 'lucide-react';
+import {Printer, ArrowUpRight, BookOpen, ChartColumn, FileCheck2, ScanText, Users, ArrowRight} from 'lucide-react';
 import {totals} from './engine.js';
 
 export const sections = {
@@ -22,7 +22,8 @@ export function Dashboard({records,go,start,scheme,total,approved,open,ai}) {
       <small>TEACHER DASHBOARD</small>
       <h2>Assessment Centre</h2>
       <p>Prepare a paper, mark responses and share feedback.</p>
-      <button onClick={start}>New assessment <ArrowRight size={18}/></button>
+      <div className="ws-actions"><button onClick={start}>New assessment <ArrowRight size={18}/></button>
+        <button onClick={()=>go('worksheet')}><Printer size={18}/> Printable worksheet</button></div>
       <svg viewBox="0 0 240 190" aria-hidden="true">
         <circle cx="120" cy="95" r="83" fill="#177673"/>
         {[0,60,120].map(a=><ellipse key={a} cx="120" cy="95" rx="114" ry="44" transform={'rotate('+a+' 120 95)'} stroke="#84d7c9" fill="none"/>)}
