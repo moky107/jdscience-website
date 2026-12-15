@@ -1,4 +1,4 @@
-import { validateScheme } from '../src/assessment/engine.js';
+import { validateScheme } from '../../src/assessment/engine.js';
 
 const obj = properties => ({type:'object',properties,required:Object.keys(properties),additionalProperties:false});
 const str = {type:'string'};

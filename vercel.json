@@ -1,6 +1,5 @@
 {
   "functions": {
-    "api/assessment-ai.js": { "maxDuration": 60 },
     "api/education-posts.js": {
       "maxDuration": 60,
       "includeFiles": "content/{lessons,shop/btec-hsc-unit2-walkthroughs}/**"
@@ -139,6 +138,7 @@
     }
   ],
   "rewrites": [
+    { "source": "/api/assessment-ai", "destination": "/api/education-posts?kind=assessment-ai" },
     { "source": "/api/analytics-event", "destination": "/api/education-posts?kind=analytics-event" },
     { "source": "/api/teacher-marking-scheme", "destination": "/api/education-posts?kind=teacher-marking-scheme" },
     { "source": "/api/password-recovery", "destination": "/api/education-posts?kind=password-recovery" },
