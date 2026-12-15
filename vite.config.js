@@ -1,3 +1,34 @@
+import { sign as signR2, uploaded as uploadedR2 } from './api/_lib/r2Resources.js';
+
+// A single private sentinel, never listed in the teaching resource catalogue.
+async function verifyResourceStorage() {
+  if (process.env.VERCEL_ENV !== 'production' && process.env.VERCEL_GIT_COMMIT_REF !== 'r2-resource-storage') return;
+  if (process.env.JD_RESOURCE_STORAGE !== 'r2') return;
+  const key = 'worksheets/system/verification/0f7c631a-71a9-47fe-b704-279fe16faacd.txt';
+  const body = 'JD Science R2 storage verification';
+  let stage = 'configuration';
+  try {
+    const request = (method, options = {}) => fetch(signR2(method, key), {
+      method, redirect: 'error', signal: AbortSignal.timeout(12000), ...options
+    });
+    stage = 'check';
+    const head = await request('HEAD');
+    if (head.status === 404) {
+      stage = 'write';
+      const put = await request('PUT', {body, headers:{'Content-Type':'text/plain','If-None-Match':'*'}});
+      if (!put.ok && put.status !== 412) throw Error();
+    } else if (!head.ok) throw Error();
+    stage = 'read';
+    const read = await request('GET');
+    if (!read.ok || await read.text() !== body || !await uploadedR2(key,body.length)) throw Error();
+    stage = 'privacy';
+    const anon = await fetch(signR2('GET',key).split('?')[0], {redirect:'error',signal:AbortSignal.timeout(12000)});
+    if (![400,401,403,404].includes(anon.status)) throw Error();
+    console.log('JD private R2 check passed');
+  } catch {
+    throw Error('JD private R2 check failed at '+stage);
+  }
+}
 import fs from "node:fs";
 import path from "node:path";
 import { defineConfig } from "vite";
@@ -221,6 +252,7 @@ export default defineConfig({
     servePublicHtml("/terms", "public/terms/index.html"),
     servePublicHtml("/about", "public/about/index.html"),
     localAnalyticsApi(),
+    {name:"verify-resource-storage",apply:"build",buildStart:verifyResourceStorage},
     react(),
   ],
   envPrefix: ["VITE_", "NEXT_PUBLIC_"],
