@@ -1,0 +1,133 @@
+<!doctype html><html lang="en-GB"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>JD Science | Assessment studio</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f6fa;color:#122945;font:16px/1.55 system-ui}header{background:#102946;color:white;border-bottom:4px solid #e4b653;padding:21px 6%;display:flex;justify-content:space-between;align-items:center}b{color:#ffda80}main{margin:32px auto;padding:0 4%;max-width:1180px}section,article{background:white;border:1px solid #d6e0ea;padding:clamp(15px,3vw,30px);border-radius:17px;margin:16px 0}h1,h2,p{margin:0 0 12px}h1{font-size:clamp(26px,4vw,39px);letter-spacing:-1px}h2{font-size:19px}p,small{color:#526781}strong{color:#086b61}button,input,textarea,select{font:inherit;border-radius:9px;padding:11px;border:1px solid #aabbcd;color:inherit;background:white;max-width:100%}input,textarea{width:100%;margin:6px 0}button{font-weight:650;cursor:pointer;margin:5px 6px 5px 0}button:hover{border-color:#087a70}button:disabled{opacity:.5}.primary{background:#066b62;color:white;border:1px solid #066b62;padding:12px 22px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}label{font-weight:600;display:block}input[type=file]{border:2px dashed #abc0cf;background:#f6fafe;padding:22px 12px;font-weight:400}iframe{width:100%;height:67vh;border:1px solid #cedae6;border-radius:12px}aside{position:sticky;top:8px;align-self:start}time{background:#102946;color:white;padding:9px 16px;border-radius:10px;font-weight:bold}nav{position:sticky;top:0;background:#f3f6fa;padding:14px 0;z-index:1}article{overflow-wrap:anywhere}textarea{min-height:92px}a{color:#066b62}[hidden]{display:none!important}@media(max-width:740px){.grid{grid-template-columns:1fr}aside{position:static}iframe{height:45vh}}
+</style>
+<header><span><b>JD</b> SCIENCE &nbsp; / &nbsp; Assessment studio</span><span>Local preview</span></header>
+<main>
+<div id="setup">
+<h1>Set an assessment</h1>
+<p>Try the learner experience on this device. Nothing is published or saved after you close the page.</p>
+<section><h2>1 &nbsp; Choose the activity</h2>
+<div class="grid"><label>Activity<select id="mode" style="width:100%;margin-top:6px"><option>Homework</option><option>Exam</option></select></label>
+<label id="duration" hidden>Duration in minutes<input id="mins" type="number" min="1" max="600" value="60"></label></div>
+<p id="hint"></p></section>
+<section><h2>2 &nbsp; Add your PDFs</h2><div class="grid">
+<label>Question paper<input type="file" id="paper" accept=".pdf"></label>
+<label>Mark scheme<input type="file" id="scheme" accept=".pdf"></label></div>
+<p>Use a paper you have permission to share. The complete PDFs stay in your browser. Automatic reading needs internet access to load PDF.js.</p>
+<button class="primary" id="read">Prepare assessment →</button><button id="demo">Try a sample chemistry paper</button>
+<p role="status" id="status"></p></section></div>
+<div id="stage"></div></main>
+<script>
+const $=id=>document.getElementById(id), stage=$('stage')
+const esc=v=>String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+let exam=false, urls=[], rows=[], answers=[], timer, end, submitted, title
+$('mode').onchange=()=>{
+ exam=$('mode').value==='Exam'
+ $('duration').hidden=!exam
+ $('hint').textContent=exam?'The timer starts when you begin. Answers appear when time runs out.':'No timer. Learners see the correct answers as soon as they submit.'
+}
+$('mode').onchange()
+function reset(){
+ clearInterval(timer);urls.forEach(u=>URL.revokeObjectURL(u));urls=[]
+ stage.innerHTML='';$('setup').hidden=false;$('status').textContent='';scrollTo(0,0)
+}
+function viewer(i){
+ return urls[i]?'<a target="_blank" rel="noopener" href="'+urls[i]+'">Open '+(i?'mark scheme':'question paper')+' in a new tab ↗</a><iframe title="'+(i?'Mark scheme':'Paper')+'" src="'+urls[i]+'"></iframe>':''
+}
+async function lines(file){
+ const base='https://cdn.jsdelivr.net/npm/pdfjs-dist@5.6.205/build/'
+ const pdf=await import(base+'pdf.min.mjs')
+ pdf.GlobalWorkerOptions.workerSrc=base+'pdf.worker.min.mjs'
+ const doc=await pdf.getDocument({data:await file.arrayBuffer(),isEvalSupported:false}).promise
+ let result=[]
+ for(let p=1;p<=doc.numPages;p++){
+ const page=await doc.getPage(p), data=await page.getTextContent()
+ let y, line=''
+ for(const item of data.items){
+ if(!item.str)continue
+ if(Math.abs(y-item.transform[5])>3){result.push(line.trim());line=''}
+ line+=item.str+' ';y=item.transform[5]
+ }
+ result.push(line.trim())
+ }
+ await doc.destroy()
+ return result
+}
+function numbered(list){
+ const map=new Map()
+ for(const line of list){
+ const m=line.match(/^(?:Q\s*)?(\d{1,3}(?:\s*\([a-z0-9]+\))*)(?:[.:)]|\s|–|-)+(.+)/i)
+ if(m&&!map.has(m[1]))map.set(m[1].replaceAll(' ','').toLowerCase(),m[2].trim())
+ }
+ return map
+}
+$('read').onclick=async()=>{
+ const files=[$('paper').files[0],$('scheme').files[0]]
+ if(files.some(f=>!f||!f.name.toLowerCase().endsWith('.pdf'))){$('status').textContent='Choose both PDF files first.';return}
+ $('read').disabled=$('demo').disabled=true;$('status').textContent='Matching question numbers…'
+ urls=files.map(f=>URL.createObjectURL(f));title=files[0].name.slice(0,-4)
+ rows=[]
+ try{
+ const [qs,ms]=(await Promise.all(files.map(lines))).map(numbered)
+ for(const [n,q] of qs)if(ms.has(n))rows.push([n,q,ms.get(n),false])
+ }catch{}
+ $('read').disabled=$('demo').disabled=false
+ review()
+}
+$('demo').onclick=()=>{
+ title='GCSE Chemistry · Quick check'
+ rows=[['1','What is the chemical symbol for sodium?','Na',true],['2','What is the pH of pure water at 25 °C?','7',true],['3','Why does a higher temperature increase the rate of reaction?','Particles collide more often and a greater proportion of collisions have enough energy to overcome the activation energy.',false]]
+ review()
+}
+function review(){
+ $('setup').hidden=true
+ stage.innerHTML='<h1>Check the assessment</h1><p>'+esc(title)+' · '+$('mode').value+'</p><section>'+(urls.length?'<div class="grid">'+viewer(0)+viewer(1)+'</div><h2>'+rows.length+' possible matches</h2><p>Only numbered, single-line entries can be paired automatically. Scans, tables and complex layouts may need manual entry. Compare every part with both PDFs. Add missing items or use one answer booklet and review against the full scheme.</p>':'')+'<div id="items"></div><button id="add">+ Add question</button></section><button onclick="reset()">Back to setup</button><button class="primary" id="begin">Begin learner preview →</button><p id="warning" role="alert"></p>'
+ function add([n,q,a,auto]){
+ const el=document.createElement('article')
+ el.innerHTML='<label>Question number<input value="'+esc(n)+'"></label><label>Question or paper reference<textarea>'+esc(q)+'</textarea></label><label>Correct answer or marking guidance<textarea>'+esc(a)+'</textarea></label><select aria-label="Marking method"><option>Teacher review</option><option>Exact match · 1 mark</option></select> <button>Remove</button>'
+ el.querySelector('select').selectedIndex=auto?1:0
+ el.querySelector('button').onclick=()=>el.remove();$('items').append(el)
+ }
+ rows.forEach(add)
+ if(!rows.length)add(['Paper','Number your answers as shown in the paper.','See the full mark scheme alongside your response.',false])
+ $('add').onclick=()=>add(['','','',false])
+ $('begin').onclick=()=>{
+ rows=Array.from($('items').children,el=>[...Array.from(el.querySelectorAll('input,textarea'),x=>x.value.trim()),!!el.querySelector('select').selectedIndex])
+ if(!rows.length||rows.some(r=>r.slice(0,3).includes(''))){$('warning').textContent='Complete each field or remove the empty question.';return}
+ if(exam&&(!$('mins').value||!$('mins').checkValidity())){$('warning').textContent='Go back and set a duration of 1 to 600 whole minutes.';return}
+ start()
+ }
+ scrollTo(0,0)
+}
+function start(){
+ submitted=false;end=Date.now()+Number($('mins').value)*60000
+ stage.innerHTML='<h1>'+esc(title)+'</h1><nav>'+$('mode').value+' &nbsp; <time id="clock">Untimed</time></nav><div class="'+(urls.length?'grid':'')+'">'+(urls.length?'<aside>'+viewer(0)+'</aside>':'')+'<div>'+rows.map(([n,q])=>'<article><label>'+esc(n)+' · '+esc(q)+'<textarea placeholder="Your answer"></textarea></label></article>').join('')+'<button class="primary" id="finish">Submit answers</button></div></div>'
+ $('finish').onclick=finish
+ function tick(){
+ const s=Math.max(0,Math.ceil((end-Date.now())/1000))
+ $('clock').textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0')
+ if(!s){clearInterval(timer);if(!submitted)finish();else results()}
+ }
+ if(exam){timer=setInterval(tick,250);tick()}
+ scrollTo(0,0)
+}
+function finish(){
+ submitted=true;answers=Array.from(stage.querySelectorAll('textarea'),x=>x.value.trim())
+ if(exam&&Date.now()<end)stage.innerHTML='<h1>Answers submitted</h1><p>Keep this tab open. The correct answers will appear when the exam finishes.</p><time id="clock">…</time>'
+ else results()
+ scrollTo(0,0)
+}
+function results(){
+ clearInterval(timer)
+ let total=0,score=0
+ const cards=rows.map(([n,q,a,auto],i)=>{
+ const correct=answers[i]===a
+ if(auto){total++;if(correct)score++}
+ return '<article><h2>'+esc(n)+' · '+esc(q)+'</h2><small>Your answer</small><p>'+esc(answers[i]||'No response')+'</p><strong>Correct answer / guidance</strong><p>'+esc(a)+'</p>'+(auto?(correct?'Correct · 1/1':'No exact match · 0/1'):'Teacher review required')+'</article>'
+ }).join('')
+ stage.innerHTML='<h1>Review your answers</h1><p>'+(total?'Exact-match score: '+score+' / '+total+' · ':'')+(rows.length-total)+' awaiting review</p><div class="'+(urls.length?'grid':'')+'">'+(urls.length?'<aside>'+viewer(1)+'</aside>':'')+'<div>'+cards+'</div></div><button onclick="reset()">Set another assessment</button>'
+ scrollTo(0,0)
+}
+</script></html>
