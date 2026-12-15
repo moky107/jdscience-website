@@ -1,3 +1,4 @@
+import {objectKey,sign,uploaded} from './r2Resources.js';
 import { createClient } from '@supabase/supabase-js';
 import { parseRequestBody, safeTrim, slugify } from './tutors.js';
 
@@ -146,6 +147,10 @@ export async function probeResourcesBucket(supabase) {
 }
 
 export async function prepareResourceUpload(supabase, fields) {
+  if (process.env.JD_RESOURCE_STORAGE === 'r2') {
+    const key = objectKey(fields);
+    return {ok:true,storage_path:'r2:'+key,signedUrl:sign('PUT',key)};
+  }
   const bucket = await probeResourcesBucket(supabase);
   if (!bucket.exists) {
     return { ok: false, status: 503, error: bucket.error };
@@ -185,12 +190,16 @@ export async function completeResourceUpload(supabase, body) {
     return { ok: false, status: 400, error: 'Storage path is missing.' };
   }
 
-  const bucket = await probeResourcesBucket(supabase);
-  if (!bucket.exists) {
-    return { ok: false, status: 503, error: bucket.error };
+  let publicUrl;
+  if (storage_path.startsWith('r2:')) {
+    const key = storage_path.slice(3);
+    if (!await uploaded(key,parsed.fields.fileSize)) return {ok:false,status:400,error:'R2 file size check failed.'};
+    publicUrl = 'https://www.jdscience.co.uk/api/admin-education-posts?jdResource='+encodeURIComponent(key);
+  } else {
+    const bucket = await probeResourcesBucket(supabase);
+    if (!bucket.exists) return {ok:false,status:503,error:bucket.error};
+    publicUrl = supabase.storage.from(RESOURCES_BUCKET).getPublicUrl(storage_path).data.publicUrl;
   }
-
-  const publicUrl = supabase.storage.from(RESOURCES_BUCKET).getPublicUrl(storage_path).data.publicUrl;
   const { data, error } = await supabase
     .from('resources')
     .insert({
