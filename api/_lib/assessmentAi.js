@@ -1,3 +1,4 @@
+import { recordAction } from './assessmentStore.js';
 import { validateScheme } from '../../src/assessment/engine.js';
 
 const obj = properties => ({type:'object',properties,required:Object.keys(properties),additionalProperties:false});
@@ -58,9 +59,13 @@ export default async function handler(req,res) {
     if(!access.ok) return reply(res,503,{error:'Teacher access is not configured.'});
     if(!(await access.json()).length) return reply(res,403,{error:'This account is not authorised for assessment.'});
     if(req.method==='GET') return reply(res,200,{authorised:true,aiConfigured:!!process.env.OPENAI_API_KEY});
-    if(!process.env.OPENAI_API_KEY) return reply(res,503,{error:'AI is not configured. Manual marking remains available.'});
     const body=typeof req.body==='string'?JSON.parse(req.body):req.body;
     if(JSON.stringify(body||{}).length>3500000) return reply(res,413,{error:'Request too large.'});
+    if (body?.action?.startsWith('record-')) {
+      try { return reply(res,200,await recordAction(body,identity.id,url,key,req.headers.authorization)); }
+      catch { return reply(res,503,{error:'Could not complete the private storage request. Check configuration and refresh saved records before retrying.'}); }
+    }
+    if(!process.env.OPENAI_API_KEY) return reply(res,503,{error:'AI is not configured. Manual marking remains available.'});
     let request;
     try {request=buildRequest(body,process.env.ASSESSMENT_AI_MODEL||'gpt-4.1-mini');}
     catch(e) {return reply(res,400,{error:e.message});}

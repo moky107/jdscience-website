@@ -1,3 +1,4 @@
+import {Dashboard,Library,sections} from './Centre.jsx';
 import React, { useEffect, useState } from 'react';
 import { supabase } from '../supabaseClient';
 import { blankQuestion, blankCriterion, validateScheme, suggestPoint, totals, reportText, demoScheme } from './engine.js';
@@ -24,20 +25,39 @@ async function imageData(file) {
   return canvas.toDataURL('image/jpeg',0.82);
 }
 export default function Assessment() {
+  const [classCode,setClassCode]=useState('');
+  const [ai,setAI]=useState(false);
   const [access,setAccess] = useState(isLocal ? 'demo' : 'loading');
   const [email,setEmail] = useState(''); const [password,setPassword] = useState('');
   const [scheme,setScheme] = useState(demoScheme); const [answers,setAnswers] = useState({});
   const [decisions,setDecisions] = useState({}); const [candidate,setCandidate] = useState(''); const [paperReference,setPaperReference] = useState('');
-  const [tab,selectTab] = useState('scheme'); const [message,setMessage] = useState('');
+  const [tab,selectTab] = useState('dashboard'); const [message,setMessage] = useState('');
   const [busy,setBusy] = useState(false); const [consent,setConsent] = useState(false);
   const [pages,setPages] = useState([]); const [schemeFile,setSchemeFile] = useState(null);
   const [records,setRecords] = useState([]); const [recordId,setRecordId] = useState(null);
+  const [updatedAt,setUpdatedAt] = useState(null);
   const [approved,setApproved] = useState(false); const [jsonText,setJsonText] = useState('');
   async function checkAccess() {
-    try { const r = await api('GET'); setAccess(r.authorised ? 'teacher' : 'login'); }
-    catch { setAccess('login'); }
+    try { const r = await api('GET'); setAI(!!r.aiConfigured); setAccess(r.authorised ? 'teacher' : 'login'); }
+    catch(e) { setAccess('login'); setMessage(e.message); }
   }
   useEffect(() => { if (!isLocal) checkAccess(); }, []);
+  useEffect(()=>{document.title='Assessment Centre | JD Science';},[]);
+  useEffect(()=>{if(access==='teacher') run(loadRecords);},[access]);
+  useEffect(()=>{window.scrollTo(0,0);},[tab]);
+  function start(){
+    if((recordId || candidate || Object.keys(answers).length || scheme.title!=='Practice assessment' || tab!=='dashboard') &&
+      !window.confirm('Start a new assessment? Unsaved work will be lost.')) return;
+    resetCandidate();
+    setClassCode('');
+    setScheme({title:'',questions:[{...blankQuestion(),label:'1',criteria:[blankCriterion()]}]});
+    setTab('scheme');
+  }
+  function go(stage){
+    setMessage('');
+    setTab(stage);
+    if((stage in sections||stage==='dashboard')&&access==='teacher') run(loadRecords);
+  }
   async function run(fn) { setBusy(true); setMessage(''); try { await fn(); } catch(e) { setMessage(e.message || 'Something went wrong.'); } finally {setBusy(false);} }
   function changeScheme(s) { setScheme(s); setDecisions({}); setApproved(false); }
   function updateQ(i,patch) { changeScheme({...scheme,questions:scheme.questions.map((q,j)=>j===i?{...q,...patch}:q)}); }
@@ -80,17 +100,53 @@ export default function Assessment() {
   }
   async function save() {
     validateScheme(scheme);
-    if(access==='demo') {setMessage('Local demonstration only. Export the scheme to keep it.'); return;}
-    const {data:{user}}=await supabase.auth.getUser(); if(!user) throw Error('Sign in again.');
-    const payload={scheme,answers,decisions,candidate,paperReference,approved};
-    const row={owner_id:user.id,title:scheme.title,payload,updated_at:new Date().toISOString()};
-    const result=recordId ? await supabase.from('assessment_records').update(row).eq('id',recordId).select('id').single() : await supabase.from('assessment_records').insert(row).select('id').single();
-    if(result.error) throw result.error; setRecordId(result.data.id); setMessage('Assessment saved.'); await loadRecords();
+    const payload={scheme,answers,decisions,candidate,paperReference,approved,classCode:classCode.trim()};
+    if(access==='demo'){
+      const id=recordId||makeId();
+      setRecords(old=>[{id,title:scheme.title,payload,updated_at:new Date().toISOString()},...old.filter(r=>r.id!==id)]);
+      setRecordId(id);
+      setMessage('Saved in this demo until you refresh or leave the page.');
+      return;
+    }
+    const result=await api('POST',{action:'record-save',id:recordId,updatedAt,payload});
+    setRecordId(result.id);
+    setUpdatedAt(result.updatedAt);
+    setMessage(result.cleanupPending?'Saved. Previous file cleanup needs administrator attention.':'Assessment saved privately.');
+    await loadRecords();
+  }
+  async function openRecord(r,reuse=false) {
+    if(!window.confirm('Open this record and replace the current workspace?')) return;
+    const p=r.payload.storage==='r2' ? (await api('POST',{action:'record-open',id:r.id})).payload : r.payload;
+    validateScheme(p.scheme);
+    resetCandidate();
+    setClassCode(reuse?'':p.classCode||'');
+    setScheme(p.scheme);
+    if(reuse){setTab('scheme');return;}
+    setAnswers(p.answers||{});
+    setDecisions(p.decisions||{});
+    setCandidate(p.candidate||'');
+    setPaperReference(p.paperReference||'');
+    setApproved(!!p.approved);
+    setRecordId(r.id);
+    setUpdatedAt(r.updated_at);
+    setTab('review');
+  }
+  async function deleteRecord(r) {
+    if(!window.confirm('Permanently delete this saved assessment?')) return;
+    if(access==='demo'){
+      setRecords(old=>old.filter(item=>item.id!==r.id));
+      if(recordId===r.id)setRecordId(null);
+      return;
+    }
+    const result=await api('POST',{action:'record-delete',id:r.id,updatedAt:r.updated_at});
+    if(recordId===r.id) setRecordId(null);
+    await loadRecords();
+    setMessage(result.cleanupPending?'Record removed. Encrypted file cleanup needs administrator attention.':'Record deleted.');
   }
   function applyImport(s) {
     validateScheme(s);
     const next={title:s.title,reference:s.reference||'',questions:s.questions.map(q=>({...q,id:makeId()}))};
-    resetCandidate(); changeScheme(next); setTab('scheme');
+    resetCandidate(); setClassCode(''); changeScheme(next); setTab('scheme');
     setMessage('Scheme imported. Check every marking point before use.');
   }
   async function importAI() {
@@ -125,14 +181,16 @@ export default function Assessment() {
   }
   const total=totals(scheme,answers,decisions);
   if(access==='loading') return <div className="assess">Checking teacher access…</div>;
-  if(access==='login') return <div className="assess"><h1>JD Science Assessment</h1><p>Sign in with an authorised teacher account.</p><form onSubmit={login}><label>Email<input type="email" value={email} onChange={e=>setEmail(e.target.value)} required /></label><label>Password<input type="password" value={password} onChange={e=>setPassword(e.target.value)} required /></label><button disabled={busy}>Sign in</button></form><p role="status">{message}</p><a href="/">Back to JD Science</a></div>;
+  if(access==='login') return <div className="assess ac-login"><a href="/">← JD Science</a><section><h1>Assessment Centre</h1><p>Sign in with an authorised teacher account.</p><form onSubmit={login}><label>Email<input type="email" value={email} onChange={e=>setEmail(e.target.value)} required /></label><label>Password<input type="password" value={password} onChange={e=>setPassword(e.target.value)} required /></label><button disabled={busy}>Sign in</button></form><p role="status">{message}</p></section></div>;
   return <main className="assess" inert={busy} aria-busy={busy}>
-    <header><a href="/">← JD Science</a><h1>Assessment workspace</h1><p>Prepare a marking scheme, review responses and approve feedback.</p>
-      {access==='demo' && <p className="notice">Local demonstration · synthetic data only</p>}
-      {access==='teacher' && <button onClick={()=>run(async()=>{const {error}=await supabase.auth.signOut();if(error) throw error;resetCandidate();setScheme(demoScheme());setRecords([]);setTab('scheme');setAccess('login');})}>Sign out</button>}
-    </header>
-    <nav aria-label="Assessment stages">{['scheme','responses','review','records'].map(t=><button key={t} aria-current={tab===t?'page':undefined} onClick={()=>{setTab(t);setMessage('');if(t==='records'&&access==='teacher') run(loadRecords);}}>{t[0].toUpperCase()+t.slice(1)}</button>)}</nav>
+    <div className="ac-top"><a href="/"><img src="/jdscience-logo.webp" width="50" alt=""/>JD Science</a>
+      {access==='demo' ? <small>Demo · synthetic data only · clears on refresh</small> :
+        <button onClick={()=>run(async()=>{const {error}=await supabase.auth.signOut();if(error)throw error;resetCandidate();setClassCode('');setScheme(demoScheme());setRecords([]);setTab('dashboard');setAccess('login');})}>Sign out</button>}
+    </div>
+    {tab!=='dashboard' && <nav aria-label="Assessment stages">{Object.entries({dashboard:'Dashboard',scheme:'Scheme',responses:'Responses',review:'Review',library:'Library'}).map(([t,label])=><button key={t} aria-current={tab===t?'page':undefined} onClick={()=>go(t)}>{label}</button>)}</nav>}
     {message && <p role="status" className="notice">{message}</p>}
+    {tab==='dashboard' && <Dashboard {...{records,go,start,scheme,total,approved,ai}} open={r=>run(()=>openRecord(r))}/>}
+    {tab in sections && <Library key={tab} tab={tab} records={records} open={(r,reuse)=>run(()=>openRecord(r,reuse))} remove={r=>run(()=>deleteRecord(r))}/>}
     {tab==='scheme' && <section><h2>1. Marking scheme</h2><label>Scheme paper reference (if available)<input value={scheme.reference||''} onChange={e=>changeScheme({...scheme,reference:e.target.value})} placeholder="e.g. P67521A"/></label><label>Assessment title<input value={scheme.title} onChange={e=>changeScheme({...scheme,title:e.target.value})}/></label>
       {scheme.questions.map((q,i)=><article key={q.id}><label>Question label<input value={q.label} onChange={e=>updateQ(i,{label:e.target.value})}/></label>
         <label>Question text<textarea value={q.prompt} onChange={e=>updateQ(i,{prompt:e.target.value})}/></label>
@@ -150,13 +208,13 @@ export default function Assessment() {
         <textarea aria-label="Scheme JSON" value={jsonText} onChange={e=>setJsonText(e.target.value)}/>
         <button onClick={()=>run(async()=>applyImport(JSON.parse(jsonText)))}>Import JSON</button> <button onClick={()=>run(async()=>{validateScheme(scheme);download('marking-scheme.json',JSON.stringify(scheme,null,2),'application/json');})}>Export JSON</button>
       </details>
-      {access==='teacher' && <details><summary>Extract a scheme from a PDF or image with AI</summary><input type="file" accept="application/pdf,image/jpeg,image/png,image/webp" onChange={e=>{setConsent(false);setSchemeFile(e.target.files[0]);}}/><label><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/> I have permission to send this material to the AI provider.</label><button disabled={busy||!consent} onClick={()=>run(importAI)}>Extract and replace scheme</button></details>}
+      {access==='teacher' && ai && <details><summary>Extract a scheme from a PDF or image with AI</summary><input type="file" accept="application/pdf,image/jpeg,image/png,image/webp" onChange={e=>{setConsent(false);setSchemeFile(e.target.files[0]);}}/><label><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/> I have permission to send this material to the AI provider.</label><button disabled={busy||!consent} onClick={()=>run(importAI)}>Extract and replace scheme</button></details>}
       <button className="primary" onClick={()=>run(async()=>{validateScheme(scheme);setTab('responses');})}>Continue to responses</button>
     </section>}
     {tab==='responses' && <section><h2>2. Student responses</h2>
       <label>Student paper reference (if available)<input value={paperReference} onChange={e=>{setPaperReference(e.target.value);setApproved(false);}}/></label>
-      {scheme.reference && paperReference && scheme.reference.trim().toLowerCase()!==paperReference.trim().toLowerCase() && <p className="notice">Paper references differ. Check that the scheme matches this paper before approval.</p>}<label>Anonymous candidate reference<input value={candidate} onChange={e=>{setCandidate(e.target.value);setApproved(false);}} placeholder="e.g. C001"/></label>
-      {access==='teacher' && <details><summary>Transcribe photographed pages</summary><p>Remove names and other identifiers before selecting images. Check all transcriptions against the pages.</p>
+      {scheme.reference && paperReference && scheme.reference.trim().toLowerCase()!==paperReference.trim().toLowerCase() && <p className="notice">Paper references differ. Check that the scheme matches this paper before approval.</p>}<label>Class code (optional)<input maxLength={32} value={classCode} placeholder="e.g. 10B · no student names" onChange={e=>setClassCode(e.target.value)}/></label><label>Anonymous candidate reference<input value={candidate} onChange={e=>{setCandidate(e.target.value);setApproved(false);}} placeholder="e.g. C001"/></label>
+      {access==='teacher' && ai && <details><summary>Transcribe photographed pages</summary><p>Remove names and other identifiers before selecting images. Check all transcriptions against the pages.</p>
         <input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={e=>{setConsent(false);setPages(Array.from(e.target.files).slice(0,6));}}/>
         <label><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/> I have permission to send these anonymised pages to the AI provider.</label>
         <button disabled={busy||!consent} onClick={()=>run(transcribe)}>Transcribe up to 6 pages</button></details>}
@@ -164,7 +222,7 @@ export default function Assessment() {
       <button className="primary" onClick={()=>run(async()=>{validateScheme(scheme);setTab('review');})}>Review marks</button>
     </section>}
     {tab==='review' && <section><h2>3. Review and approve</h2><p>Provisional score {total.earned}/{total.available} ({total.percent}%). {total.reviewed}/{total.available} points reviewed.</p>
-      {access==='teacher' && <details><summary>Suggest marks for written answers with AI</summary><label><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/> I have permission to send anonymised responses and the scheme to the AI provider.</label><button disabled={busy||!consent} onClick={()=>run(aiReview)}>Suggest marking points</button></details>}
+      {access==='teacher' && ai && <details><summary>Suggest marks for written answers with AI</summary><label><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/> I have permission to send anonymised responses and the scheme to the AI provider.</label><button disabled={busy||!consent} onClick={()=>run(aiReview)}>Suggest marking points</button></details>}
       {scheme.questions.map(q=><article key={q.id}><h3>Question {q.label}</h3><p>{q.prompt}</p><blockquote>{answers[q.id]||'No response'}</blockquote>
         {q.criteria.map((c,i)=>{const d=decisions[q.id+':'+i]||suggestPoint(c,answers[q.id]);return <fieldset key={i}><legend>{c.text}</legend><p>{d.reason}</p>
           <label><input type="checkbox" checked={d.awarded} onChange={e=>decide(q,i,{awarded:e.target.checked,reviewed:false})}/> Award 1 mark</label>
@@ -176,26 +234,7 @@ export default function Assessment() {
       <button disabled={!approved} onClick={()=>download('assessment-feedback.txt',reportText(scheme,answers,decisions,candidate))}>Download feedback</button>
       {approved && nextCandidateButton}
     </section>}
-    {tab==='records' && <section><h2>4. Saved assessments</h2><button disabled={busy} onClick={()=>run(save)}>Save current assessment</button>
-      {nextCandidateButton}
-      <button onClick={()=>{
-        if(!window.confirm('Start a new assessment? Unsaved changes will be lost.')) return;
-        resetCandidate();
-        setScheme(demoScheme());
-        setTab('scheme');
-      }}>New assessment</button>
-      {access==='teacher' && records.length>0 && <details><summary>Class summary for saved assessments</summary>
-        <p>Approved records are grouped by assessment title.</p>
-        {Object.entries(records.filter(r=>r.payload?.approved).reduce((groups,r)=>{(groups[r.title]??=[]).push(r);return groups;},{})).map(([title,rows])=>{
-          const scores=rows.map(r=>totals(r.payload.scheme,r.payload.answers,r.payload.decisions).percent);
-          return <p key={title}><strong>{title}</strong> · {rows.length} approved · Mean {(scores.reduce((a,b)=>a+b,0)/scores.length).toFixed(1)}%</p>;
-        })}
-      </details>}
-      {records.map(r=><article key={r.id}><h3>{r.title}</h3><p>{new Date(r.updated_at).toLocaleString('en-GB')}</p><button onClick={()=>{if(!window.confirm('Open this record and replace the current workspace?'))return;const p=r.payload;validateScheme(p.scheme);resetCandidate();setScheme(p.scheme);setAnswers(p.answers||{});setDecisions(p.decisions||{});setCandidate(p.candidate||'');setPaperReference(p.paperReference||'');setApproved(!!p.approved);setRecordId(r.id);setTab('review');}}>Open</button>
-        <button onClick={()=>run(async()=>{if(!window.confirm('Permanently delete this saved assessment?'))return;const {error}=await supabase.from('assessment_records').delete().eq('id',r.id);if(error)throw error;if(recordId===r.id)setRecordId(null);await loadRecords();setMessage('Record deleted.');})}>Delete</button>
-      </article>)}
-    </section>}
-    {access==='teacher' && <footer><button disabled={busy} onClick={()=>run(save)}>Save assessment</button></footer>}
+    {['scheme','responses','review'].includes(tab) && <footer><button disabled={busy} onClick={()=>run(save)}>Save assessment</button></footer>}
     {busy && <p role="status">Working…</p>}
   </main>;
 }

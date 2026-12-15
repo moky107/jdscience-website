@@ -18,3 +18,41 @@
 .assess :focus-visible { outline:3px solid #e79d31; outline-offset:2px }
 @media(max-width:600px) { .assess { padding:10px } .assess header,.assess section,.assess article,.assess fieldset { padding:12px } }
 @media print { .assess nav,.assess button,.assess footer,.assess details { display:none } }
+
+body:has(.assess) {background:#f5f9fa}
+.assess {background:transparent;max-width:1120px;padding:16px 32px 60px;overflow-wrap:anywhere}
+.assess .ac-top,.ac-top a,.assess .ac-line,.assess .ac-row,.assess .ac-hero button,.ac-current b {display:flex;align-items:center;gap:10px}
+.assess .ac-top,.assess .ac-line,.assess .ac-row {justify-content:space-between}
+.ac-top {margin-bottom:18px}
+.ac-top a {font-size:19px;letter-spacing:-.6px;text-decoration:none;color:#163a4c;font-weight:800;white-space:nowrap}
+.ac-top small {text-align:right;color:#476370}
+.assess .ac-hero {position:relative;isolation:isolate;background:linear-gradient(112deg,#103347,#086861);color:white;padding:36px 40px;border-radius:20px;overflow:hidden}
+.ac-hero svg[viewBox="0 0 240 190"] {position:absolute;width:28%;height:90%;right:5%;top:5%;z-index:-1}
+.ac-hero small,.ac-current small {font-size:11px;font-weight:800;letter-spacing:1.8px}
+.ac-hero small {color:#a0ede2}
+.assess .ac-hero h2 {font-size:clamp(30px,4vw,46px);letter-spacing:-1.6px;margin:8px 0}
+.ac-hero p {margin:0 0 24px;color:#d7ebec;max-width:62%}
+.assess .ac-hero button {margin:0;border:0;padding:12px 18px;font-weight:750;color:#0a4746}
+.ac-grid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin:24px 0 32px}
+.assess .ac-grid button,.assess .ac-row {position:relative;text-align:left;border:1px solid #d6e3e7;margin:0;border-radius:15px;padding:21px;box-shadow:0 3px 8px #15334f05}
+.assess .ac-grid button {display:flex;flex-direction:column;align-items:flex-start;gap:5px}
+.ac-grid strong {font-size:18px;letter-spacing:-.4px}
+.ac-grid span,.ac-row span {color:#526776;font-size:14px}
+.ac-grid i {display:grid;place-items:center;color:#00746d;background:#dbf6ef;width:42px;height:42px;border-radius:12px;margin-bottom:10px}
+.ac-grid button:nth-child(3n) i {color:#57449b;background:#efebff}
+.ac-grid button:nth-child(4) i {color:#975611;background:#fff1d6}
+.ac-grid button:nth-child(5) i {color:#235ba3;background:#e3efff}
+.ac-arrow {position:absolute;right:20px;top:22px;color:#587384}
+.assess button.ac-current {background:#e3f6f1;color:#075b57;border-color:#b4dfd5}
+.assess progress {accent-color:#00867a;width:100%;height:9px;margin:8px 0}
+.assess .ac-row {width:100%;margin:8px 0;flex-wrap:wrap}
+.ac-line h2 {margin:0;font-size:21px}
+.assess .ac-line button {background:none;border:0;font-weight:700;color:#00716d}
+.assess nav {background:#f5f9fa}
+.assess button[aria-current=page],.assess .primary {background:#006e68;border-color:#006e68}
+.assess button:hover:not(:disabled) {box-shadow:0 0 0 2px #53bdb4}
+.assess.ac-login {max-width:490px;padding-top:10vh}
+.ac-login section {padding:32px}
+.assess fieldset {min-width:0}
+@media(max-width:800px){.ac-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.assess{padding:12px 16px 48px}.ac-hero svg[viewBox="0 0 240 190"]{display:none}.ac-hero p{max-width:100%}.assess .ac-hero{padding:24px}.assess nav{gap:3px}.assess nav button{font-size:13px;padding:7px;margin:1px}}
+@media(max-width:540px){.ac-grid{grid-template-columns:1fr;gap:10px}.assess .ac-grid button:not(.ac-current){padding:15px 35px 15px 72px}.ac-grid i{position:absolute;left:16px}.ac-arrow{right:12px}.ac-top small{font-size:11px}.ac-top a{font-size:16px}.assess .ac-top img{width:34px}.assess nav{position:static}}

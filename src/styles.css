@@ -368,3 +368,6 @@ input, select, textarea {
   }
 }
 
+
+nav .assessment-link {display:flex;align-items:center;justify-content:center;align-self:center;background:#006e68;color:white;font-size:14px;font-weight:750;padding:10px 16px;margin:4px 8px;border-radius:9px;text-decoration:none;white-space:nowrap}
+nav .assessment-link:hover {background:#104454}

@@ -1,13 +1,14 @@
-# JD Science assessment workspace
+# JD Science Assessment Centre
 
-Open /assessment on the website. Sign in with an authorised Supabase Auth account. Build a scheme using one marking point per mark, or import a JSON scheme. Optional AI extraction can read a PDF or image. Check imported points against the official scheme. Enter responses manually or transcribe up to six anonymised photographs. Review each suggested mark and approve the assessment before downloading feedback. Saved records belong to the signed-in teacher.
+Choose Assessment Centre from the main menu or open /assessment. Sign in with an authorised Supabase Auth account. Build a scheme using one marking point per mark, or import a JSON scheme. Optional AI extraction can read a PDF or image. Check imported points against the official scheme. Enter responses manually or transcribe up to six anonymised photographs. Review each suggested mark and approve the assessment before downloading feedback. Saved records belong to the signed-in teacher.
 
 ## Configuration
 
 1. Apply supabase/migrations/20261215_assessment.sql to the intended Supabase project. Create each teacher's Auth account and insert its UUID into public.assessment_teachers using the SQL editor. Remove the row to revoke access.
 2. In Vercel set SUPABASE_URL and SUPABASE_ANON_KEY (or the corresponding VITE_ variables already used by the site). Never expose a service key in the browser.
 3. For optional AI, set OPENAI_API_KEY server-side. ASSESSMENT_AI_MODEL defaults to gpt-4.1-mini and must support image input and structured outputs. Configure billing and review the provider's data terms before use. Each teacher is limited to 30 AI requests per UTC day by the database function.
-4. Deploy a preview and test sign-in, scheme import, transcription, marking, saving and export with synthetic data. The API has a 60-second execution limit. The workspace works manually without an AI key.
+4. Set R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY and a server-only ASSESSMENT_ENCRYPTION_KEY (32 random bytes encoded as 64 hexadecimal characters). Keep a recoverable backup of the encryption key. Replacing it without migrating data makes saved records unreadable. Verify that jdscience-resources remains private and supports authenticated reads, writes and deletions. Each record is encrypted using AES-256-GCM and bound to its teacher, record and version. Never expose the private/assessments/ prefix through public resource routes.
+5. Deploy a preview and test sign-in, scheme import, transcription, marking, saving and export with synthetic data. The API has a 60-second execution limit. The workspace works manually without an AI key.
 
 ## Privacy and limitations
 
@@ -17,8 +18,16 @@ Each criterion is worth one mark. Complex level-of-response schemes require teac
 
 ## Tests
 
-Run node --test tests/assessment.test.js from the repository root. Local /assessment on localhost opens a synthetic demonstration without saving to Supabase. Production access is checked server-side and protected by database row-level security. AI calls require a configured authenticated deployment.
+Run node --test tests/assessment.test.js from the repository root. On localhost the demo keeps synthetic records in React state until refresh. It never saves to Supabase or R2. Production access is checked server-side and protected by database row-level security. AI calls require a configured authenticated deployment.
 
 ## Moving to the next candidate
 
 Save or download the approved work first. Choose **Next candidate with this scheme** from Review or Records. The scheme stays in place and the next save creates a separate record. Changing stages clears selected files and AI permission.
+
+## Dashboard and data handling
+
+Use anonymous class codes and assessment titles. The Supabase index contains the class code, title, approval status, percentage, version, owner, record ID and timestamp. Full saved assessment content is encrypted in R2. Original photos and scheme PDFs remain temporary. Opening older database-only records still works. Saving them converts them to encrypted storage.
+
+Classes group saved work by code. Results use the most recent 100 saved records and calculate the mean of approved percentages grouped by class code and title. Reports open approved assessments for text feedback downloads. Reuse scheme clears prior candidate data.
+
+Database and R2 operations are separate. Investigate cleanup warnings and reconcile retained versions against the current index before deleting anything. Removing a teacher account does not automatically purge R2 objects. Establish a retention process before using real student data.

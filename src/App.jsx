@@ -746,11 +746,13 @@ function Navbar({ onHome, onPick, onResource, onScroll, onSearch, onTutor, onSho
               )}
             </div>
           ))}
+          <a className="assessment-link" href="/assessment">Assessment Centre</a>
         </nav>
       )}
 
       {isMobile && menuOpen && (
         <nav style={{ background: "#ecfeff", borderTop: "1px solid rgba(0,0,0,0.04)", padding: "4px 0 16px", maxHeight: "min(78vh, calc(100dvh - 68px))", overflowY: "auto" }}>
+          <a className="assessment-link" href="/assessment">Assessment Centre</a>
           {menu.map((it, i) => (
             <div key={it.label} style={{ borderBottom: "1px solid rgba(0,150,136,.08)" }}>
               <button type="button" ref={it.ref} onClick={() => {
@@ -3467,7 +3469,7 @@ function AdminDashboard({ onClose, onSiteLogout, section = "bookings", onSection
           </nav>
         </div>
         <div className="stack-on-mobile" style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <a href="/assessment" style={{ padding: "8px 14px", borderRadius: 8, border: "1px solid #dbeafe", background: "#eff6ff", color: "#1d4ed8", textDecoration: "none", fontWeight: 700 }}>Assessment workspace</a>
+          <a href="/assessment" style={{ padding: "8px 14px", borderRadius: 8, border: "1px solid #dbeafe", background: "#eff6ff", color: "#1d4ed8", textDecoration: "none", fontWeight: 700 }}>Assessment Centre</a>
           {activeSection === "bookings" && (
             <button onClick={() => load(password)} disabled={loading} style={{ padding: "8px 14px", borderRadius: 8, border: "1px solid #e2e8f0", background: "#fff", cursor: "pointer", fontWeight: 700 }}>{loading ? "Refreshing…" : "↻ Refresh"}</button>
           )}
