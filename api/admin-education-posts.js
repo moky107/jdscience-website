@@ -48,7 +48,10 @@ function normalizePost(body) {
   };
 }
 
+import assessment from './_lib/assessment.js';
+
 export default async function handler(req, res) {
+  if (req.query?.jdAssessment === '1') return assessment(req, res);
   if (req.method !== 'POST') {
     res.setHeader('Allow', 'POST');
     return res.status(405).json({ error: 'Method not allowed' });
