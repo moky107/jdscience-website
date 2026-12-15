@@ -25,7 +25,7 @@ $('signout').onclick=async()=>{await supabase.auth.signOut();location.replace('/
 async function api(op,body={}){
  const {data:{session}}=await supabase.auth.getSession();
  if(!session)throw Error('Please sign in again on JD Science.');
- const r=await fetch('/api/assessment',{method:'POST',headers:{Authorization:'Bearer '+session.access_token,'Content-Type':'application/json'},body:JSON.stringify({op,...body})});
+ const r=await fetch('/api/admin-education-posts?jdAssessment=1',{method:'POST',headers:{Authorization:'Bearer '+session.access_token,'Content-Type':'application/json'},body:JSON.stringify({op,...body})});
  const result=await r.json();
  if(!r.ok)throw Error(result.error);
  return result;
