@@ -6,6 +6,10 @@ async function verifyJD(){
  const key='worksheets/system/verification/'+uuidJD()+'.txt';
  const body='JD Science private R2 connectivity check';
  const origin='https://www.jdscience.co.uk';
+ const {R2_ACCOUNT_ID:account,R2_ACCESS_KEY_ID:access,R2_SECRET_ACCESS_KEY:secret}=process.env;
+ if(!/^[a-f0-9]{32}$/i.test(access||''))throw Error('JD R2 invalid ID format');
+ if(!/^[a-f0-9]{64}$/i.test(secret||''))throw Error('JD R2 invalid secret format');
+ if(account===access)throw Error('JD R2 duplicated ID');
  let step='configuration';
  try {
  const put=signJD('PUT',key);
@@ -14,7 +18,7 @@ async function verifyJD(){
  if(!pre.ok||pre.headers.get('access-control-allow-origin')!==origin)throw Error();
  step='upload';
  const write=await fetch(put,{method:'PUT',headers:{Origin:origin,'Content-Type':'text/plain'},body});
- if(!write.ok){step+=' '+write.status;throw Error()}
+ if(!write.ok){step+=' '+write.status; const bodyText=await write.text();const code=bodyText.match(/<Code>([A-Za-z]+)<\/Code>/)?.[1];if(['AccessDenied','InvalidAccessKeyId','SignatureDoesNotMatch','InvalidArgument','InvalidRequest','AuthorizationHeaderMalformed','RequestTimeTooSkewed','Unauthorized','NoSuchBucket'].includes(code))step+=' '+code;throw Error()}
  step='size check';
  if(!await uploadedJD(key,body.length))throw Error();
  step='read back';
