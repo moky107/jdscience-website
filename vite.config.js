@@ -7,10 +7,15 @@ async function verifyJD(){
  const body='JD Science private R2 connectivity check';
  const origin='https://www.jdscience.co.uk';
  const {R2_ACCOUNT_ID:account,R2_ACCESS_KEY_ID:access,R2_SECRET_ACCESS_KEY:secret}=process.env;
- if(!/^[a-f0-9]{32}$/i.test(access||''))throw Error('JD R2 invalid ID format');
- if(!secret?.trim())throw Error('JD R2 secret missing');
- process.env.R2_SECRET_ACCESS_KEY=secret.trim();
- if(account===access)throw Error('JD R2 duplicated ID');
+ const clean=v=>String(v||'').trim().replace(/^["']|["']$/g,'').trim();
+ const id=clean(access),sk=clean(secret);
+ const isID=v=>/^[a-f0-9]{32}$/i.test(v),isSecret=v=>/^[a-f0-9]{64}$/i.test(v);
+ if(!isID(id)||!isSecret(sk)||id===account){
+ const classify=v=>v===account?'account ID':isID(v)?'ID format':isSecret(v)?'secret format':!v?'empty':'other format';
+ throw Error('JD R2 field check: access = '+classify(id)+', secret = '+classify(sk));
+ }
+ process.env.R2_SECRET_ACCESS_KEY=sk;
+ process.env.R2_ACCESS_KEY_ID=id;
  let step='configuration';
  try {
  const put=signJD('PUT',key);
