@@ -1,5 +1,6 @@
 {
   "functions": {
+    "api/assessment-ai.js": { "maxDuration": 60 },
     "api/education-posts.js": {
       "maxDuration": 60,
       "includeFiles": "content/{lessons,shop/btec-hsc-unit2-walkthroughs}/**"
@@ -153,6 +154,8 @@
     { "source": "/api/admin-resource-upload", "destination": "/api/admin-education-posts?scope=resource-upload" },
     { "source": "/api/featured-video", "destination": "/api/education-posts?kind=featured-video" },
     { "source": "/api/admin-featured-video", "destination": "/api/admin-education-posts?scope=featured-video" },
+    { "source": "/assessment", "destination": "/" },
+    { "source": "/assessment/", "destination": "/" },
     { "source": "/admin", "destination": "/" },
     { "source": "/admin/", "destination": "/" },
     { "source": "/admin/analytics", "destination": "/" },
