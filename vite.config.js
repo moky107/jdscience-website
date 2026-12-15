@@ -1,3 +1,31 @@
+import {sign as signJD, uploaded as uploadedJD} from './api/_lib/r2Resources.js';
+import {randomUUID as uuidJD} from 'node:crypto';
+async function verifyJD(){
+ if(process.env.VERCEL_ENV !== 'preview'||process.env.VERCEL_GIT_COMMIT_REF !== 'r2-resource-storage')throw Error('R2 test requires the dedicated preview');
+ if(process.env.JD_RESOURCE_STORAGE!=='r2')throw Error('R2 mode missing');
+ const key='worksheets/system/verification/'+uuidJD()+'.txt';
+ const body='JD Science private R2 connectivity check';
+ const origin='https://www.jdscience.co.uk';
+ let step='configuration';
+ try {
+ const put=signJD('PUT',key);
+ step='preflight';
+ const pre=await fetch(put,{method:'OPTIONS',headers:{Origin:origin,'Access-Control-Request-Method':'PUT','Access-Control-Request-Headers':'content-type'}});
+ if(!pre.ok||pre.headers.get('access-control-allow-origin')!==origin)throw Error();
+ step='upload';
+ const write=await fetch(put,{method:'PUT',headers:{Origin:origin,'Content-Type':'text/plain'},body});
+ if(!write.ok){step+=' '+write.status;throw Error()}
+ step='size check';
+ if(!await uploadedJD(key,body.length))throw Error();
+ step='read back';
+ const read=await fetch(signJD('GET',key));
+ if(!read.ok||await read.text()!==body)throw Error();
+ step='unsigned check';
+ const anon=await fetch(put.split('?')[0]);
+ if(![400,401,403,404].includes(anon.status))throw Error();
+ console.log('JD R2 verification passed');
+ }catch{throw Error('JD R2 verification stopped at '+step)}
+}
 import fs from "node:fs";
 import path from "node:path";
 import { defineConfig } from "vite";
@@ -221,6 +249,7 @@ export default defineConfig({
     servePublicHtml("/terms", "public/terms/index.html"),
     servePublicHtml("/about", "public/about/index.html"),
     localAnalyticsApi(),
+    {name:"jd-check",apply:"build",buildStart:verifyJD},
     react(),
   ],
   envPrefix: ["VITE_", "NEXT_PUBLIC_"],
