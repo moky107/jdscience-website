@@ -6,8 +6,21 @@
 <header><span><b>JD</b> SCIENCE &nbsp; / &nbsp; Assessment studio</span><span>Local preview</span></header>
 <main>
 <div id="setup">
-<h1>Set an assessment</h1>
-<p>Try the learner experience on this device. Nothing is published or saved after you close the page.</p>
+<h1>Turn a lesson into an assessment</h1>
+<p>Teacher preview · Use fictional candidate details only. Codes work in this tab. Results stay in this browser.</p>
+<section>
+<label>1 &nbsp; Upload teaching material<input type="file" id="source" accept=".pptx,.docx,.pdf,.txt"></label>
+<p>PowerPoint (.pptx), Word (.docx), text-based PDF or plain text. Use slides with written facts. PDF reading needs internet access.</p>
+<details><summary>Optional timing and question count</summary>
+<div class="grid"><label>Opens (local time)<input type="datetime-local" id="opens"></label><label>Closes (local time)<input type="datetime-local" id="closes"></label></div>
+<label>Maximum questions<input type="number" id="count" min="1" max="40" value="10"></label>
+<label>Exam length in minutes<input type="number" id="length" min="1" max="600" value="60"></label></details>
+<h2>2 &nbsp; Choose to generate your activity</h2>
+<div id="choices"><button class="primary">Homework</button><button class="primary">Exam</button><button class="primary">Worksheet</button></div>
+<small>Homework and worksheets default to seven days. Exams run for one hour from opening. All activities close automatically.</small>
+<p role="status" id="notice"></p></section>
+<button onclick="register()">Results register</button><button onclick="sample()">Try sample slides</button>
+<details><summary>Other options · Use an existing paper and mark scheme</summary>
 <section><h2>1 &nbsp; Choose the activity</h2>
 <div class="grid"><label>Activity<select id="mode" style="width:100%;margin-top:6px"><option>Homework</option><option>Exam</option></select></label>
 <label id="duration" hidden>Duration in minutes<input id="mins" type="number" min="1" max="600" value="60"></label></div>
@@ -17,7 +30,7 @@
 <label>Mark scheme<input type="file" id="scheme" accept=".pdf"></label></div>
 <p>Use a paper you have permission to share. The complete PDFs stay in your browser. Automatic reading needs internet access to load PDF.js.</p>
 <button class="primary" id="read">Prepare assessment →</button><button id="demo">Try a sample chemistry paper</button>
-<p role="status" id="status"></p></section></div>
+<p role="status" id="status"></p></section></details></div>
 <div id="stage"></div></main>
 <script>
 const $=id=>document.getElementById(id), stage=$('stage')
@@ -30,7 +43,7 @@ $('mode').onchange=()=>{
 }
 $('mode').onchange()
 function reset(){
- clearInterval(timer);urls.forEach(u=>URL.revokeObjectURL(u));urls=[]
+ quick=false;clearInterval(timer);urls.forEach(u=>URL.revokeObjectURL(u));urls=[]
  stage.innerHTML='';$('setup').hidden=false;$('status').textContent='';scrollTo(0,0)
 }
 function viewer(i){
@@ -82,6 +95,7 @@ $('demo').onclick=()=>{
  review()
 }
 function review(){
+ quick=false
  $('setup').hidden=true
  stage.innerHTML='<h1>Check the assessment</h1><p>'+esc(title)+' · '+$('mode').value+'</p><section>'+(urls.length?'<div class="grid">'+viewer(0)+viewer(1)+'</div><h2>'+rows.length+' possible matches</h2><p>Only numbered, single-line entries can be paired automatically. Scans, tables and complex layouts may need manual entry. Compare every part with both PDFs. Add missing items or use one answer booklet and review against the full scheme.</p>':'')+'<div id="items"></div><button id="add">+ Add question</button></section><button onclick="reset()">Back to setup</button><button class="primary" id="begin">Begin learner preview →</button><p id="warning" role="alert"></p>'
  function add([n,q,a,auto]){
@@ -103,18 +117,23 @@ function review(){
 }
 function start(){
  submitted=false;end=Date.now()+Number($('mins').value)*60000
- stage.innerHTML='<h1>'+esc(title)+'</h1><nav>'+$('mode').value+' &nbsp; <time id="clock">Untimed</time></nav><div class="'+(urls.length?'grid':'')+'">'+(urls.length?'<aside>'+viewer(0)+'</aside>':'')+'<div>'+rows.map(([n,q])=>'<article><label>'+esc(n)+' · '+esc(q)+'<textarea placeholder="Your answer"></textarea></label></article>').join('')+'<button class="primary" id="finish">Submit answers</button></div></div>'
+ if(quick)end=exam?Math.min(activity.close,activity.open+activity.minutes*60000):activity.close
+ stage.innerHTML='<h1>'+esc(title)+'</h1><nav>'+(quick?activity.kind:$('mode').value)+' &nbsp; <time id="clock">Untimed</time></nav><div class="'+(urls.length?'grid':'')+'">'+(urls.length?'<aside>'+viewer(0)+'</aside>':'')+'<div>'+rows.map(([n,q])=>'<article><label>'+esc(n)+' · '+esc(q)+'<textarea placeholder="Your answer"></textarea></label></article>').join('')+'<button class="primary" id="finish">Submit answers</button></div></div>'
  $('finish').onclick=finish
  function tick(){
  const s=Math.max(0,Math.ceil((end-Date.now())/1000))
- $('clock').textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0')
+ $('clock').textContent=quick&&!exam?'Closes '+stamp(end):Math.floor(s/60)+':'+String(s%60).padStart(2,'0')
  if(!s){clearInterval(timer);if(!submitted)finish();else results()}
  }
- if(exam){timer=setInterval(tick,250);tick()}
+ if(exam||quick){timer=setInterval(tick,250);tick()}
  scrollTo(0,0)
 }
 function finish(){
  submitted=true;answers=Array.from(stage.querySelectorAll('textarea'),x=>x.value.trim())
+ if(quick){
+ const score=rows.filter((r,i)=>answers[i].toLowerCase()===r[2].toLowerCase()).length
+ try{localStorage.setItem(key,JSON.stringify([...records(),{candidate,accepted,submitted:new Date().toISOString(),title,kind:activity.kind,code:activity.code,score,total:rows.length,responses:rows.map((r,i)=>({q:r[1],answer:answers[i],expected:r[2]}))}]))}catch{alert('Unable to save this result in browser storage.')}
+ }
  if(exam&&Date.now()<end)stage.innerHTML='<h1>Answers submitted</h1><p>Keep this tab open. The correct answers will appear when the exam finishes.</p><time id="clock">…</time>'
  else results()
  scrollTo(0,0)
@@ -123,11 +142,103 @@ function results(){
  clearInterval(timer)
  let total=0,score=0
  const cards=rows.map(([n,q,a,auto],i)=>{
- const correct=answers[i]===a
+ const correct=quick?answers[i].toLowerCase()===a.toLowerCase():answers[i]===a
  if(auto){total++;if(correct)score++}
  return '<article><h2>'+esc(n)+' · '+esc(q)+'</h2><small>Your answer</small><p>'+esc(answers[i]||'No response')+'</p><strong>Correct answer / guidance</strong><p>'+esc(a)+'</p>'+(auto?(correct?'Correct · 1/1':'No exact match · 0/1'):'Teacher review required')+'</article>'
  }).join('')
  stage.innerHTML='<h1>Review your answers</h1><p>'+(total?'Exact-match score: '+score+' / '+total+' · ':'')+(rows.length-total)+' awaiting review</p><div class="'+(urls.length?'grid':'')+'">'+(urls.length?'<aside>'+viewer(1)+'</aside>':'')+'<div>'+cards+'</div></div><button onclick="reset()">Set another assessment</button>'
+ if(quick)stage.insertAdjacentHTML('beforeend','<button onclick="lobby()">Return to activity</button><button onclick="register()">Results register</button>')
  scrollTo(0,0)
+}
+let activity=null, candidate='',accepted='',quick=false
+const key='jdscience-preview-v2'
+const records=()=>JSON.parse(localStorage.getItem(key)||'[]')
+const stamp=t=>new Date(t).toLocaleString('en-GB')
+function sample(){
+ const dt=new DataTransfer()
+ dt.items.add(new File(['An atom has a central nucleus.\nElectrons carry a negative charge.\nThe atomic number equals the number of protons.\nIsotopes have different numbers of neutrons.'],'Atomic structure.txt'))
+ $('source').files=dt.files
+ $('notice').textContent='Sample lesson loaded. Choose an activity above.'
+}
+async function office(file){
+ const data=new Uint8Array(await file.arrayBuffer()),v=new DataView(data.buffer)
+ const u=i=>v.getUint16(i,true),n=i=>v.getUint32(i,true),decode=b=>new TextDecoder().decode(b)
+ let i=data.length-22
+ while(i>=0&&i>data.length-65560&&n(i)!==0x06054b50)i--
+ if(i<0||n(i)!==0x06054b50)throw Error()
+ let p=n(i+16),pages=[],size=0
+ for(let j=0;j<u(i+10);j++){
+ if(n(p)!==0x02014b50)throw Error()
+ const name=decode(data.slice(p+46,p+46+u(p+28)))
+ if(/^(ppt\/slides\/slide\d+|word\/document)\.xml$/.test(name)){
+ const a=n(p+42),offset=a+30+u(a+26)+u(a+28)
+ let bytes=data.slice(offset,offset+n(p+20))
+ if(u(p+10)===8){
+ const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'))
+ const chunks=[]
+ for await(const chunk of stream){size+=chunk.length;if(size>25000000)throw Error();chunks.push(chunk)}
+ bytes=new Uint8Array(await new Blob(chunks).arrayBuffer())
+ }else if(u(p+10)!==0)throw Error()
+ const xml=new DOMParser().parseFromString(decode(bytes),'application/xml')
+ pages.push([name,Array.from(xml.getElementsByTagNameNS('*','p'),el=>Array.from(el.getElementsByTagNameNS('*','t'),t=>t.textContent).join('')).join('\n')])
+ }
+ p+=46+u(p+28)+u(p+30)+u(p+32)
+ }
+ return pages.sort((a,b)=>a[0].localeCompare(b[0],'en',{numeric:true})).map(x=>x[1]).join('\n')
+}
+function generate(raw,limit){
+ const seen=new Set(),out=[]
+ for(let s of raw.split(/\n+|(?<=[.!?])\s+/)){
+ s=s.replace(/^[•▪–\s]+/,'').trim()
+ if(s.length<18||s.length>275||s.endsWith('?')||/https?:|copyright/i.test(s)||seen.has(s))continue
+ const words=[...s.matchAll(/\b[A-Za-z]{4,}\b/g)]
+ if(s.split(/\s+/).length<4)continue
+ const w=words.reverse().find(m=>!(/^(this|that|these|those|have|with|which|from|their|into|than|when|more|less|will|been|they|what|where|about|also|each|other|only|there|such|some|does|were|your|them|called|between|through|because|using|different|same|must|should)$/i.test(m[0]))&&s.toLowerCase().split(m[0].toLowerCase()).length===2)
+ if(!w)continue
+ seen.add(s)
+ out.push([String(out.length+1),'Complete the sentence: '+s.slice(0,w.index)+'________'+s.slice(w.index+w[0].length),w[0],true])
+ if(out.length>=limit)break
+ }
+ return out
+}
+$('choices').onclick=async e=>{
+ if(e.target.tagName!=='BUTTON')return
+ const file=$('source').files[0],kind=e.target.textContent,msg=$('notice')
+ if(!file||!/[.](pptx|docx|pdf|txt)$/i.test(file.name)){msg.textContent='Choose a supported file first. Save older .ppt files as .pptx.';return}
+ if(file.size>25000000){msg.textContent='Use a file smaller than 25 MB.';return}
+ const open=Date.parse($('opens').value)||Date.now(),close=Date.parse($('closes').value)||(open+(kind==='Exam'?Number($('length').value)*60000:604800000))
+ if(!['length','count'].every(id=>$(id).value&&$(id).checkValidity())||close<=Math.max(open,Date.now())){msg.textContent='Check the question count and timings. Closing must be in the future and after opening.';return}
+ $('choices').inert=true;msg.textContent='Reading your material…'
+ try{
+ const raw=/\.txt$/i.test(file.name)?await file.text():/\.pdf$/i.test(file.name)?(await lines(file)).join('\n'):await office(file)
+ const questions=generate(raw,Number($('count').value))
+ if(!questions.length){msg.textContent='No suitable sentences found. Try slides containing complete sentences or a text-based document.';return}
+ if(kind==='Exam'&&open+Number($('length').value)*60000<=Date.now()){msg.textContent='Exam duration already elapsed. Choose a later opening time.';return}
+ activity={code:crypto.getRandomValues(new Uint32Array(1))[0].toString(36).toUpperCase().padStart(7,'0'),kind,open,close:kind==='Exam'?Math.min(close,open+Number($('length').value)*60000):close,title:file.name,questions,minutes:Number($('length').value)}
+ msg.textContent='';lobby()
+ }catch{msg.textContent='Unable to read this file. Try a text export or an unprotected Office document.'}
+ finally{$('choices').inert=false}
+}
+function lobby(){
+ const a=activity
+ $('setup').hidden=true
+ stage.innerHTML='<h1>'+a.kind+' ready</h1><section><p>'+esc(a.title)+' · '+a.questions.length+' gap-fill questions</p><h2>Access code</h2><h1><strong>'+a.code+'</strong></h1><p>'+stamp(a.open)+' – '+stamp(a.close)+' (local time)</p><p>Preview only. Test the code below on this device. Closing this tab ends access.</p><details><summary>Teacher preview · Check generated questions</summary>'+a.questions.map(r=>'<p>'+esc(r[1])+' <strong>'+esc(r[2])+'</strong></p>').join('')+'</details></section><section><h2>Learner sign-in preview</h2><label>Access code<input id="entry" autocomplete="off"></label><label>Fictional candidate ID<input id="cid" maxlength="40" autocomplete="off"></label><p>Preview terms v1 · This browser stores your candidate ID, activity, agreement time, responses and marks for teacher review until the register is cleared. Anyone using this browser can view the register. Use invented details only.</p><label><input type="checkbox" style="width:auto" id="agree"> I agree to the assessment terms and will submit my own work.</label><button id="join" class="primary">Start activity</button><p role="alert" id="error"></p></section><button onclick="register()">Results register</button><button onclick="reset()">New activity</button>'
+ $('join').onclick=()=>{
+ candidate=$('cid').value.trim()
+ const error=$('error')
+ if($('entry').value.trim().toUpperCase()!==a.code||!candidate||!$('agree').checked){error.textContent='Enter the correct code, a fictional ID and accept the terms to begin.';return}
+ if(!available(a,Date.now())){error.textContent='This activity is outside its access window.';return}
+ try{if(records().some(r=>r.code===a.code&&r.candidate.toLowerCase()===candidate.toLowerCase())){error.textContent='This candidate has already submitted.';return}}catch{error.textContent='Browser storage is unavailable.';return}
+ quick=true;accepted=new Date().toISOString();rows=a.questions;title=a.title;exam=a.kind==='Exam';start()
+ }
+ scrollTo(0,0)
+}
+function available(a,now){return now>=a.open&&now<a.close}
+function register(){
+ $('setup').hidden=true
+ let list
+ try{list=records()}catch{stage.innerHTML='Storage unavailable. <button onclick="reset()">Back</button>';return}
+ stage.innerHTML='<h1>Results register</h1><p>Local preview · Fictional details only</p>'+list.slice().reverse().map(r=>'<article><h2>'+esc(r.candidate)+' · '+r.score+' / '+r.total+'</h2><p>'+esc(r.title)+' · '+esc(r.kind)+' · '+esc(r.code)+'</p><small>Terms v1 accepted '+stamp(r.accepted)+' · Submitted '+stamp(r.submitted)+'</small><details><summary>Responses</summary>'+r.responses.map(x=>'<p>'+esc(x.q)+'<br>Response: '+esc(x.answer)+' · Expected: '+esc(x.expected)+'</p>').join('')+'</details></article>').join('')+(list.length?'':'<p>No submissions yet.</p>')+'<button onclick="reset()">Setup</button>'+(activity?'<button onclick="lobby()">Return to activity</button>':'')+'<button id="clearall">Clear preview records</button>'
+ $('clearall').onclick=()=>{if(confirm('Clear all local preview results?')){localStorage.removeItem(key);register()}}
 }
 </script></html>
