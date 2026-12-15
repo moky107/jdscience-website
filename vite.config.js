@@ -8,7 +8,8 @@ async function verifyJD(){
  const origin='https://www.jdscience.co.uk';
  const {R2_ACCOUNT_ID:account,R2_ACCESS_KEY_ID:access,R2_SECRET_ACCESS_KEY:secret}=process.env;
  if(!/^[a-f0-9]{32}$/i.test(access||''))throw Error('JD R2 invalid ID format');
- if(!/^[a-f0-9]{64}$/i.test(secret||''))throw Error('JD R2 invalid secret format');
+ if(!secret?.trim())throw Error('JD R2 secret missing');
+ process.env.R2_SECRET_ACCESS_KEY=secret.trim();
  if(account===access)throw Error('JD R2 duplicated ID');
  let step='configuration';
  try {
