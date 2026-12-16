@@ -1,0 +1,151 @@
+<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>JD Science | Assessment trial</title><style>body{background:#f0f6f8;margin:0} #studio header select{max-width:180px} #studio button{cursor:pointer} #studio article{box-shadow:0 4px 16px #18344908}</style><div id=root></div><script>
+const types=['MCQ','Calculation','Short','Extended'];
+const terms='2026-12-15';
+function check(ok,message='Invalid request',status=400){
+ if(!ok)throw Object.assign(new Error(message),{http:status});
+}
+function validate(items){
+ check(Array.isArray(items)&&items.length>0&&items.length<=200,'Check the number of questions.');
+ const ids=new Set();
+ return items.map(({id,type,prompt,options,answer,marks})=>{
+  check([id,prompt,answer].every(v=>typeof v==='string'&&v.trim()&&v.length<=8000)&&!ids.has(id)&&types.includes(type)&&Number.isInteger(marks)&&marks>=1&&marks<=100,'Check each question, number, answer and mark allocation.');
+  ids.add(id);
+  if(type==='MCQ')check(Array.isArray(options)&&options.length>=2&&options.length<=10&&options.every(o=>typeof o==='string'&&o.trim())&&new Set(options).size===options.length&&options.includes(answer),'A multiple-choice answer must match one option.');
+  return {id,type,prompt,options:type==='MCQ'?options:[],answer,marks};
+ });
+}
+function available(t,now=Date.now()){return Date.parse(t.opens)<=now&&now<Date.parse(t.closes)}
+function summary(t,a,now=Date.now()){
+ const done=!!a.submitted||now>=Date.parse(t.closes);
+ const released=done&&(t.kind!=='Exam'||now>=Date.parse(t.closes));
+ const marks=a.marks||t.questions.map((q,i)=>!a.answers[i]?.trim()?0:q.type==='MCQ'?(a.answers[i]===q.answer?q.marks:0):null);
+ return {done,released,marks,total:t.questions.reduce((s,q)=>s+q.marks,0),score:marks.includes(null)?null:marks.reduce((s,n)=>s+n,0)};
+}
+function boundaries(raw,total){
+ if(!raw?.trim())return [];
+ const seen=new Set();
+ const rows=raw.split(',').map(part=>{
+ const m=part.trim().match(/^([a-zA-Z0-9*+ -]{1,20})=([0-9]+)$/);
+ check(m&&Number(m[2])<=total&&!seen.has(m[1].trim().toUpperCase()),'Check grade labels and minimum raw marks.');
+ seen.add(m[1].trim().toUpperCase());
+ return {label:m[1].trim(),min:Number(m[2])};
+ }).sort((a,b)=>b.min-a.min);
+ check(rows.at(-1).min===0&&rows.every((r,i)=>!i||r.min<rows[i-1].min),'Include the lowest grade at 0 and use distinct thresholds.');
+ return rows;
+}
+function reviewed(t,a,now=Date.now()){
+ const s=summary(t,a,now);
+ const marks=s.marks.map((m,i)=>m??a.suggestions?.[i]?.mark??null);
+ const flags=marks.flatMap((_,i)=>!a.marks&&a.suggestions?.[i]?.uncertain?[i]:[]);
+ const score=marks.includes(null)?null:marks.reduce((v,m)=>v+m,0);
+ const percentage=score===null?null:Math.round(1000*score/s.total)/10;
+ const grade=score===null?null:t.boundaries?.find(r=>score>=r.min)?.label??percentage+'%';
+ return {...s,marks,score,flags,percentage,grade,final:s.done&&score!==null&&!flags.length};
+}
+function confirmFlags(t,a,changes){
+ const r=reviewed(t,a);
+ check(r.done&&r.score!==null&&r.flags.length&&Array.isArray(changes)&&changes.length===r.flags.length,'Only flagged marks may be reviewed.',409);
+ const marks=[...r.marks];
+ r.flags.forEach((i,j)=>{
+ const x=changes[j];
+ check(x?.index===i&&Number.isInteger(x.mark)&&x.mark>=0&&x.mark<=t.questions[i].marks,'Confirm each flagged question in order.');
+ marks[i]=x.mark;
+ });
+ return marks;
+}
+const $=id=>document.getElementById(id);
+const esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+const date=x=>new Date(x).toLocaleString('en-GB');
+const local=x=>new Date(x-new Date(x).getTimezoneOffset()*60000).toISOString().slice(0,16);
+const root=$('root');
+root.innerHTML=`<style>
+#studio{font:16px/1.55 system-ui;color:#15304b;max-width:1080px;margin:auto;padding:22px}
+#studio *{box-sizing:border-box}#studio header{position:static;background:#142e49;color:white;padding:18px;border-radius:14px;display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+#studio a{color:#08685d;text-decoration:underline}#studio header a{color:white}
+#studio article,#studio section{background:white;border:1px solid #cad6df;border-radius:15px;padding:20px;margin:18px 0;overflow-wrap:anywhere}
+#studio label{display:block;margin:12px 0;font-weight:600}
+#studio :is(input,select,textarea,button){font:inherit;border:1px solid #a7b6c5;border-radius:8px;padding:10px;color:inherit;background:white;max-width:100%}
+#studio input:not([type=checkbox]),#studio textarea,#studio select{width:100%;display:block}
+#studio textarea{min-height:100px}#studio button{background:#08675e;color:white;cursor:pointer;margin:6px 6px 6px 0}
+#studio button:disabled{opacity:.55}#studio p{white-space:pre-wrap}#studio summary{cursor:pointer}
+#studio .pair{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+#studio iframe{width:100%;height:72vh;border:0}#studio aside{position:sticky;top:65px;align-self:start}
+#studio nav{position:sticky;top:0;background:#f2f6fa;color:#123;padding:12px;z-index:2}
+#msg{color:#a62913;position:sticky;top:0;background:white;z-index:3}
+@media(max-width:720px){#studio .pair{display:block}#studio aside{position:static}#studio iframe{height:45vh}}
+</style><div id="studio"><header><strong>JD SCIENCE · Assessment Centre</strong><button id="reset">Restart practice</button></header>
+<p><b>Teacher practice · GCSE Physics</b> &nbsp; Fictional results only. No sign-in, live AI or student data. Reloading resets the exercise.</p>
+<div id="msg" role="alert"></div><div id="panel"></div></div>`;
+const panel=$('panel'), message=x=>$('msg').textContent=x;
+
+const sample=[{id:'1',type:'MCQ',prompt:'Which particle has a negative charge?',options:['Proton','Electron','Neutron'],answer:'Electron',marks:1},{id:'2',type:'Calculation',prompt:'A current of 3 A flows for 20 s. Calculate the charge in coulombs. Enter the number only.',options:[],answer:'60',marks:1},{id:'3',type:'Short',prompt:'Name the instrument used to measure current.',options:[],answer:'Ammeter',marks:1},{id:'4',type:'Extended',prompt:'Explain how to investigate the effect of wire length on resistance. Include measurements, controls and how to analyse your results.',options:[],answer:'Consider a series ammeter and parallel voltmeter across the test length, measured lengths, constant material and diameter, temperature control, repeats, R = V/I and a graph. Award up to 2 for isolated relevant ideas, 3–4 for a workable method and 5–6 for a coherent controlled method with valid analysis.',marks:6}];
+function bind(id,fn){
+ const el=$(id);
+ el.onclick=async()=>{el.disabled=true;message('');try{await fn()}catch(e){message(e.message)}finally{el.disabled=false}};
+}
+function show(html){panel.innerHTML=html;message('');scrollTo(0,0)}
+
+
+const t={title:'Electricity · End of topic test',questions:sample,closed:true,closes:new Date(Date.now()-60000),boundaries:boundaries('A=8,B=6,C=4,U=0',9)};
+const rows=[true,false].map((flag,i)=>({candidate:'Learner '+(i?'B':'A'),learner:i,submitted:t.closes,review_version:0,
+ answers:['Electron',i?'30':'60','Ammeter',i?'Measure several lengths of the same wire. Use a series ammeter and voltmeter across the tested length. Calculate R = V/I. Switch off between readings to minimise heating, repeat and average, then plot resistance against length.':'Use a series ammeter and a voltmeter across the wire. Measure several lengths of the same wire and calculate resistance using V/I.'],
+ suggestions:{1:{mark:i?0:1},2:{mark:1},3:{mark:i?6:4,uncertain:flag,reason:'The method is clear. Check whether using the same wire sufficiently explains control of variables. Temperature control and repeats are missing.'}}}));
+async function api(op,b){
+ if(op==='grade'){
+ const a=rows[b.learner];
+ a.marks=confirmFlags(t,a,b.changes);return;
+ }
+ return {...t,list:rows.map(a=>({...a,...reviewed(t,a)}))};
+}
+$('reset').onclick=()=>location.reload();
+function report(t,a){
+ const group=new Map();
+ const answers=t.questions.map((q,i)=>{
+ const x=group.get(q.type)||[0,0];x[0]+=a.marks[i];x[1]+=q.marks;group.set(q.type,x);
+ return `<section><b>${esc(q.id)} · ${a.marks[i]} / ${q.marks}</b><p>${esc(q.prompt)}</p><p>Answer · ${esc(a.answers[i]||'No answer')}</p><p>Marking guidance · ${esc(q.answer)}</p></section>`;
+ }).join('');
+ const ids=fn=>t.questions.filter((q,i)=>fn(a.marks[i],q.marks)).map(q=>esc(q.id)).join(', ')||'None';
+ return `<article><small>JD SCIENCE · ASSESSMENT REPORT</small><h1>${esc(t.title)}</h1><p>${esc(a.candidate)} · ${a.submitted?'Submitted '+date(a.submitted):'Closed with saved answers'}</p>
+ <h2>${a.score} / ${a.total} · ${a.percentage}%${a.grade===a.percentage+'%'?'':' · Grade '+esc(a.grade)}</h2>
+ <h3>Performance by question type</h3>${Array.from(group,([k,[m,n]])=>esc(k)+' · '+m+' / '+n).join(' &nbsp; ')}
+ <p>Full marks · ${ids((m,n)=>m===n)}<br>Partial credit · ${ids((m,n)=>m>0&&m<n)}<br>No credit · ${ids(m=>m===0)}</p>${answers}</article>`;
+}
+function printReports(t,rows){
+ if(!t.closed||!rows.length||rows.some(a=>!a.final))throw Error('Wait for closing and complete flagged reviews.');
+ const w=window.open('','_blank');
+ if(!w)throw Error('Allow pop-ups to print reports.');
+ w.document.title='JD Science assessment reports';
+ w.document.body.innerHTML='<style>@page{size:A4;margin:17mm}body{font:11pt/1.45 system-ui;overflow-wrap:anywhere}article+article{break-before:page}section{border-top:1px solid #aaa;padding-top:10px;break-inside:avoid}p{white-space:pre-wrap}</style>'+rows.map(a=>report(t,a)).join('');
+ w.print();
+}
+async function register(code,retry=true){
+ const t=await api('register',{code});
+ const ready=t.list.filter(a=>a.final);
+ const waiting=t.list.filter(a=>a.needsMarking);
+ const order=t.list.slice().sort((a,b)=>b.flags.length-a.flags.length);
+ show('<h1>'+esc(t.title)+'</h1>'+(t.scheme?'<a href="'+esc(t.scheme)+'" target="_blank" rel="noopener">Original mark scheme</a>':'')+
+ '<p>'+order.length+' attempts · '+ready.length+' final · '+order.reduce((n,a)=>n+a.flags.length,0)+' flags</p><p>Illustrative grades out of 9 · A from 8, B from 6, C from 4, U below 4. Only flagged marks can be changed.</p><button id="refresh">Refresh results</button> '+
+ (t.closed&&ready.length?'<button id="batch">Print all final reports ('+ready.length+')</button>':'<p>Reports unlock after closing and final marking.</p>')+
+ order.map((a,j)=>{
+ const label=!a.done?'In progress':a.needsMarking?'Marking pending':(a.final?'Final':'Provisional')+' · '+a.score+' / '+a.total+' · '+esc(a.grade);
+ return `<article><strong>${esc(a.candidate)}</strong><p>${label}</p>
+ ${a.final&&t.closed?'<button id="print'+j+'">Print learner report</button>':''}
+ ${a.done&&!a.needsMarking?a.flags.map(i=>{
+ const q=t.questions[i],x=a.suggestions[i];
+ return `<section><strong>⚑ Review question ${esc(q.id)} · suggested ${x.mark} / ${q.marks}</strong><p>${esc(q.prompt)}</p><p>Answer · ${esc(a.answers[i])}</p><p>Mark scheme · ${esc(q.answer)}</p><p>System reasoning · ${esc(x.reason)}</p>
+ <label>Accept the suggested mark or enter a replacement<input required type="number" min="0" max="${q.marks}" value="${x.mark}" id="m${j}-${i}"></label></section>`;
+ }).join('')+(a.flags.length?'<button id="grade'+j+'">Confirm flagged marks and finalise</button>':''):''}</article>`;
+ }).join(''));
+ bind('refresh',()=>register(code));
+ if($('batch'))bind('batch',()=>printReports(t,ready));
+ order.forEach((a,j)=>{
+ if($('print'+j))bind('print'+j,()=>printReports(t,[a]));
+ if($('grade'+j))bind('grade'+j,async()=>{
+ const changes=a.flags.map(index=>({index,mark:$('m'+j+'-'+index).valueAsNumber}));
+ if(changes.some(x=>!Number.isInteger(x.mark)||x.mark<0||x.mark>t.questions[x.index].marks))throw Error('Check the flagged marks against their maximum.');
+ await api('grade',{code,learner:a.learner,changes,version:a.review_version});await register(code,false);
+ });
+ });
+} 
+register('demo').catch(e=>message(e.message));
+</script>
