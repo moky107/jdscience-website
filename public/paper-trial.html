@@ -83,12 +83,43 @@ async function reveal(key,value){
  return new TextDecoder().decode(await crypto.subtle.decrypt({name:rsa.name},key,bytes(value)));
 }
 
-const teacher=sessionStorage.jdNamedRole!=='Learner';
-const who=teacher?'Teacher':(sessionStorage.jdAttempt||=crypto.randomUUID());
-function changeRole(name){privateKey=null;sessionStorage.removeItem('jdAttempt');sessionStorage.jdNamedRole=name;location.reload()}
-for(const [id,name] of [['teacherView','Teacher'],['learnerA','Learner']]){
- $(id).setAttribute('aria-pressed',String(name===(teacher?'Teacher':'Learner')));$(id).onclick=()=>name==='Teacher'&&teacher?home().catch(e=>message(e.message)):changeRole(name)
+function remembered(field){
+ try{return sessionStorage[field]||''}catch{return ''}
 }
+function remember(field,value){
+ try{sessionStorage[field]=value}catch{}
+}
+let teacher=remembered('jdNamedRole')!=='Learner';
+let who=teacher?'Teacher':(remembered('jdAttempt')||crypto.randomUUID());
+if(!teacher)remember('jdAttempt',who);
+let lastCode=remembered('lastJD');
+function updateRole(){
+ $('teacherView').setAttribute('aria-pressed',String(teacher));
+ $('learnerA').setAttribute('aria-pressed',String(!teacher));
+ $('lock').hidden=!teacher||!privateKey;
+}
+let leaveAttempt=null;
+async function changeRole(name,code=''){
+ try{
+ if(leaveAttempt&&!leaveAttempt())return;
+ privateKey=null;
+ teacher=name==='Teacher';
+ who=teacher?'Teacher':crypto.randomUUID();
+ remember('jdAttempt',teacher?'':who);
+ remember('jdNamedRole',name);
+ lastCode=code;
+ remember('lastJD',code);
+ updateRole();
+ show('<section>Opening '+(teacher?'teacher workspace':'learner entrance')+'…</section>');
+ await home();
+ if(!teacher)$(code?'studentName':'code')?.focus?.();
+ }catch(err){
+ show('<section><h1>Unable to open this view</h1><p>Use the same browser and allow site storage. Your saved assessment has not been deleted.</p><button id="retryEntry">Try again</button></section>');
+ message(err.message);$('retryEntry').onclick=()=>changeRole(name,code);
+ }
+}
+$('teacherView').onclick=()=>teacher?home().catch(e=>message(e.message)):changeRole('Teacher');
+$('learnerA').onclick=()=>changeRole('Learner',lastCode);
 let privateKey=null;
 async function login(password,creating){
  check(teacher&&password.length>=10,'Use at least 10 characters.');
@@ -124,14 +155,14 @@ function teacherLogin(creating=!localStorage.jdProfile){
  });
  $(creating?'confirm':'password').onkeydown=e=>{if(e.key==='Enter')$('login').click()};
 }
-$('dashboard').onclick=()=>teacher?home().catch(e=>message(e.message)):location.reload();
+$('dashboard').onclick=()=>{if(!leaveAttempt||leaveAttempt())return home().catch(e=>message(e.message))};
 $('lock').hidden=true;
-$('lock').onclick=()=>{privateKey=null;location.reload()};
+$('lock').onclick=()=>changeRole('Teacher');
 async function api(op,b={}){
  if(teacher)check(privateKey,'Sign in first.');
  const db=JSON.parse(localStorage.jdProfileTests||'{}'),all=Object.values(db),save=()=>localStorage.jdProfileTests=JSON.stringify(db);
  if(op==='home')return {teacher,tests:teacher?all.map(({title,code,opens,closes})=>({title,code,opens,closes})):[],history:all.filter(t=>t.attempts[who]).map(t=>({code:t.code,jd_tests:{title:t.title,closes:t.closes}}))};
- if(op==='publish'){check(teacher&&b.title.trim()&&Date.parse(b.closes)>Math.max(Date.now(),Date.parse(b.opens)),'Check your title and select a finish time in the future.');let code;do{code=crypto.randomUUID().slice(0,8).toUpperCase()}while(db[code]);const vault={pub:JSON.parse(localStorage.jdProfile).vault.pub};const questions=validate(b.questions);if(b.files?.length)await storePDFs(code,b.files);db[code]={...b,vault,files:undefined,questions,code,attempts:{}};save();sessionStorage.lastJD=code;return {code}}
+ if(op==='publish'){check(teacher&&b.title.trim()&&Date.parse(b.closes)>Math.max(Date.now(),Date.parse(b.opens)),'Check your title and select a finish time in the future.');let code;do{code=crypto.randomUUID().slice(0,8).toUpperCase()}while(db[code]);const vault={pub:JSON.parse(localStorage.jdProfile).vault.pub};const questions=validate(b.questions);if(b.files?.length)await storePDFs(code,b.files);db[code]={...b,vault,files:undefined,questions,code,attempts:{}};save();lastCode=code;remember('lastJD',code);return {code}}
  const t=db[b.code];check(t,'Unknown assessment code.');
  if(op==='register'||op==='grade'){check(teacher);const key=privateKey;if(op==='grade'){const a=t.attempts[b.learner];check(summary(t,a).done&&b.marks.every((m,i)=>m>=0&&m<=t.questions[i].marks),'Check mark limits.');const original=summary(t,a);check(original.done&&b.marks.every((m,i)=>original.marks[i]===null||original.marks[i]===m),'Only flagged responses can be marked.');a.marks=b.marks;save();return}
  return {title:t.title,questions:t.questions,free:t.free,list:await Promise.all(Object.values(t.attempts).map(async a=>({...a,candidate:await reveal(key,a.candidate),...summary(t,a)})))}}
@@ -147,12 +178,13 @@ function bind(id,fn){
 function show(html){panel.innerHTML=html;message('');scrollTo(0,0)}
 
 async function home(){
+ updateRole();
  if(teacher&&!privateKey)return teacherLogin();
- $('lock').hidden=!teacher;
+ updateRole();
  const data=await api('home');
  show(`<h1>${teacher?"Teacher workspace":"Learner entrance"}</h1>
  ${data.teacher?'<section><h2>My assessments</h2><button id="new">Set an assessment</button>'+data.tests.map(t=>'<article>'+esc(t.title)+' · Learner code <strong>'+t.code+'</strong><p>'+date(t.opens)+' – '+date(t.closes)+'</p><button id="r'+t.code+'">View results</button></article>').join('')+'</section>':''}
- <section id="access"><h2>Join an assessment</h2><label>Access code<input id="code" value="${esc(sessionStorage.lastJD||'')}" autocomplete="off"></label>
+ <section id="access"><h2>Join an assessment</h2><label>Access code<input id="code" value="${esc(lastCode)}" autocomplete="off"></label>
  <p>Your teacher can see your name in the results for this assessment. This practice version stores your responses in this browser. Use a fictional name.<label>Full name<input id="studentName" maxlength="100" autocomplete="off" required></label></p>
  <label><input type="checkbox" id="agree"> I agree to these assessment terms (16 December 2026).</label>
  <button id="join">Start assessment</button></section>
@@ -378,7 +410,7 @@ function setup(){
  const {code}=await api('publish',{files:blobs,questions,title,kind,opens:new Date(opens),closes:new Date(closes),free:!rows.length});
  show('<section><h1>'+esc(kind)+' ready</h1><p>'+esc(title)+'</p><p>'+date(opens)+' – '+date(closes)+'</p><p>'+(rows.length?rows.length+' answer spaces · '+rows.reduce((n,r)=>n+r[1],0)+' marks':'Original paper with a continuous answer booklet. Include the number of each question in your answers. No automatic score.')+'</p><p>Student access code</p><h2>'+code+'</h2><p>Share only this code. Return to your dashboard to open results.</p><button id="saved">My assessments</button> <button id="tryExam">Open learner entrance</button></section>');
  bind('saved',home);
- $('tryExam').onclick=()=>changeRole('Learner');
+ $('tryExam').onclick=()=>changeRole('Learner',code);
  }finally{fields.forEach(x=>x.disabled=false);if($('status'))$('status').textContent=''}
  });
 }
@@ -388,7 +420,7 @@ async function same(files){
 }
 async function openTest(code,data){
  const t=data||await api('view',{code});
- if(!t.done||t.released){const pair=await storePDFs(code);if(pair){attach(t,pair[0],'pdf');if(t.released)attach(t,pair[1],'scheme')}}
+ if(!t.done||t.released){const pair=await storePDFs(code);if(!pair)throw Error('The original paper is missing from this browser. Open the same site and browser used to create it.');if(pair){attach(t,pair[0],'pdf');if(t.released)attach(t,pair[1],'scheme')}}
  if(t.done&&!t.released){show('<section>Submitted. Return at '+date(t.closes)+' to review answers.</section>');return}
  const cards=t.questions.map((q,i)=>`<article><strong>${esc(q.id)}${t.free?'':' · '+q.marks+' marks'}</strong><p>${esc(q.prompt)}</p>${
  t.done?'<p>Your answer · '+esc(t.answers[i]||'No answer')+'</p><p>Correct answer / guidance · '+esc(q.answer)+'</p><strong>'+ (t.marks[i]??'Awaiting marking')+'</strong>':
@@ -404,7 +436,7 @@ async function openTest(code,data){
  fields.forEach((el,i)=>{el.value=t.answers[i]||'';el.oninput=()=>{dirty=true;$('save').textContent='Unsaved changes';clearTimeout(delay);delay=setTimeout(()=>save(false),450)}});
  function lock(value){fields.forEach(f=>f.disabled=value);$('submit').disabled=value}
  async function finish(){
- closed=true;clearInterval(timer);clearTimeout(delay);window.removeEventListener('beforeunload',warn);lock(true);
+ leaveAttempt=null;closed=true;clearInterval(timer);clearTimeout(delay);window.removeEventListener('beforeunload',warn);lock(true);
  try{await openTest(code)}catch{show('<p>Activity closed. Return to the dashboard to check the last saved answers.</p>')}
  }
  async function save(final){
@@ -425,6 +457,10 @@ async function openTest(code,data){
  $('clock').textContent=Math.max(0,Math.floor(left/60))+':'+String(Math.max(0,left%60)).padStart(2,'0');
  if(left<=0){if(!busy)finish();else lock(true)}else save(false);
  },1000);
+ leaveAttempt=()=>{
+ if(busy||dirty){message('Please wait for your answers to save before leaving.');return false}
+ closed=true;clearInterval(timer);clearTimeout(delay);window.removeEventListener('beforeunload',warn);leaveAttempt=null;return true;
+ };
 }
 // Minimal uncompressed Office Open XML package. No external links or active content.
 function paperZip(files){
