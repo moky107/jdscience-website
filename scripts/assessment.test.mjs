@@ -36,3 +36,33 @@ test('four supported question types and draft validation',()=>{
  assert.throws(()=>validate(invalid));
  }
 });
+
+import {brief,kinds,generate} from '../api/_lib/assessment.js';
+test('activity briefs use the chosen aim and question count',()=>{
+ assert.equal(kinds.length,6);
+ for(const kind of kinds){
+ const prompt=brief(false,{kind,aim:'Compare circuits',count:3});
+ assert.match(prompt,/Compare circuits/);assert.match(prompt,/3 questions/);
+ assert(prompt.includes(kind));
+ }
+ assert.throws(()=>brief(false,{kind:'AfL',aim:' ',count:3}));
+ assert.throws(()=>brief(false,{kind:'AfL',aim:'Test',count:41}));
+});
+test('new formative activities release guidance after submission',()=>{
+ for(const kind of kinds.slice(3)){
+ assert(!studentView({...t,kind},a,start).released);
+ assert(studentView({...t,kind},{...a,submitted:true},start).released);
+ }
+});
+test('mock paper duration, ambiguous timing and lesson count',async ctx=>{
+ const key=process.env.OPENAI_API_KEY;
+ process.env.OPENAI_API_KEY='test-only';
+ ctx.after(()=>{if(key===undefined)delete process.env.OPENAI_API_KEY;else process.env.OPENAI_API_KEY=key});
+ const bucket={download:async()=>({data:new Blob(['sample'])})};
+ let durationMinutes=105;
+ ctx.mock.method(globalThis,'fetch',async()=>({ok:true,json:async()=>({status:'completed',output:[{content:[{type:'output_text',text:JSON.stringify({questions:[q],durationMinutes})}]}]})}));
+ const paper=()=>generate(bucket,['paper.pdf','scheme.pdf'],{kind:'Exam'});
+ assert.equal((await paper()).durationMinutes,105);
+ for(durationMinutes of [null,-1,0,900])assert.equal((await paper()).durationMinutes,null);
+ await assert.rejects(generate(bucket,['lesson.txt'],{kind:'AfL',aim:'Symbols',count:2}),/count/);
+});

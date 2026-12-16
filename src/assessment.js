@@ -66,32 +66,60 @@ async function upload(file){
  return signed.path;
 }
 function setup(){
- show(`<h1>Set an assessment</h1><section><fieldset id="source">
- <label>Source<select id="mode"><option>GCSE paper and mark scheme</option><option>Generate from lesson material</option></select></label>
- <label>Paper or lesson<input type="file" id="file" accept=".pdf"></label>
+ show(`<h1>Set an assessment</h1><section>
+ <label>Activity<select id="kind"><option>Exam</option><option>Homework</option><option>End of topic test</option><option>Plenary assessment</option><option>AfL</option><option>Worksheet</option></select></label>
+ <fieldset id="source"><legend>Teaching material</legend>
+ <label>Source<select id="mode"><option>Existing paper and mark scheme</option><option>PowerPoint, Word, PDF or text</option><option>Website extract or video transcript</option></select></label>
+ <div id="aimBox" hidden><label>Learning aim<input id="aim" maxlength="600" placeholder="Explain how temperature affects reaction rate"></label>
+ <label>Questions<input type="number" id="count" min="1" max="40" value="12"></label></div>
+ <label id="material">Paper or lesson<input type="file" id="file" accept=".pdf"></label>
+ <label id="pasteBox" hidden>Paste the article or video transcript here. Links alone cannot be read.<textarea id="extract" rows="7" maxlength="80000"></textarea></label>
  <div id="extra"><label>Mark scheme<input type="file" id="scheme" accept=".pdf"></label></div>
  <p>Use authorised material only. Files are stored privately and sent to OpenAI for processing. Do not upload learner data. Maximum 25 MB each.</p>
- <button id="generate">Generate questions and answers</button></fieldset>
+ <button id="generate">Prepare questions and answers</button></fieldset>
  <label>Title<input id="title" maxlength="199"></label>
- <label>Activity<select id="kind"><option>Exam</option><option>Homework</option><option>Worksheet</option></select></label>
+ <label>Duration in minutes<input id="duration" type="number" min="1" value="90"></label><p id="timing">Confirm the duration before publishing.</p>
  <div class="pair"><label>Start · local time<input type="datetime-local" id="opens" value="${local(Date.now()+300000)}"></label><label>End · local time<input type="datetime-local" id="closes" value="${local(Date.now()+5700000)}"></label></div>
  <p>All learners finish at the same time. Exam answers unlock at closing. Homework and worksheet answers unlock on submission.</p></section><div id="draft"></div>`);
- $('kind').onchange=()=>{$('closes').value=local(new Date($('opens').value).getTime()+($('kind').value==='Exam'?5400000:604800000))};
- $('mode').onchange=()=>{const lesson=$('mode').selectedIndex;$('extra').hidden=!!lesson;$('file').value='';$('file').accept=lesson?'.pptx,.docx,.txt,.pdf':'.pdf';$('kind').selectedIndex=lesson;$('kind').onchange()};
+ const updateEnd=()=>{
+ const start=Date.parse($('opens').value),mins=Number($('duration').value);
+ $('closes').value=Number.isFinite(start)&&Number.isInteger(mins)&&mins>0&&mins<=525600?local(start+mins*60000):'';
+ };
+ $('opens').onchange=$('duration').oninput=updateEnd;
+ $('closes').onchange=()=>{$('duration').value=(Date.parse($('closes').value)-Date.parse($('opens').value))/60000};
+ $('kind').onchange=()=>{
+ const n=$('kind').selectedIndex;
+ $('duration').value=[90,10080,40,5,10,60][n];$('count').value=[12,10,15,3,5,12][n];updateEnd();
+ };
+ $('mode').onchange=()=>{
+ const n=$('mode').selectedIndex;
+ $('extra').hidden=!!n;$('aimBox').hidden=!n;$('material').hidden=n===2;$('pasteBox').hidden=n!==2;
+ $('file').value='';$('file').accept=n?'.pptx,.docx,.txt,.pdf':'.pdf';
+ };
  $('file').onchange=()=>{$('title').value=$('file').files[0]?.name.replace(/\.[^.]+$/,'')||''};
  bind('generate',async()=>{
  const paper=!$('mode').selectedIndex;
- const inputs=[$('file').files[0],...(paper?[$('scheme').files[0]]:[])];
+ const aim=$('aim').value.trim(),count=Number($('count').value),kind=$('kind').value;
+ if(!paper&&(!aim||!Number.isInteger(count)||count<1||count>40))throw Error('Enter a learning aim and choose 1 to 40 questions.');
+ const pasted=$('mode').selectedIndex===2,extract=$('extract').value.trim();
+ if(pasted&&(!extract||/^https?:\/\/\S+$/i.test(extract)))throw Error('Paste the source text or transcript, not just a link.');
+ if(pasted&&!$('title').value)$('title').value=aim.slice(0,150);
+ const inputs=[pasted?new File([extract],'source.txt',{type:'text/plain'}):$('file').files[0],...(paper?[$('scheme').files[0]]:[])];
  if(inputs.some(f=>!f||(paper&&!/\.pdf$/i.test(f.name))))throw Error('Choose all required files.');
  $('source').disabled=true;message('Uploading and preparing the assessment…');
  try{
  const files=await Promise.all(inputs.map(upload));
- let questions;
- try{({questions}=await api('generate',{files}))}
+ let questions,durationMinutes;
+ try{({questions,durationMinutes}=await api('generate',{files,kind,aim,count}))}
  catch(err){
  if(!paper||!confirm(err.message+' Keep the uploaded PDFs and set up the answer booklet manually?'))throw err;
  questions=[{id:'1',type:'Short',prompt:'Answer question 1 in the attached paper.',options:[],answer:'',marks:1}];
  }
+ if(paper){
+ $('duration').value=durationMinutes||'';updateEnd();
+ $('timing').textContent=durationMinutes?'Suggested from the paper · '+durationMinutes+' minutes. Check against the cover and edit if needed.':'No reliable time found. Enter the duration or closing time.';
+ }
+ $('kind').disabled=true;
  message('');review(questions,files);
  }catch(e){$('source').disabled=false;throw e}
  });
@@ -110,7 +138,26 @@ function review(questions,files){
  }
  questions.forEach(add);total();$('items').oninput=total;
  bind('add',()=>{add({type:'Short',options:[],marks:1});total()});
+ if($('kind').value==='Worksheet'){
+ const tools=document.createElement('p');
+ tools.innerHTML='<button id="printQ">Print worksheet</button> <button id="printA">Print marking guide</button>';
+ $('items').before(tools);
+ for(const key of [false,true])bind(key?'printA':'printQ',()=>{
+ const list=read();
+ if(!list.length||!$('reviewed').checked)throw Error('Check the questions and tick the review box before printing.');
+ const w=window.open('','_blank');
+ if(!w)throw Error('Allow pop-ups to print.');
+ w.document.title=key?'Marking guide':'Worksheet';
+ w.document.body.innerHTML=`<style>@page{size:A4;margin:18mm}body{font:12pt/1.5 system-ui;overflow-wrap:anywhere}section{break-inside:avoid}p{white-space:pre-wrap}</style>
+ <b>JD SCIENCE · ${w.document.title}</b><h1>${esc($('title').value)}</h1>
+ ${key?'':'Name ________________________   Date _____________'}
+ ${list.map(q=>`<section><p><b>${esc(q.id)} · ${q.marks} marks</b> ${esc(q.prompt)}</p>${
+ key?'<p>'+esc(q.answer)+'</p>':q.type==='MCQ'?q.options.map(o=>'<p>□ '+esc(o)+'</p>').join(''):'<div style="height:'+Math.min(18,Math.max(3,q.marks*2))+'em"></div>'}</section>`).join('')}`;
+ w.print();
+ });
+ }
  bind('publish',async()=>{
+ if(!$('opens').value||!$('closes').value)throw Error('Confirm the start and finish times.');
  const {code}=await api('publish',{files,questions:read(),reviewed:$('reviewed').checked,title:$('title').value,kind:$('kind').value,opens:new Date($('opens').value).toISOString(),closes:new Date($('closes').value).toISOString()});
  show('<section><h1>Assessment ready</h1><p>Share this link and code with your class.</p><strong>'+esc(location.origin)+'/assessments</strong><h2>'+code+'</h2></section>');
  });
