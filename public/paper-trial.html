@@ -143,18 +143,114 @@ async function storePDFs(code,pair){
  tx.oncomplete=()=>resolve(req.result);tx.onabort=()=>reject(tx.error);
  })}finally{db.close()}
 }
-async function confirmPDF(f){
- if(!f||!f.name.toLowerCase().endsWith('.pdf')||f.size>25000000||!(await f.slice(0,1024).text()).includes('%PDF-'))throw Error('Select a valid PDF of up to 25 MB for each document.');
- return new Blob([f],{type:'application/pdf'});
+const formats='pdf doc docx rtf odt ppt pptx odp xls xlsx ods csv tsv txt md jpg jpeg png webp gif bmp'.split(' ');
+function page(body){
+ return new Blob(['<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src data:; style-src \'unsafe-inline\'"><style>body{font:16px/1.5 system-ui;white-space:pre-wrap;overflow-wrap:anywhere;margin:1rem;color:#15304b;background:white}img{max-width:100%;display:block;margin:1rem auto}hr{margin:2em 0}</style>'+body],{type:'text/html'});
+}
+function picture(bytes,mime){
+ let binary='';
+ for(let i=0;i<bytes.length;i+=16384)binary+=String.fromCharCode(...bytes.subarray(i,i+16384));
+ return '<img alt="Embedded figure" src="data:image/'+mime+';base64,'+btoa(binary)+'">';
+}
+function rich(raw){
+ let out='',skip=false,stack=[];
+ const tokens=/[{}]|\\(?:[a-zA-Z]+-?\d* ?|'[a-fA-F0-9]{2}|.)|[^{}\\]+/g;
+ for(const m of raw.matchAll(tokens)){
+ const v=m[0];
+ if(v==='{'){stack.push(skip);continue}
+ if(v==='}'){skip=stack.pop()||false;continue}
+ if(skip)continue;
+ if(/^\\(?:fonttbl|colortbl|stylesheet|info|object|fldinst|header|footer|filetbl|datastore|\*)/.test(v)){skip=true;continue}
+ if(/^\\(?:jpegblip|pngblip)/.test(v)){
+ const stop=raw.indexOf('}',m.index),hex=raw.slice(m.index+v.length,stop).replace(/\s/g,'');
+ if(/^[a-f0-9]+$/i.test(hex)&&hex.length%2===0){
+ const b=new Uint8Array(hex.length/2);for(let i=0;i<b.length;i++)b[i]=parseInt(hex.slice(i*2,i*2+2),16);
+ out+=picture(b,v.includes('png')?'png':'jpeg');
+ }
+ skip=true;continue;
+ }
+ if(v[0]!=='\\'){out+=esc(v.replace(/[\r\n]/g,''));continue}
+ if(/^\\(par|line|row)\b/.test(v))out+='\n';
+ else if(/^\\(cell|tab)\b/.test(v))out+='\t';
+ else if(/^\\page\b/.test(v))out+='<hr>';
+ else if(/^\\u-?\d/.test(v))out+=esc(String.fromCharCode(parseInt(v.slice(2))));
+ else if(v.startsWith("\\'"))out+=esc(String.fromCharCode(parseInt(v.slice(2),16)));
+ else if(/^\\[{}\\]/.test(v))out+=v[1];
+ }
+ return out;
+}
+async function office(f,ext){
+ const buf=await f.arrayBuffer(),view=new DataView(buf),u16=i=>view.getUint16(i,true),u32=i=>view.getUint32(i,true),decoder=new TextDecoder();
+ let end=buf.byteLength-22;
+ while(end>=0&&u32(end)!==0x06054b50)end--;
+ check(end>=0&&u16(end+10)<=5000,'Unsupported archive.');
+ const entries=new Map();
+ let pos=u32(end+16);
+ for(let i=0;i<u16(end+10);i++){
+ check(u32(pos)===0x02014b50,'Invalid document.');
+ const name=decoder.decode(new Uint8Array(buf,pos+46,u16(pos+28)));
+ entries.set(name,[u32(pos+42),u32(pos+20),u16(pos+10)]);
+ pos+=46+u16(pos+28)+u16(pos+30)+u16(pos+32);
+ }
+ let budget=32000000;
+ async function read(name){
+ const [offset,size,method]=entries.get(name);
+ const start=offset+30+u16(offset+26)+u16(offset+28);
+ check([0,8].includes(method)&&start+size<=buf.byteLength,'Invalid document.');
+ let stream=f.slice(start,start+size).stream();
+ if(method===8)stream=stream.pipeThrough(new DecompressionStream('deflate-raw'));
+ const chunks=[],reader=stream.getReader();
+ while(true){const {value,done}=await reader.read();if(done)break;
+ budget-=value.length;if(budget<0){await reader.cancel();throw Error('Preview too large.')}chunks.push(value)}
+ return new Blob(chunks);
+ }
+ const pattern={docx:/^word\/document\.xml$/,pptx:/^ppt\/slides\/slide\d+\.xml$/,xlsx:/^xl\/worksheets\/sheet\d+\.xml$/}[ext]||/^content\.xml$/;
+ const names=[...entries.keys()].filter(n=>pattern.test(n)).sort((a,b)=>a.localeCompare(b,'en',{numeric:true}));
+ check(names.length,'No readable pages.');
+ const plain=x=>esc(x.replace(/<[^>]*>/g,'')).replaceAll('&amp;lt;','&lt;').replaceAll('&amp;gt;','&gt;').replaceAll('&amp;amp;','&amp;').replaceAll('&amp;quot;','&quot;').replaceAll('&amp;apos;',"'");
+ let out='',shared=[];
+ if(ext==='xlsx'&&entries.has('xl/sharedStrings.xml'))shared=Array.from((await (await read('xl/sharedStrings.xml')).text()).matchAll(/<si\b[^>]*>([\s\S]*?)<\/si>/g),m=>plain(m[1]));
+ for(const [i,name] of names.entries()){
+ let xml=await (await read(name)).text();
+ if(i)out+='<hr>';
+ if(ext==='pptx')out+='<b>Slide '+(i+1)+'</b>\n';
+ if(ext==='xlsx')xml=xml.replace(/<c\b([^>]*)>([\s\S]*?)<\/c>/g,(_,attrs,cell)=>'\t'+(/t="s"/.test(attrs)?shared[Number(cell.match(/<v>(\d+)<\/v>/)?.[1])]||'':cell.replace(/<f\b[^>]*>.*?<\/f>/g,'')));
+ out+=plain(xml.replace(/<\/(?:[\w-]+:)?(?:p|row|table-row|h)>/g,'\n').replace(/<\/(?:w:tc|table:table-cell)>/g,'\t').replace(/<(?:w|a):br\s*\/>/g,'\n'));
+ }
+ return out.trim();
+}
+async function prepareFile(f){
+ check(f&&f.size>0&&f.size<=25000000,'Choose a non-empty file up to 25 MB.');
+ const ext=f.name.split('.').pop().toLowerCase();
+ check(formats.includes(ext),'Choose a supported document or image.');
+ const head=await f.slice(0,1024).text();
+ const original=new Blob([f],{type:'application/octet-stream'});
+ const result=(preview,note='')=>({preview,original,name:f.name,note});
+ if(head.startsWith('%PDF-'))return result(new Blob([f],{type:'application/pdf'}));
+ if(ext==='pdf')throw Error('This PDF could not be recognised.');
+ const image={jpg:'jpeg',jpeg:'jpeg',png:'png',gif:'gif',webp:'webp',bmp:'bmp'}[ext];
+ if(image){const blob=new Blob([f],{type:'image/'+image});const bitmap=await createImageBitmap(blob);bitmap.close();return result(page(picture(new Uint8Array(await f.arrayBuffer()),image)))}
+ if(['txt','csv','tsv','md'].includes(ext))return result(page(esc(await f.text())));
+ let body='';
+ if(head.startsWith('{\\rtf'))body=rich(new TextDecoder('windows-1252').decode(await f.arrayBuffer()).replace(/(\\u-?\d+)\?/g,'$1 '));
+ else if(head.startsWith('PK')){try{body=await office(f,ext)}catch{}}
+ else check((await f.slice(0,4).arrayBuffer()).byteLength===4&&new DataView(await f.slice(0,4).arrayBuffer()).getUint32(0)===0xd0cf11e0,'Unrecognised document. Save as PDF or a modern Office file.');
+ const note=body?'Approximate preview. Open the original for diagrams, tables and formatting.':'Download the original and open it in a compatible application.';
+ return result(page('<b>'+note+'</b>\n\n'+body),note);
+}
+function attach(t,item,key){
+ const data=item.preview||item;
+ t[key]=URL.createObjectURL(data);
+ if(item.original)t[key+'Link']='<a download="'+esc(item.name)+'" href="'+URL.createObjectURL(item.original)+'">Download original '+(key==='pdf'?'paper':'scheme')+'</a> ';
 }
 function setup(){
  show(`<h1>Set an assessment</h1><section>
- <div class="pair">${['Question paper','Mark scheme'].map((name,i)=>`<div style="border:2px dashed #71a8a5;border-radius:12px;padding:16px;background:#f2fbfa;min-width:0"><label>${i+1} · Upload ${name}<input type="file" id="${i?'scheme':'paper'}" accept="application/pdf,.pdf"></label><div id="preview${i}">PDF · up to 25 MB</div></div>`).join('')}</div>
- <p>Practice only · PDFs stay in this browser. Written responses need manual marking.</p>
+ <div class="pair">${['Question paper','Mark scheme'].map((name,i)=>`<div style="border:2px dashed #71a8a5;border-radius:12px;padding:16px;background:#f2fbfa;min-width:0"><label>${i+1} · Upload ${name}<input type="file" id="${i?'scheme':'paper'}" accept="${formats.map(x=>"."+x).join(",")}"></label><div id="preview${i}">Up to 25 MB per file</div></div>`).join('')}</div>
+ <p>PDF, Word, PowerPoint, Excel, OpenDocument, RTF, plain text, CSV, markdown and images (JPG, PNG, GIF, BMP, WebP). Files stay in this browser. Written responses need manual marking.</p>
  <div class="pair"><label>Title<input id="title" maxlength="199"></label><label>Activity<select id="kind"><option>Exam</option><option>Homework</option><option>End of topic test</option><option>Plenary assessment</option><option>AfL</option><option>Worksheet</option></select></label></div>
  <div class="pair"><label>Start · local time<input type="datetime-local" id="opens" value="${local(Date.now()-60000)}"></label><label>Finish · local time<input type="datetime-local" id="closes"></label></div>
  <label>Duration in minutes<input type="number" id="mins" min="1" placeholder="Enter minutes or select a finish time"></label>
- <p>All learners finish together. Questions appear exactly as printed in the original PDF.</p><button id="create">Create exam</button><p id="status" role="status"></p></section><div id="draft"></div>`);
+ <p>All learners finish together. Use PDF for exact layout. Other formats use a continuous answer booklet.</p><button id="create">Create exam</button><p id="status" role="status"></p></section><div id="draft"></div>`);
  const end=()=>{const n=+$('mins').value,start=Date.parse($('opens').value);$('closes').value=n>0&&n<=525600&&Number.isFinite(start)?local(start+n*60000):''};
  $('mins').oninput=$('opens').onchange=end;
  $('closes').onchange=()=>{$('mins').value=(Date.parse($('closes').value)-Date.parse($('opens').value))/60000};
@@ -163,10 +259,10 @@ function setup(){
  $('draft').innerHTML='';$('status').textContent='';message('');
  const f=$(id).files[0],box=$('preview'+i);box.textContent='';if(urls[i])URL.revokeObjectURL(urls[i]);
  if(!f)return;
- try{const blob=await confirmPDF(f);if(f!==$(id).files[0])return;
- urls[i]=URL.createObjectURL(blob);
- if(!i){$('title').value=f.name.slice(0,-4);$('mins').value='';end()}
- box.innerHTML='<a target="_blank" rel="noopener" href="'+urls[i]+'">Preview '+(i?'mark scheme':'question paper')+' ↗</a>';
+ try{const item=await prepareFile(f);if(f!==$(id).files[0])return;
+ urls[i]=URL.createObjectURL(item.preview);
+ if(!i){$('title').value=f.name.slice(0,f.name.lastIndexOf("."));$('mins').value='';end()}
+ box.innerHTML='<a target="_blank" rel="noopener" href="'+urls[i]+'">Preview '+(i?'mark scheme':'question paper')+' ↗</a><br>'+esc(item.note);
  }catch(e){box.textContent=e.message}
  };
  $('kind').onchange=()=>{$('create').textContent='Create '+$('kind').value.toLowerCase()};
@@ -177,14 +273,14 @@ function setup(){
  const fields=['paper','scheme','opens','closes','mins','kind','title','role'].map($);
  fields.forEach(x=>x.disabled=true);
  try{
- const blobs=await Promise.all(files.map(confirmPDF));
+ const blobs=await Promise.all(files.map(prepareFile));
  if(await same(files))throw Error('Select two different documents.');
  $('status').textContent='Preparing the original paper and answer spaces…';
- const rows=await getLayout(files);
+ const rows=blobs.every(x=>x.preview.type==='application/pdf')?await getLayout(files):[];
  const questions=rows.map(([id,marks])=>({id,marks,type:marks>=4?'Extended':'Short',prompt:'Answer '+id+' from the original paper.',answer:'See original mark scheme, '+id+'.'}));
  if(!rows.length)questions.push({id:'Answer booklet',type:'Extended',marks:1,prompt:'Type each question number followed by your answer. Start each part on a new line.',answer:'Refer to the original mark scheme.'});
  const {code}=await api('publish',{files:blobs,questions,title,kind,opens:new Date(opens),closes:new Date(closes),free:!rows.length});
- show('<section><h1>'+esc(kind)+' ready</h1><p>'+esc(title)+'</p><p>'+date(opens)+' – '+date(closes)+'</p><p>'+(rows.length?rows.length+' answer spaces · '+rows.reduce((n,r)=>n+r[1],0)+' marks':'Original paper with a continuous answer booklet. Numbering could not be verified. No automatic score.')+'</p><p>Practice code</p><h2>'+code+'</h2><p>Switch to Learner A above in this browser. The code will be filled in for you.</p></section>');
+ show('<section><h1>'+esc(kind)+' ready</h1><p>'+esc(title)+'</p><p>'+date(opens)+' – '+date(closes)+'</p><p>'+(rows.length?rows.length+' answer spaces · '+rows.reduce((n,r)=>n+r[1],0)+' marks':'Original paper with a continuous answer booklet. Include the number of each question in your answers. No automatic score.')+'</p><p>Practice code</p><h2>'+code+'</h2><p>Switch to Learner A above in this browser. The code will be filled in for you.</p></section>');
  }finally{fields.forEach(x=>x.disabled=false);if($('status'))$('status').textContent=''}
  });
 }
@@ -194,13 +290,13 @@ async function same(files){
 }
 async function openTest(code,data){
  const t=data||await api('view',{code});
- if(!t.done||t.released){const pair=await storePDFs(code);if(pair){t.pdf=URL.createObjectURL(pair[0]);if(t.released)t.scheme=URL.createObjectURL(pair[1])}}
+ if(!t.done||t.released){const pair=await storePDFs(code);if(pair){attach(t,pair[0],'pdf');if(t.released)attach(t,pair[1],'scheme')}}
  if(t.done&&!t.released){show('<section>Submitted. Return at '+date(t.closes)+' to review answers.</section>');return}
  const cards=t.questions.map((q,i)=>`<article><strong>${esc(q.id)}${t.free?'':' · '+q.marks+' marks'}</strong><p>${esc(q.prompt)}</p>${
  t.done?'<p>Your answer · '+esc(t.answers[i]||'No answer')+'</p><p>Correct answer / guidance · '+esc(q.answer)+'</p><strong>'+ (t.marks[i]??'Awaiting marking')+'</strong>':
  q.type==='MCQ'?'<select aria-label="Answer '+(i+1)+'" id="a'+i+'"><option value="">Choose an answer</option>'+q.options.map(o=>'<option value="'+esc(o)+'">'+esc(o)+'</option>').join('')+'</select>':
  '<textarea aria-label="Answer '+(i+1)+'" maxlength="12000" rows="'+(q.type==='Extended'?10:5)+'" id="a'+i+'"></textarea>'}</article>`).join('');
- show('<h1>'+esc(t.title)+'</h1>'+(t.scheme?'<a href="'+t.scheme+'" target="_blank" rel="noopener">View original mark scheme</a>':'')+(t.done?'<h2>'+(t.free?'Recorded for manual review':t.score===null?'Marking in progress':t.score+' / '+t.total)+'</h2>':'<nav><strong id="clock"></strong> · <span id="save">Last saved answers count at closing</span></nav>')+'<div class="'+(t.pdf?'pair':'')+'">'+(t.pdf?'<aside><a href="'+esc(t.pdf)+'" target="_blank" rel="noopener">Open paper in a new tab</a><iframe title="Exam paper" src="'+esc(t.pdf)+'"></iframe></aside>':'')+'<div>'+cards+(t.done?'':'<button id="submit">Submit final answers</button>')+'</div></div>');
+ show('<h1>'+esc(t.title)+'</h1>'+(t.scheme?(t.schemeLink||'')+'<a href="'+t.scheme+'" target="_blank" rel="noopener">Preview mark scheme</a>':'')+(t.done?'<h2>'+(t.free?'Recorded for manual review':t.score===null?'Marking in progress':t.score+' / '+t.total)+'</h2>':'<nav><strong id="clock"></strong> · <span id="save">Last saved answers count at closing</span></nav>')+'<div class="'+(t.pdf?'pair':'')+'">'+(t.pdf?'<aside>'+(t.pdfLink||'')+'<a href="'+esc(t.pdf)+'" target="_blank" rel="noopener">Open paper in a new tab</a><iframe title="Exam paper" src="'+esc(t.pdf)+'"></iframe></aside>':'')+'<div>'+cards+(t.done?'':'<button id="submit">Submit final answers</button>')+'</div></div>');
  if(t.done)return;
  const fields=t.questions.map((_,i)=>$('a'+i));
  let dirty=false,busy=false,closed=false,delay;
@@ -233,8 +329,8 @@ async function openTest(code,data){
  },1000);
 }
 async function register(code){
- const t=await api('register',{code});const pair=await storePDFs(code);if(pair)t.scheme=URL.createObjectURL(pair[1]);
- show('<h1>'+esc(t.title)+'</h1>'+(t.scheme?'<a href="'+esc(t.scheme)+'" target="_blank" rel="noopener">Open original mark scheme</a>':'')+'<p>'+t.list.length+' attempts</p>'+t.list.map((a,j)=>`<article><strong>${esc(a.candidate)}</strong><p>Terms accepted ${date(a.accepted_at)} · ${a.submitted?'Submitted '+date(a.submitted):a.done?'Closed with saved answers':'In progress'}</p>${a.done&&t.free?'<p>'+esc(a.answers[0])+'</p>':a.done?'<details><summary>'+(a.score===null?'Review flagged answers':a.score+' / '+a.total)+'</summary>'+t.questions.map((q,i)=>'<section><p>'+esc(q.id)+' · '+esc(q.prompt)+'</p><p>Response · '+esc(a.answers[i])+'</p><p>Guidance · '+esc(q.answer)+'</p><label>Marks out of '+q.marks+'<input required type="number" min="0" max="'+q.marks+'" value="'+(a.marks[i]??'')+'" id="m'+j+'-'+i+'"></label></section>').join('')+'<button id="grade'+j+'">Save marks</button></details>':''}</article>`).join(''));
+ const t=await api('register',{code});const pair=await storePDFs(code);if(pair)attach(t,pair[1],'scheme');
+ show('<h1>'+esc(t.title)+'</h1>'+(t.scheme?(t.schemeLink||'')+'<a href="'+esc(t.scheme)+'" target="_blank" rel="noopener">Preview mark scheme</a>':'')+'<p>'+t.list.length+' attempts</p>'+t.list.map((a,j)=>`<article><strong>${esc(a.candidate)}</strong><p>Terms accepted ${date(a.accepted_at)} · ${a.submitted?'Submitted '+date(a.submitted):a.done?'Closed with saved answers':'In progress'}</p>${a.done&&t.free?'<p>'+esc(a.answers[0])+'</p>':a.done?'<details><summary>'+(a.score===null?'Review flagged answers':a.score+' / '+a.total)+'</summary>'+t.questions.map((q,i)=>'<section><p>'+esc(q.id)+' · '+esc(q.prompt)+'</p><p>Response · '+esc(a.answers[i])+'</p><p>Guidance · '+esc(q.answer)+'</p><label>Marks out of '+q.marks+'<input required type="number" min="0" max="'+q.marks+'" value="'+(a.marks[i]??'')+'" id="m'+j+'-'+i+'"></label></section>').join('')+'<button id="grade'+j+'">Save marks</button></details>':''}</article>`).join(''));
  t.list.forEach((a,j)=>{if(a.done&&!t.free)bind('grade'+j,async()=>{
  const marks=t.questions.map((_,i)=>$('m'+j+'-'+i).valueAsNumber);
  if(!marks.every(Number.isInteger))throw Error('Enter every mark.');
