@@ -43,9 +43,9 @@ async function home(){
  }
  const data=await api('home');
  show(`<h1>${data.teacher?'Teacher workspace':'Learner entrance'}</h1>
- ${data.teacher?'<section><h2>Teacher workspace</h2><button id="new">Set an assessment</button>'+data.tests.map(t=>'<article>'+esc(t.title)+' · <strong>'+t.code+'</strong><p>'+date(t.opens)+' – '+date(t.closes)+'</p><button id="r'+t.code+'">Results and marking</button></article>').join('')+'</section>':''}
+ ${data.teacher?'<section><h2>My assessments</h2><button id="new">Set an assessment</button>'+data.tests.map(t=>'<article>'+esc(t.title)+' · Learner code <strong>'+t.code+'</strong><p>'+date(t.opens)+' – '+date(t.closes)+'</p><button id="r'+t.code+'">View results</button></article>').join('')+'</section>':''}
  ${joinForm}
- <section><h2>My assessments</h2>${data.history.map(h=>'<p>'+esc(h.jd_tests.title)+' · closes '+date(h.jd_tests.closes)+' <button id="v'+h.code+'">Open</button></p>').join('')||'No attempts yet.'}</section>`);
+ <section><h2>My attempts</h2>${data.history.map(h=>'<p>'+esc(h.jd_tests.title)+' · closes '+date(h.jd_tests.closes)+' <button id="v'+h.code+'">Open</button></p>').join('')||'No attempts yet.'}</section>`);
  if(data.teacher)bind('new',setup);
  for(const t of data.tests)bind('r'+t.code,()=>register(t.code));
  for(const h of data.history)bind('v'+h.code,()=>openTest(h.code));
@@ -173,7 +173,8 @@ function review(questions,files){
  bind('publish',async()=>{
  if(!$('opens').value||!$('closes').value)throw Error('Confirm the start and finish times.');
  const {code}=await api('publish',{files,boundaries:$('scale').value,questions:read(),reviewed:$('reviewed').checked,title:$('title').value,kind:$('kind').value,opens:new Date($('opens').value).toISOString(),closes:new Date($('closes').value).toISOString()});
- show('<section><h1>Assessment ready</h1><p>Share this link and code with your class.</p><strong>'+esc(location.origin)+'/assessments</strong><h2>'+code+'</h2></section>');
+ show('<section><h1>Assessment ready</h1><p>Share this link and code with your class.</p><strong>'+esc(location.origin)+'/assessments</strong><h2>'+code+'</h2><button id="saved">My assessments</button></section>');
+ bind('saved',home);
  });
 }
 async function openTest(code,data){
@@ -241,6 +242,59 @@ function printReports(t,rows){
  w.document.body.innerHTML='<style>@page{size:A4;margin:17mm}body{font:11pt/1.45 system-ui;overflow-wrap:anywhere}article+article{break-before:page}section{border-top:1px solid #aaa;padding-top:10px;break-inside:avoid}p{white-space:pre-wrap}</style>'+rows.map(a=>report(t,a)).join('');
  w.print();
 }
+// Minimal uncompressed Office Open XML package. No external links or active content.
+function paperZip(files){
+ const bytes=new TextEncoder(),body=[],directory=[];
+ let offset=0;
+ function header(size,...fields){
+ const raw=new Uint8Array(size),v=new DataView(raw.buffer);
+ for(const [i,n,w] of fields)w===4?v.setUint32(i,n,true):v.setUint16(i,n,true);
+ return raw;
+ }
+ for(const [filename,text] of Object.entries(files)){
+ const name=bytes.encode(filename),data=bytes.encode(text);
+ let crc=-1;
+ for(const b of data){crc^=b;for(let k=0;k<8;k++)crc=(crc>>>1)^((crc&1)?0xedb88320:0)}
+ crc=~crc;
+ const info=[[4,20],[12,33],[14,crc,4],[18,data.length,4],[22,data.length,4],[26,name.length]];
+ body.push(header(30,[0,0x04034b50,4],...info),name,data);
+ directory.push(header(46,[0,0x02014b50,4],[4,20],...info.map(([i,n,w])=>[i+2,n,w]),[42,offset,4]),name);
+ offset+=30+name.length+data.length;
+ }
+ const count=directory.length/2;
+ return new Blob([...body,...directory,header(22,[0,0x06054b50,4],[8,count],[10,count],[12,directory.reduce((n,b)=>n+b.length,0),4],[16,offset,4])],{type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'});
+}
+function studentPaper(t,a){
+ if(!a.done)throw Error('This learner is still working.');
+ const final=!t.free&&a.score!=null&&a.final!==false;
+ const result=final?a.score+' / '+a.total+(a.grade?' · Grade '+a.grade:''):'Marking pending';
+ const rows=t.questions.map((q,i)=>({title:'Question '+q.id+(final?' · '+a.marks[i]+' / '+q.marks:''),prompt:q.prompt,answer:a.answers[i]||'No answer recorded'}));
+ return {title:t.title,name:a.candidate,time:a.submitted?'Submitted '+date(a.submitted):'Closed with saved answers',result,rows};
+}
+function paperControls(t,a,j){
+ if(!a.done)return '';
+ const p=studentPaper(t,a);
+ return '<details><summary>View submitted answers</summary><p>'+esc(p.result)+'</p>'+p.rows.map(r=>'<section><strong>'+esc(r.title)+'</strong><p>'+esc(r.prompt)+'</p><p style="white-space:pre-wrap">'+esc(r.answer)+'</p></section>').join('')+'</details><button id="word'+j+'">Download student paper (.docx)</button>';
+}
+function paperWord(t,a){
+ const p=studentPaper(t,a);
+ const line=(value,size=23,bold=false)=>'<w:p><w:pPr><w:spacing w:after="140"/></w:pPr><w:r><w:rPr>'+(bold?'<w:b/>':'')+'<w:sz w:val="'+size+'"/></w:rPr><w:t xml:space="preserve">'+esc(value).replace(/[^\u0009\u000A\u000D\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu,'').replace(/\r?\n/g,'</w:t><w:br/><w:t xml:space="preserve">')+'</w:t></w:r></w:p>';
+ return paperZip({
+ '[Content_Types].xml':'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>',
+ '_rels/.rels':'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>',
+ 'word/document.xml':'<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'+line('JD SCIENCE · STUDENT ANSWER BOOKLET',20,true)+line(p.title,34,true)+line(p.name,26,true)+line(p.time)+line(p.result,24,true)+p.rows.map(r=>line(r.title,25,true)+line(r.prompt,21)+line(r.answer)).join('')+'<w:sectPr><w:pgSz w:w="11906" w:h="16838"/></w:sectPr></w:body></w:document>'
+ });
+}
+function bindPaper(t,a,j){
+ if(!a.done)return;
+ bind('word'+j,()=>{
+ const link=document.createElement('a');
+ const url=URL.createObjectURL(paperWord(t,a));link.href=url;
+ link.download=('JD-'+t.title+'-'+a.candidate).replace(/[^\p{L}\p{N} -]/gu,'_').slice(0,120)+'-'+a.learner.slice(0,8)+'.docx';
+ document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+ });
+}
+
 async function register(code,retry=true){
  const t=await api('register',{code});
  const ready=t.list.filter(a=>a.final);
@@ -252,6 +306,7 @@ async function register(code,retry=true){
  order.map((a,j)=>{
  const label=!a.done?'In progress':a.needsMarking?'Marking pending':(a.final?'Final':'Provisional')+' · '+a.score+' / '+a.total+' · '+esc(a.grade);
  return `<article><strong>${esc(a.candidate)}</strong><p>${label}</p>
+ ${paperControls(t,a,j)}
  ${a.final&&t.closed?'<button id="print'+j+'">Print learner report</button>':''}
  ${a.done&&!a.needsMarking?a.flags.map(i=>{
  const q=t.questions[i],x=a.suggestions[i];
@@ -262,6 +317,7 @@ async function register(code,retry=true){
  bind('refresh',()=>register(code));
  if($('batch'))bind('batch',()=>printReports(t,ready));
  order.forEach((a,j)=>{
+ bindPaper(t,a,j);
  if($('print'+j))bind('print'+j,()=>printReports(t,[a]));
  if($('grade'+j))bind('grade'+j,async()=>{
  const changes=a.flags.map(index=>({index,mark:$('m'+j+'-'+index).valueAsNumber}));
