@@ -42,17 +42,20 @@ root.innerHTML=`<style>
 #studio :is(input,select,textarea,button){font:inherit;border:1px solid #a7b6c5;border-radius:8px;padding:10px;color:inherit;background:white;max-width:100%}
 #studio input:not([type=checkbox]),#studio textarea,#studio select{width:100%;display:block}
 #studio textarea{min-height:100px}#studio button{background:#08675e;color:white;cursor:pointer;margin:6px 6px 6px 0}
-#studio button:disabled{opacity:.55}#studio p{white-space:pre-wrap}#studio summary{cursor:pointer}
+#studio header button[aria-pressed=true]{background:white;color:#142e49;font-weight:700}#studio header button{border:1px solid white}#studio button:disabled{opacity:.55}#studio p{white-space:pre-wrap}#studio summary{cursor:pointer}
 #studio .pair{display:grid;grid-template-columns:1fr 1fr;gap:16px}
 #studio iframe{width:100%;height:72vh;border:0}#studio aside{position:sticky;top:65px;align-self:start}
 #studio nav{position:sticky;top:0;background:#f2f6fa;color:#123;padding:12px;z-index:2}
 #msg{color:#a62913;position:sticky;top:0;background:white;z-index:3}
 @media(max-width:720px){#studio .pair{display:block}#studio aside{position:static}#studio iframe{height:45vh}}
-</style><div id="studio"><header><strong>JD SCIENCE · Assessment Centre</strong><button onclick="location.reload()">Dashboard</button><select id="role" aria-label="Trial role"><option>Teacher</option><option>Learner A</option><option>Learner B</option></select></header><p><b>Practice only · One browser · Fictional data only</b><br>Anyone using this browser can switch roles. Keep real learner data out of this local trial.</p><div id="msg" role="alert"></div><div id="panel"></div></div>`;
+</style><div id="studio"><header><strong>JD SCIENCE · Assessment Centre</strong><button onclick="location.reload()">Dashboard</button><fieldset id="role" style="border:0;margin:0;padding:0"><legend>Practice view</legend><button id="teacherView">Teacher</button><button id="learnerA">Learner A</button><button id="learnerB">Learner B</button></fieldset></header><p><b>Practice only · One browser · Fictional data only</b><br>Anyone using this browser can switch roles. Keep real learner data out of this local trial.</p><div id="msg" role="alert"></div><div id="panel"></div></div>`;
 const panel=$('panel'), message=x=>$('msg').textContent=x;
 
 const who=sessionStorage.jdQuickRole||'Teacher', teacher=who==='Teacher',session={user:{email:who}};
-$('role').value=who;$('role').onchange=()=>{sessionStorage.jdQuickRole=$('role').value;location.reload()};
+function changeRole(name){sessionStorage.jdQuickRole=name;location.reload()}
+for(const [id,name] of [['teacherView','Teacher'],['learnerA','Learner A'],['learnerB','Learner B']]){
+ $(id).setAttribute('aria-pressed',String(name===who));$(id).onclick=()=>changeRole(name)
+}
 async function api(op,b={}){
  const db=JSON.parse(localStorage.jdQuickTrial||'{}'),all=Object.values(db),save=()=>localStorage.jdQuickTrial=JSON.stringify(db);
  if(op==='home')return {teacher,tests:teacher?all:[],history:all.filter(t=>t.attempts[who]).map(t=>({code:t.code,jd_tests:t}))};
@@ -73,17 +76,17 @@ function show(html){panel.innerHTML=html;message('');scrollTo(0,0)}
 
 async function home(){
  const data=await api('home');
- show(`<h1>Welcome, ${esc(session.user.email)}</h1>
- ${data.teacher?'<section><h2>Teacher workspace</h2><button id="new">Set an assessment</button>'+data.tests.map(t=>'<article>'+esc(t.title)+' · <strong>'+t.code+'</strong><p>'+date(t.opens)+' – '+date(t.closes)+'</p><button id="r'+t.code+'">Results and marking</button></article>').join('')+'</section>':''}
- <section><h2>Join an assessment</h2><label>Access code<input id="code" value="${esc(sessionStorage.lastJD||'')}" autocomplete="off"></label>
+ show(`<h1>${teacher?"Teacher workspace":"Join an assessment · "+esc(who)}</h1>
+ ${data.teacher?'<section><h2>Saved assessments</h2><button id="new">Set an assessment</button>'+data.tests.map(t=>'<article>'+esc(t.title)+' · <strong>'+t.code+'</strong><p>'+date(t.opens)+' – '+date(t.closes)+'</p><button id="r'+t.code+'">Results and marking</button></article>').join('')+'</section>':''}
+ <section id="access"><h2>Join an assessment</h2><label>Access code<input id="code" value="${esc(sessionStorage.lastJD||'')}" autocomplete="off"></label>
  <p>This trial saves the selected role, agreement time, responses and marks locally. Use fictional answers only.</p>
  <label><input type="checkbox" id="agree"> I agree to these assessment terms (15 December 2026).</label>
  <button id="join">Start or resume</button></section>
  <section><h2>My assessments</h2>${data.history.map(h=>'<p>'+esc(h.jd_tests.title)+' · closes '+date(h.jd_tests.closes)+' <button id="v'+h.code+'">Open</button></p>').join('')||'No attempts yet.'}</section>`);
- if(data.teacher){bind('new',setup);const block=document.createElement('div');while(panel.firstChild)block.append(panel.firstChild);$('panel').append(block);$('new').remove();block.remove();setup();panel.append(block)}
+ if(data.teacher){$('access').remove();bind('new',setup);const block=document.createElement('div');while(panel.firstChild)block.append(panel.firstChild);$('panel').append(block);$('new').remove();block.remove();setup();panel.append(block)}
  for(const t of data.tests)bind('r'+t.code,()=>register(t.code));
  for(const h of data.history)bind('v'+h.code,()=>openTest(h.code));
- bind('join',async()=>{
+ if(!teacher)bind('join',async()=>{
  if(!$('agree').checked)throw Error('Read and accept the assessment terms first.');
  const code=$('code').value.trim().toUpperCase();
  await openTest(code,await api('join',{code,terms:'2026-12-15'}));
@@ -280,7 +283,8 @@ function setup(){
  const questions=rows.map(([id,marks])=>({id,marks,type:marks>=4?'Extended':'Short',prompt:'Answer '+id+' from the original paper.',answer:'See original mark scheme, '+id+'.'}));
  if(!rows.length)questions.push({id:'Answer booklet',type:'Extended',marks:1,prompt:'Type each question number followed by your answer. Start each part on a new line.',answer:'Refer to the original mark scheme.'});
  const {code}=await api('publish',{files:blobs,questions,title,kind,opens:new Date(opens),closes:new Date(closes),free:!rows.length});
- show('<section><h1>'+esc(kind)+' ready</h1><p>'+esc(title)+'</p><p>'+date(opens)+' – '+date(closes)+'</p><p>'+(rows.length?rows.length+' answer spaces · '+rows.reduce((n,r)=>n+r[1],0)+' marks':'Original paper with a continuous answer booklet. Include the number of each question in your answers. No automatic score.')+'</p><p>Practice code</p><h2>'+code+'</h2><p>Switch to Learner A above in this browser. The code will be filled in for you.</p></section>');
+ show('<section><h1>'+esc(kind)+' ready</h1><p>'+esc(title)+'</p><p>'+date(opens)+' – '+date(closes)+'</p><p>'+(rows.length?rows.length+' answer spaces · '+rows.reduce((n,r)=>n+r[1],0)+' marks':'Original paper with a continuous answer booklet. Include the number of each question in your answers. No automatic score.')+'</p><p>Practice code</p><h2>'+code+'</h2><p>The code will be filled in for you in this browser.</p><button id="tryExam">Open exam as Learner A</button></section>');
+ $('tryExam').onclick=()=>changeRole('Learner A');
  }finally{fields.forEach(x=>x.disabled=false);if($('status'))$('status').textContent=''}
  });
 }
