@@ -45,8 +45,8 @@ async function home(){
  show(`<h1>Welcome, ${esc(session.user.email)}</h1>
  ${data.teacher?'<section><h2>Teacher workspace</h2><button id="new">Set an assessment</button>'+data.tests.map(t=>'<article>'+esc(t.title)+' · <strong>'+t.code+'</strong><p>'+date(t.opens)+' – '+date(t.closes)+'</p><button id="r'+t.code+'">Results and marking</button></article>').join('')+'</section>':''}
  <section><h2>Join an assessment</h2><label>Access code<input id="code" autocomplete="off"></label>
- <p>JD Science records your account email, agreement time, responses, marks and submission history for your teacher to assess your work. Records remain in the assessment database until removed by the administrator. Contact your teacher about access or corrections. Submit your own work and keep the paper private.</p>
- <label><input type="checkbox" id="agree"> I agree to these assessment terms (15 December 2026).</label>
+ <p>JD Science records your account email, agreement time, responses, marks and submission history for your teacher to assess your work. Records remain in the assessment database until removed by the administrator. Contact your teacher about access or corrections. Written answers may be sent to OpenAI for marking. Do not include personal details. Your teacher reviews flagged answers. Submit your own work and keep the paper private.</p>
+ <label><input type="checkbox" id="agree"> I agree to these assessment terms (16 December 2026).</label>
  <button id="join">Start or resume</button></section>
  <section><h2>My assessments</h2>${data.history.map(h=>'<p>'+esc(h.jd_tests.title)+' · closes '+date(h.jd_tests.closes)+' <button id="v'+h.code+'">Open</button></p>').join('')||'No attempts yet.'}</section>`);
  if(data.teacher)bind('new',setup);
@@ -55,7 +55,7 @@ async function home(){
  bind('join',async()=>{
  if(!$('agree').checked)throw Error('Read and accept the assessment terms first.');
  const code=$('code').value.trim().toUpperCase();
- await openTest(code,await api('join',{code,terms:'2026-12-15'}));
+ await openTest(code,await api('join',{code,terms:'2026-12-16'}));
  });
 }
 async function upload(file){
@@ -78,6 +78,7 @@ function setup(){
  <p>Use authorised material only. Files are stored privately and sent to OpenAI for processing. Do not upload learner data. Maximum 25 MB each.</p>
  <button id="generate">Prepare questions and answers</button></fieldset>
  <label>Title<input id="title" maxlength="199"></label>
+ <label>Optional grade boundaries · minimum raw marks, including zero<input id="scale" placeholder="Leave blank for percentage grades"></label><small>Example for a 20-mark test only · A=16,B=12,C=8,U=0</small>
  <label>Duration in minutes<input id="duration" type="number" min="1" value="90"></label><p id="timing">Confirm the duration before publishing.</p>
  <div class="pair"><label>Start · local time<input type="datetime-local" id="opens" value="${local(Date.now()+300000)}"></label><label>End · local time<input type="datetime-local" id="closes" value="${local(Date.now()+5700000)}"></label></div>
  <p>All learners finish at the same time. Exam answers unlock at closing. Homework and worksheet answers unlock on submission.</p></section><div id="draft"></div>`);
@@ -158,7 +159,7 @@ function review(questions,files){
  }
  bind('publish',async()=>{
  if(!$('opens').value||!$('closes').value)throw Error('Confirm the start and finish times.');
- const {code}=await api('publish',{files,questions:read(),reviewed:$('reviewed').checked,title:$('title').value,kind:$('kind').value,opens:new Date($('opens').value).toISOString(),closes:new Date($('closes').value).toISOString()});
+ const {code}=await api('publish',{files,boundaries:$('scale').value,questions:read(),reviewed:$('reviewed').checked,title:$('title').value,kind:$('kind').value,opens:new Date($('opens').value).toISOString(),closes:new Date($('closes').value).toISOString()});
  show('<section><h1>Assessment ready</h1><p>Share this link and code with your class.</p><strong>'+esc(location.origin)+'/assessments</strong><h2>'+code+'</h2></section>');
  });
 }
@@ -169,7 +170,7 @@ async function openTest(code,data){
  t.done?'<p>Your answer · '+esc(t.answers[i]||'No answer')+'</p><p>Correct answer / guidance · '+esc(q.answer)+'</p><strong>'+ (t.marks[i]??'Awaiting marking')+'</strong>':
  q.type==='MCQ'?'<select aria-label="Answer '+(i+1)+'" id="a'+i+'"><option value="">Choose an answer</option>'+q.options.map(o=>'<option value="'+esc(o)+'">'+esc(o)+'</option>').join('')+'</select>':
  '<textarea aria-label="Answer '+(i+1)+'" maxlength="12000" rows="'+(q.type==='Extended'?10:5)+'" id="a'+i+'"></textarea>'}</article>`).join('');
- show('<h1>'+esc(t.title)+'</h1>'+(t.done?'<h2>'+(t.score===null?'Marking in progress':t.score+' / '+t.total)+'</h2>':'<nav><strong id="clock"></strong> · <span id="save">Last saved answers count at closing</span></nav>')+'<div class="'+(t.pdf?'pair':'')+'">'+(t.pdf?'<aside><a href="'+esc(t.pdf)+'" target="_blank" rel="noopener">Open paper in a new tab</a><iframe title="Exam paper" src="'+esc(t.pdf)+'"></iframe></aside>':'')+'<div>'+cards+(t.done?'':'<button id="submit">Submit final answers</button>')+'</div></div>');
+ show('<h1>'+esc(t.title)+'</h1>'+(t.done?'<h2>'+(t.score===null?'Marking in progress':t.score+' / '+t.total+' · '+esc(t.grade))+'</h2>':'<nav><strong id="clock"></strong> · <span id="save">Last saved answers count at closing</span></nav>')+'<div class="'+(t.pdf?'pair':'')+'">'+(t.pdf?'<aside><a href="'+esc(t.pdf)+'" target="_blank" rel="noopener">Open paper in a new tab</a><iframe title="Exam paper" src="'+esc(t.pdf)+'"></iframe></aside>':'')+'<div>'+cards+(t.done?'':'<button id="submit">Submit final answers</button>')+'</div></div>');
  if(t.done)return;
  const fields=t.questions.map((_,i)=>$('a'+i));
  let dirty=false,busy=false,closed=false,delay;
@@ -189,7 +190,7 @@ async function openTest(code,data){
  try{
  const r=await api(final?'submit':'save',{code,revision:t.revision,answers:fields.map(f=>f.value)});
  t.revision=r.revision;if(closed)return;
- if(final){busy=false;await finish();return}
+ if(final){busy=false;await finish();autoMark(code).catch(()=>{});return}
  $('save').textContent=dirty?'Saving…':'Saved';message('');
  }catch(e){dirty=true;if(!closed){message(e.message);$('save').textContent='Not saved. Retrying…'}}
  finally{busy=false;if(!closed)lock(false)}
@@ -201,13 +202,72 @@ async function openTest(code,data){
  if(left<=0){if(!busy)finish();else lock(true)}else save(false);
  },1000);
 }
-async function register(code){
+async function autoMark(code,learner){
+ for(let n=0;n<34;n++){
+ const r=await api('suggest',{code,learner});
+ if(!r.more)return;
+ }
+}
+function report(t,a){
+ const group=new Map();
+ const answers=t.questions.map((q,i)=>{
+ const x=group.get(q.type)||[0,0];x[0]+=a.marks[i];x[1]+=q.marks;group.set(q.type,x);
+ return `<section><b>${esc(q.id)} · ${a.marks[i]} / ${q.marks}</b><p>${esc(q.prompt)}</p><p>Answer · ${esc(a.answers[i]||'No answer')}</p><p>Marking guidance · ${esc(q.answer)}</p></section>`;
+ }).join('');
+ const ids=fn=>t.questions.filter((q,i)=>fn(a.marks[i],q.marks)).map(q=>esc(q.id)).join(', ')||'None';
+ return `<article><small>JD SCIENCE · ASSESSMENT REPORT</small><h1>${esc(t.title)}</h1><p>${esc(a.candidate)} · ${a.submitted?'Submitted '+date(a.submitted):'Closed with saved answers'}</p>
+ <h2>${a.score} / ${a.total} · ${a.percentage}%${a.grade===a.percentage+'%'?'':' · Grade '+esc(a.grade)}</h2>
+ <h3>Performance by question type</h3>${Array.from(group,([k,[m,n]])=>esc(k)+' · '+m+' / '+n).join(' &nbsp; ')}
+ <p>Full marks · ${ids((m,n)=>m===n)}<br>Partial credit · ${ids((m,n)=>m>0&&m<n)}<br>No credit · ${ids(m=>m===0)}</p>${answers}</article>`;
+}
+function printReports(t,rows){
+ if(!t.closed||!rows.length||rows.some(a=>!a.final))throw Error('Wait for closing and complete flagged reviews.');
+ const w=window.open('','_blank');
+ if(!w)throw Error('Allow pop-ups to print reports.');
+ w.document.title='JD Science assessment reports';
+ w.document.body.innerHTML='<style>@page{size:A4;margin:17mm}body{font:11pt/1.45 system-ui;overflow-wrap:anywhere}article+article{break-before:page}section{border-top:1px solid #aaa;padding-top:10px;break-inside:avoid}p{white-space:pre-wrap}</style>'+rows.map(a=>report(t,a)).join('');
+ w.print();
+}
+async function register(code,retry=true){
  const t=await api('register',{code});
- show('<h1>'+esc(t.title)+'</h1>'+(t.scheme?'<a href="'+esc(t.scheme)+'" target="_blank" rel="noopener">Open original mark scheme</a>':'')+'<p>'+t.list.length+' attempts</p>'+t.list.map((a,j)=>`<article><strong>${esc(a.candidate)}</strong><p>Terms accepted ${date(a.accepted_at)} · ${a.submitted?'Submitted '+date(a.submitted):a.done?'Closed with saved answers':'In progress'}</p>${a.done?'<details><summary>'+(a.score===null?'Mark responses':a.score+' / '+a.total)+'</summary>'+t.questions.map((q,i)=>'<section><p>'+esc(q.id)+' · '+esc(q.prompt)+'</p><p>Response · '+esc(a.answers[i])+'</p><p>Guidance · '+esc(q.answer)+'</p><label>Marks out of '+q.marks+'<input required type="number" min="0" max="'+q.marks+'" value="'+(a.marks[i]??'')+'" id="m'+j+'-'+i+'"></label></section>').join('')+'<button id="grade'+j+'">Save marks</button></details>':''}</article>`).join(''));
- t.list.forEach((a,j)=>{if(a.done)bind('grade'+j,async()=>{
- const marks=t.questions.map((_,i)=>$('m'+j+'-'+i).valueAsNumber);
- if(!marks.every(Number.isInteger))throw Error('Enter every mark.');
- await api('grade',{code,learner:a.learner,marks});await register(code);
- })});
+ const ready=t.list.filter(a=>a.final);
+ const waiting=t.list.filter(a=>a.needsMarking);
+ const order=t.list.slice().sort((a,b)=>b.flags.length-a.flags.length);
+ show('<h1>'+esc(t.title)+'</h1>'+(t.scheme?'<a href="'+esc(t.scheme)+'" target="_blank" rel="noopener">Original mark scheme</a>':'')+
+ '<p>'+order.length+' attempts · '+ready.length+' final · '+order.reduce((n,a)=>n+a.flags.length,0)+' flags</p><button id="refresh">Refresh and retry pending marking</button> '+
+ (t.closed&&ready.length?'<button id="batch">Print all final reports ('+ready.length+')</button>':'<p>Reports unlock after closing and final marking.</p>')+
+ order.map((a,j)=>{
+ const label=!a.done?'In progress':a.needsMarking?'Marking pending':(a.final?'Final':'Provisional')+' · '+a.score+' / '+a.total+' · '+esc(a.grade);
+ return `<article><strong>${esc(a.candidate)}</strong><p>${label}</p>
+ ${a.final&&t.closed?'<button id="print'+j+'">Print learner report</button>':''}
+ ${a.done&&!a.needsMarking?a.flags.map(i=>{
+ const q=t.questions[i],x=a.suggestions[i];
+ return `<section><strong>⚑ Review question ${esc(q.id)} · suggested ${x.mark} / ${q.marks}</strong><p>${esc(q.prompt)}</p><p>Answer · ${esc(a.answers[i])}</p><p>Mark scheme · ${esc(q.answer)}</p><p>System reasoning · ${esc(x.reason)}</p>
+ <label>Accept the suggested mark or enter a replacement<input required type="number" min="0" max="${q.marks}" value="${x.mark}" id="m${j}-${i}"></label></section>`;
+ }).join('')+(a.flags.length?'<button id="grade'+j+'">Confirm flagged marks and finalise</button>':''):''}</article>`;
+ }).join(''));
+ bind('refresh',()=>register(code));
+ if($('batch'))bind('batch',()=>printReports(t,ready));
+ order.forEach((a,j)=>{
+ if($('print'+j))bind('print'+j,()=>printReports(t,[a]));
+ if($('grade'+j))bind('grade'+j,async()=>{
+ const changes=a.flags.map(index=>({index,mark:$('m'+j+'-'+index).valueAsNumber}));
+ if(changes.some(x=>!Number.isInteger(x.mark)||x.mark<0||x.mark>t.questions[x.index].marks))throw Error('Check the flagged marks against their maximum.');
+ await api('grade',{code,learner:a.learner,changes,version:a.review_version});await register(code,false);
+ });
+ });
+ if(waiting.length&&retry){
+ const current=$('refresh');current.disabled=true;
+ let failed=false;
+ for(const a of waiting){
+ if(!current.isConnected)return;
+ try{await autoMark(code,a.learner)}catch{failed=true;break}
+ }
+ if(!current.isConnected)return;
+ current.disabled=false;current.textContent='Refresh results';
+ if(!document.querySelector('[id^="grade"]'))await register(code,false);
+ else current.textContent='Refresh after confirming visible flags';
+ if(failed)message('Some responses still need automatic marking. Check service settings and retry. No zero has been assigned for this failure.');
+ }
 }
 home().catch(e=>message(e.message));
