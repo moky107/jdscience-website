@@ -1,7 +1,13 @@
 import {randomBytes,randomUUID} from 'node:crypto';
 
 const types=['MCQ','Calculation','Short','Extended'];
-const terms='2026-12-16';
+const terms='2026-12-16-name';
+export function candidateName(value){
+ const n=typeof value==='string'?value.trim().replace(/\s+/gu,' '):'';
+ check(n.length>0&&n.length<=100&&/\p{L}/u.test(n)&&!/[\p{Cc}\p{Cf}<>]/u.test(n),'Enter your full name (up to 100 characters).');
+ return n;
+}
+
 function check(ok,message='Invalid request',status=400){
  if(!ok)throw Object.assign(new Error(message),{http:status});
 }
@@ -131,9 +137,9 @@ export default async function handler(req,res){
   const token=req.headers.authorization?.match(/^Bearer (.+)$/)?.[1];
   check(token,'Sign in first.',401);
   const {data:{user:u},error}=await db.auth.getUser(token);
-  check(!error&&u?.email_confirmed_at,'Sign in with a verified account.',401);
+  check(!error&&(u?.email_confirmed_at||u?.is_anonymous===true),'Sign in with a verified account.',401);
   const b=req.body||{},code=String(b.code||'').toUpperCase(),op=b.op;
-  const teacher=u.app_metadata?.jd_teacher===true;
+  const teacher=!u.is_anonymous&&u.app_metadata?.jd_teacher===true;
   const bucket=db.storage.from('jd-assessments');
   const send=x=>res.status(200).json(x);
   const query=async promise=>{const r=await promise;if(r.error)throw new Error('Database operation failed');return r.data};
@@ -191,7 +197,8 @@ export default async function handler(req,res){
   if(op==='join'){
    check(available(t),'This activity is outside its access window.',403);
    check(b.terms===terms,'Accept the current terms first.',403);
-   if(!a)a=await query(attempts().insert({learner:u.id,candidate:u.email,code,terms}).select('*').single());
+   if(a)check(a.candidate===candidateName(b.name),'This session already has an attempt. Resume it from My assessments or sign out for another learner.',409);
+   if(!a)a=await query(attempts().insert({learner:u.id,candidate:candidateName(b.name),code,terms}).select('*').single());
   }
   check(a,'Join the activity first.',403);
   if(op==='save'||op==='submit'){

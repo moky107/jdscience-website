@@ -1,6 +1,6 @@
 <!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>JD Science | Assessment trial</title><style>body{background:#f0f6f8;margin:0} #studio header select{max-width:180px} #studio button{cursor:pointer} #studio article{box-shadow:0 4px 16px #18344908}</style><div id=root></div><script>
 const types=['MCQ','Calculation','Short','Extended'];
-const terms='2026-12-15';
+const terms='2026-12-16';
 function check(ok,message='Invalid request',status=400){
  if(!ok)throw Object.assign(new Error(message),{http:status});
 }
@@ -48,22 +48,55 @@ root.innerHTML=`<style>
 #studio nav{position:sticky;top:0;background:#f2f6fa;color:#123;padding:12px;z-index:2}
 #msg{color:#a62913;position:sticky;top:0;background:white;z-index:3}
 @media(max-width:720px){#studio .pair{display:block}#studio aside{position:static}#studio iframe{height:45vh}}
-</style><div id="studio"><header><strong>JD SCIENCE · Assessment Centre</strong><button onclick="location.reload()">Dashboard</button><fieldset id="role" style="border:0;margin:0;padding:0"><legend>Practice view</legend><button id="teacherView">Teacher</button><button id="learnerA">Learner A</button><button id="learnerB">Learner B</button></fieldset></header><p><b>Practice only · One browser · Fictional data only</b><br>Anyone using this browser can switch roles. Keep real learner data out of this local trial.</p><div id="msg" role="alert"></div><div id="panel"></div></div>`;
+</style><div id="studio"><header><strong>JD SCIENCE · Assessment Centre</strong><button onclick="location.reload()">Dashboard</button><fieldset id="role" style="border:0;margin:0;padding:0"><legend>Practice view</legend><button id="teacherView">Teacher</button><button id="learnerA">Join as a learner</button></fieldset></header><p><b>Practice only · One browser · Fictional data only</b><br>Select Join as a learner for each new attempt. Reload the current tab to resume. Keep real learner data out of this local trial.</p><div id="msg" role="alert"></div><div id="panel"></div></div>`;
 const panel=$('panel'), message=x=>$('msg').textContent=x;
 
-const who=sessionStorage.jdQuickRole||'Teacher', teacher=who==='Teacher',session={user:{email:who}};
-function changeRole(name){sessionStorage.jdQuickRole=name;location.reload()}
-for(const [id,name] of [['teacherView','Teacher'],['learnerA','Learner A'],['learnerB','Learner B']]){
- $(id).setAttribute('aria-pressed',String(name===who));$(id).onclick=()=>changeRole(name)
+function candidateName(value){
+ const n=typeof value==='string'?value.trim().replace(/\s+/gu,' '):'';
+ check(n.length>0&&n.length<=100&&/\p{L}/u.test(n)&&!/[\p{Cc}\p{Cf}<>]/u.test(n),'Enter your full name (up to 100 characters).');
+ return n;
+}
+const rsa={name:'RSA-OAEP',hash:'SHA-256'};
+const b64=x=>btoa(String.fromCharCode(...new Uint8Array(x)));
+const bytes=s=>Uint8Array.from(atob(s),x=>x.charCodeAt(0));
+async function wrapping(secret){
+ return crypto.subtle.importKey('raw',bytes(secret),'AES-GCM',false,['wrapKey','unwrapKey']);
+}
+async function createKeys(code){
+ const keys=await crypto.subtle.generateKey({...rsa,modulusLength:3072,publicExponent:new Uint8Array([1,0,1])},true,['encrypt','decrypt']);
+ const secret=b64(crypto.getRandomValues(new Uint8Array(24)));
+ const iv=crypto.getRandomValues(new Uint8Array(12));
+ const wrapped=await crypto.subtle.wrapKey('pkcs8',keys.privateKey,await wrapping(secret),{name:'AES-GCM',iv,additionalData:new TextEncoder().encode(code)});
+ return {secret,vault:{iv:b64(iv),wrapped:b64(wrapped),pub:await crypto.subtle.exportKey('jwk',keys.publicKey)}};
+}
+async function seal(vault,name){
+ const key=await crypto.subtle.importKey('jwk',vault.pub,rsa,false,['encrypt']);
+ return b64(await crypto.subtle.encrypt({name:rsa.name},key,new TextEncoder().encode(candidateName(name))));
+}
+async function unlock(t,secret){
+ try{
+ const v=t.vault;
+ return await crypto.subtle.unwrapKey('pkcs8',bytes(v.wrapped),await wrapping(secret.trim()),{name:'AES-GCM',iv:bytes(v.iv),additionalData:new TextEncoder().encode(t.code)},rsa,false,['decrypt']);
+ }catch{throw Error('Enter the private teacher key for this assessment.')}
+}
+async function reveal(key,value){
+ return new TextDecoder().decode(await crypto.subtle.decrypt({name:rsa.name},key,bytes(value)));
+}
+
+const teacher=sessionStorage.jdNamedRole!=='Learner';
+const who=teacher?'Teacher':(sessionStorage.jdAttempt||=crypto.randomUUID());
+function changeRole(name){sessionStorage.removeItem('jdAttempt');sessionStorage.jdNamedRole=name;location.reload()}
+for(const [id,name] of [['teacherView','Teacher'],['learnerA','Learner']]){
+ $(id).setAttribute('aria-pressed',String(name===(teacher?'Teacher':'Learner')));$(id).onclick=()=>changeRole(name)
 }
 async function api(op,b={}){
- const db=JSON.parse(localStorage.jdQuickTrial||'{}'),all=Object.values(db),save=()=>localStorage.jdQuickTrial=JSON.stringify(db);
- if(op==='home')return {teacher,tests:teacher?all:[],history:all.filter(t=>t.attempts[who]).map(t=>({code:t.code,jd_tests:t}))};
- if(op==='publish'){check(teacher&&b.title.trim()&&Date.parse(b.closes)>Math.max(Date.now(),Date.parse(b.opens)),'Check your title and select a finish time in the future.');let code;do{code=crypto.randomUUID().slice(0,8).toUpperCase()}while(db[code]);const questions=validate(b.questions);if(b.files?.length)await storePDFs(code,b.files);db[code]={...b,files:undefined,questions,code,attempts:{}};save();sessionStorage.lastJD=code;return {code}}
+ const db=JSON.parse(localStorage.jdNamedTrial||'{}'),all=Object.values(db),save=()=>localStorage.jdNamedTrial=JSON.stringify(db);
+ if(op==='home')return {teacher,tests:teacher?all.map(({title,code,opens,closes})=>({title,code,opens,closes})):[],history:all.filter(t=>t.attempts[who]).map(t=>({code:t.code,jd_tests:{title:t.title,closes:t.closes}}))};
+ if(op==='publish'){check(teacher&&b.title.trim()&&Date.parse(b.closes)>Math.max(Date.now(),Date.parse(b.opens)),'Check your title and select a finish time in the future.');let code;do{code=crypto.randomUUID().slice(0,8).toUpperCase()}while(db[code]);const {secret,vault}=await createKeys(code);const questions=validate(b.questions);if(b.files?.length)await storePDFs(code,b.files);db[code]={...b,vault,files:undefined,questions,code,attempts:{}};save();sessionStorage.lastJD=code;return {code,secret}}
  const t=db[b.code];check(t,'Unknown assessment code.');
- if(op==='register'||op==='grade'){check(teacher);if(op==='grade'){const a=t.attempts[b.learner];check(summary(t,a).done&&b.marks.every((m,i)=>m>=0&&m<=t.questions[i].marks),'Check mark limits.');const original=summary(t,a);check(original.done&&b.marks.every((m,i)=>original.marks[i]===null||original.marks[i]===m),'Only flagged responses can be marked.');a.marks=b.marks;save();return}
- return {...t,list:Object.values(t.attempts).map(a=>({...a,...summary(t,a)}))}}
- if(op==='join'){check(b.terms===terms&&available(t),'Outside the assessment window.');t.attempts[who]??={learner:who,candidate:who,accepted_at:new Date(),revision:0,answers:t.questions.map(()=>'')};save()}
+ if(op==='register'||op==='grade'){check(teacher);const key=await unlock(t,b.secret);if(op==='grade'){const a=t.attempts[b.learner];check(summary(t,a).done&&b.marks.every((m,i)=>m>=0&&m<=t.questions[i].marks),'Check mark limits.');const original=summary(t,a);check(original.done&&b.marks.every((m,i)=>original.marks[i]===null||original.marks[i]===m),'Only flagged responses can be marked.');a.marks=b.marks;save();return}
+ return {title:t.title,questions:t.questions,free:t.free,list:await Promise.all(Object.values(t.attempts).map(async a=>({...a,candidate:await reveal(key,a.candidate),...summary(t,a)})))}}
+ if(op==='join'){check(!teacher);check(b.terms===terms&&available(t),'Outside the assessment window.');t.attempts[who]??={learner:who,candidate:await seal(t.vault,b.name),accepted_at:new Date(),revision:0,answers:t.questions.map(()=>'')};save()}
  const a=t.attempts[who];check(a);
  if(op==='save'||op==='submit'){check(available(t)&&!a.submitted&&a.revision===b.revision,'Attempt closed or changed. Reload.');a.answers=b.answers;a.revision++;if(op==='submit')a.submitted=new Date();save()}
  return studentView(t,a,Date.now())
@@ -76,12 +109,12 @@ function show(html){panel.innerHTML=html;message('');scrollTo(0,0)}
 
 async function home(){
  const data=await api('home');
- show(`<h1>${teacher?"Teacher workspace":"Join an assessment · "+esc(who)}</h1>
+ show(`<h1>${teacher?"Teacher workspace":"Learner entrance"}</h1>
  ${data.teacher?'<section><h2>Saved assessments</h2><button id="new">Set an assessment</button>'+data.tests.map(t=>'<article>'+esc(t.title)+' · <strong>'+t.code+'</strong><p>'+date(t.opens)+' – '+date(t.closes)+'</p><button id="r'+t.code+'">Results and marking</button></article>').join('')+'</section>':''}
  <section id="access"><h2>Join an assessment</h2><label>Access code<input id="code" value="${esc(sessionStorage.lastJD||'')}" autocomplete="off"></label>
- <p>This trial saves the selected role, agreement time, responses and marks locally. Use fictional answers only.</p>
- <label><input type="checkbox" id="agree"> I agree to these assessment terms (15 December 2026).</label>
- <button id="join">Start or resume</button></section>
+ <p>Your teacher can see your name in the results for this assessment. This practice version stores your responses in this browser. Use a fictional name.<label>Full name<input id="studentName" maxlength="100" autocomplete="off" required></label></p>
+ <label><input type="checkbox" id="agree"> I agree to these assessment terms (16 December 2026).</label>
+ <button id="join">Start assessment</button></section>
  <section><h2>My assessments</h2>${data.history.map(h=>'<p>'+esc(h.jd_tests.title)+' · closes '+date(h.jd_tests.closes)+' <button id="v'+h.code+'">Open</button></p>').join('')||'No attempts yet.'}</section>`);
  if(data.teacher){$('access').remove();bind('new',setup);const block=document.createElement('div');while(panel.firstChild)block.append(panel.firstChild);$('panel').append(block);$('new').remove();block.remove();setup();panel.append(block)}
  for(const t of data.tests)bind('r'+t.code,()=>register(t.code));
@@ -89,7 +122,7 @@ async function home(){
  if(!teacher)bind('join',async()=>{
  if(!$('agree').checked)throw Error('Read and accept the assessment terms first.');
  const code=$('code').value.trim().toUpperCase();
- await openTest(code,await api('join',{code,terms:'2026-12-15'}));
+ await openTest(code,await api('join',{code,name:candidateName($('studentName').value),terms:'2026-12-16'}));
  });
 }
 
@@ -282,9 +315,9 @@ function setup(){
  const rows=blobs.every(x=>x.preview.type==='application/pdf')?await getLayout(files):[];
  const questions=rows.map(([id,marks])=>({id,marks,type:marks>=4?'Extended':'Short',prompt:'Answer '+id+' from the original paper.',answer:'See original mark scheme, '+id+'.'}));
  if(!rows.length)questions.push({id:'Answer booklet',type:'Extended',marks:1,prompt:'Type each question number followed by your answer. Start each part on a new line.',answer:'Refer to the original mark scheme.'});
- const {code}=await api('publish',{files:blobs,questions,title,kind,opens:new Date(opens),closes:new Date(closes),free:!rows.length});
- show('<section><h1>'+esc(kind)+' ready</h1><p>'+esc(title)+'</p><p>'+date(opens)+' – '+date(closes)+'</p><p>'+(rows.length?rows.length+' answer spaces · '+rows.reduce((n,r)=>n+r[1],0)+' marks':'Original paper with a continuous answer booklet. Include the number of each question in your answers. No automatic score.')+'</p><p>Practice code</p><h2>'+code+'</h2><p>The code will be filled in for you in this browser.</p><button id="tryExam">Open exam as Learner A</button></section>');
- $('tryExam').onclick=()=>changeRole('Learner A');
+ const {code,secret}=await api('publish',{files:blobs,questions,title,kind,opens:new Date(opens),closes:new Date(closes),free:!rows.length});
+ show('<section><h1>'+esc(kind)+' ready</h1><p>'+esc(title)+'</p><p>'+date(opens)+' – '+date(closes)+'</p><p>'+(rows.length?rows.length+' answer spaces · '+rows.reduce((n,r)=>n+r[1],0)+' marks':'Original paper with a continuous answer booklet. Include the number of each question in your answers. No automatic score.')+'</p><p>Student access code</p><h2>'+code+'</h2><p>Save this private teacher key before leaving. It unlocks only this assessment’s results. Keep it separate from the student code. Lost keys cannot be recovered.</p><details><summary>Show private teacher key</summary><code style="overflow-wrap:anywhere">'+esc(secret)+'</code></details><p><label><input type="checkbox" id="kept"> I have saved the private key.</label></p><button id="tryExam">Open learner entrance</button></section>');
+ $('tryExam').onclick=()=>{if(!$('kept').checked)return message('Save your private key first.');changeRole('Learner')};
  }finally{fields.forEach(x=>x.disabled=false);if($('status'))$('status').textContent=''}
  });
 }
@@ -332,13 +365,17 @@ async function openTest(code,data){
  if(left<=0){if(!busy)finish();else lock(true)}else save(false);
  },1000);
 }
-async function register(code){
- const t=await api('register',{code});const pair=await storePDFs(code);if(pair)attach(t,pair[1],'scheme');
+async function register(code,secret){
+ if(!secret){
+ show('<section><h1>Open results</h1><label>Private teacher key<input type="password" id="key" autocomplete="off"></label><button id="unlock">Unlock results</button></section>');
+ bind('unlock',()=>register(code,$('key').value));return;
+ }
+ const t=await api('register',{code,secret});const pair=await storePDFs(code);if(pair)attach(t,pair[1],'scheme');
  show('<h1>'+esc(t.title)+'</h1>'+(t.scheme?(t.schemeLink||'')+'<a href="'+esc(t.scheme)+'" target="_blank" rel="noopener">Preview mark scheme</a>':'')+'<p>'+t.list.length+' attempts</p>'+t.list.map((a,j)=>`<article><strong>${esc(a.candidate)}</strong><p>Terms accepted ${date(a.accepted_at)} · ${a.submitted?'Submitted '+date(a.submitted):a.done?'Closed with saved answers':'In progress'}</p>${a.done&&t.free?'<p>'+esc(a.answers[0])+'</p>':a.done?'<details><summary>'+(a.score===null?'Review flagged answers':a.score+' / '+a.total)+'</summary>'+t.questions.map((q,i)=>'<section><p>'+esc(q.id)+' · '+esc(q.prompt)+'</p><p>Response · '+esc(a.answers[i])+'</p><p>Guidance · '+esc(q.answer)+'</p><label>Marks out of '+q.marks+'<input required type="number" min="0" max="'+q.marks+'" value="'+(a.marks[i]??'')+'" id="m'+j+'-'+i+'"></label></section>').join('')+'<button id="grade'+j+'">Save marks</button></details>':''}</article>`).join(''));
  t.list.forEach((a,j)=>{if(a.done&&!t.free)bind('grade'+j,async()=>{
  const marks=t.questions.map((_,i)=>$('m'+j+'-'+i).valueAsNumber);
  if(!marks.every(Number.isInteger))throw Error('Enter every mark.');
- await api('grade',{code,learner:a.learner,marks});await register(code);
+ await api('grade',{code,secret,learner:a.learner,marks});await register(code,secret);
  })});
 }
 home().catch(e=>message(e.message));

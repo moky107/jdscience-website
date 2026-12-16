@@ -38,24 +38,37 @@ function show(html){panel.innerHTML=html;message('');scrollTo(0,0)}
 async function home(){
  const {data:{session}}=await supabase.auth.getSession();
  if(!session){
- show('<section><h1>Assessment Centre</h1><p>Use your verified JD Science account. <a href="/">Register on JD Science</a> if you need an account.</p><label>Email<input id="email" type="email"></label><label>Password<input type="password" id="password"></label><button id="login">Sign in</button></section>');
- bind('login',async()=>{const {error}=await supabase.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value});if(error)throw error;await home()});return;
+ show(joinForm+'<section><h2>Teacher sign-in</h2><p>Use your verified JD Science account. <a href="/">Register on JD Science</a> if you need an account.</p><label>Email<input id="email" type="email"></label><label>Password<input type="password" id="password"></label><button id="login">Sign in</button></section>');
+ bindEntry();bind('login',async()=>{const {error}=await supabase.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value});if(error)throw error;await home()});return;
  }
  const data=await api('home');
- show(`<h1>Welcome, ${esc(session.user.email)}</h1>
+ show(`<h1>${data.teacher?'Teacher workspace':'Learner entrance'}</h1>
  ${data.teacher?'<section><h2>Teacher workspace</h2><button id="new">Set an assessment</button>'+data.tests.map(t=>'<article>'+esc(t.title)+' · <strong>'+t.code+'</strong><p>'+date(t.opens)+' – '+date(t.closes)+'</p><button id="r'+t.code+'">Results and marking</button></article>').join('')+'</section>':''}
- <section><h2>Join an assessment</h2><label>Access code<input id="code" autocomplete="off"></label>
- <p>JD Science records your account email, agreement time, responses, marks and submission history for your teacher to assess your work. Records remain in the assessment database until removed by the administrator. Contact your teacher about access or corrections. Written answers may be sent to OpenAI for marking. Do not include personal details. Your teacher reviews flagged answers. Submit your own work and keep the paper private.</p>
- <label><input type="checkbox" id="agree"> I agree to these assessment terms (16 December 2026).</label>
- <button id="join">Start or resume</button></section>
+ ${joinForm}
  <section><h2>My assessments</h2>${data.history.map(h=>'<p>'+esc(h.jd_tests.title)+' · closes '+date(h.jd_tests.closes)+' <button id="v'+h.code+'">Open</button></p>').join('')||'No attempts yet.'}</section>`);
  if(data.teacher)bind('new',setup);
  for(const t of data.tests)bind('r'+t.code,()=>register(t.code));
  for(const h of data.history)bind('v'+h.code,()=>openTest(h.code));
+ bindEntry();
+}
+const joinForm=` <section><h2>Join an assessment</h2><label>Access code<input id="code" autocomplete="off"></label>
+ <label>Full name<input id="candidateName" autocomplete="off" maxlength="100" required></label>
+ <p>JD Science stores your name with this assessment. It is shown in the teacher’s results for this assessment only. We record your agreement time, responses, marks and submission history for your teacher to assess your work. Records remain in the assessment database until removed by the administrator. Contact your teacher about access or corrections. Written answers may be sent to OpenAI for marking. Do not include personal details. Your teacher reviews flagged answers. Submit your own work and keep the paper private.</p>
+ <label><input type="checkbox" id="agree"> I agree to these assessment terms (16 December 2026).</label>
+ <button id="join">Start assessment</button></section>
+`;
+function bindEntry(){
  bind('join',async()=>{
+ const code=$('code').value.trim().toUpperCase(),name=$('candidateName').value.trim();
+ if(!/^[0-9A-F]{16}$/.test(code))throw Error('Check the assessment code.');
+ if(!name||!/\p{L}/u.test(name))throw Error('Enter your full name.');
  if(!$('agree').checked)throw Error('Read and accept the assessment terms first.');
- const code=$('code').value.trim().toUpperCase();
- await openTest(code,await api('join',{code,terms:'2026-12-16'}));
+ const {data:{session}}=await supabase.auth.getSession();
+ if(!session){
+ const {error}=await supabase.auth.signInAnonymously();
+ if(error)throw Error('Learner access is unavailable. Please tell your teacher.');
+ }
+ await openTest(code,await api('join',{code,name,terms:'2026-12-16-name'}));
  });
 }
 async function upload(file){

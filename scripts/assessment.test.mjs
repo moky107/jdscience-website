@@ -107,3 +107,10 @@ test('print report escapes responses and excludes provisional attempts',()=>{
  const html=w.document.body.innerHTML;
  assert(!html.includes('<test>'));assert(html.includes('&lt;test>'));assert(html.includes('Grade A'));assert.equal(html.split('<article>').length,3);
 });
+
+import {candidateName} from '../api/_lib/assessment.js';
+test('candidate names are required and never included in learner responses',()=>{
+ assert.equal(candidateName('  Zoë   O’Neil '),'Zoë O’Neil');
+ for(const x of [null,'   ','123','<span>','a'.repeat(101)])assert.throws(()=>candidateName(x));
+ for(const time of [start,end])assert(!JSON.stringify(studentView(t,{...a,candidate:'Test Learner'},time)).includes('Test Learner'));
+});
