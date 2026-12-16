@@ -281,7 +281,7 @@ function attach(t,item,key){
 }
 function setup(){
  show(`<h1>Set an assessment</h1><section>
- <div class="pair">${['Question paper','Mark scheme'].map((name,i)=>`<div style="border:2px dashed #71a8a5;border-radius:12px;padding:16px;background:#f2fbfa;min-width:0"><label>${i+1} · Upload ${name}<input type="file" id="${i?'scheme':'paper'}" accept="${formats.map(x=>"."+x).join(",")}"></label><div id="preview${i}">Up to 25 MB per file</div></div>`).join('')}</div>
+ <div class="pair">${['Question paper','Mark scheme'].map((name,i)=>`<div id="drop${i}" style="border:2px dashed #71a8a5;border-radius:12px;padding:16px;background:#f2fbfa;min-width:0"><label>${i+1} · Upload ${name}<br><small>Drop your ${name.toLowerCase()} here or choose a file</small><input type="file" id="${i?'scheme':'paper'}" accept="${formats.map(x=>"."+x).join(",")}"></label><div aria-live="polite" id="preview${i}">Up to 25 MB per file</div></div>`).join('')}</div>
  <p>PDF, Word, PowerPoint, Excel, OpenDocument, RTF, plain text, CSV, markdown and images (JPG, PNG, GIF, BMP, WebP). Files stay in this browser. Written responses need manual marking.</p>
  <div class="pair"><label>Title<input id="title" maxlength="199"></label><label>Activity<select id="kind"><option>Exam</option><option>Homework</option><option>End of topic test</option><option>Plenary assessment</option><option>AfL</option><option>Worksheet</option></select></label></div>
  <div class="pair"><label>Start · local time<input type="datetime-local" id="opens" value="${local(Date.now()-60000)}"></label><label>Finish · local time<input type="datetime-local" id="closes"></label></div>
@@ -291,15 +291,34 @@ function setup(){
  $('mins').oninput=$('opens').onchange=end;
  $('closes').onchange=()=>{$('mins').value=(Date.parse($('closes').value)-Date.parse($('opens').value))/60000};
  const urls=[];
+ document.ondragover=document.ondrop=e=>{if(Array.from(e.dataTransfer?.types||[]).includes('Files'))e.preventDefault()};
+ for(const [i,id] of ['paper','scheme'].entries()){
+ const zone=$('drop'+i),input=$(id);
+ function reset(){zone.style.background='#f2fbfa';zone.style.borderColor='#71a8a5'}
+ zone.ondragover=e=>{
+ e.preventDefault();
+ if(input.disabled)return;
+ e.dataTransfer.dropEffect='copy';zone.style.background='#cff4e9';zone.style.borderColor='#006459';
+ };
+ zone.ondragleave=e=>{if(!zone.contains(e.relatedTarget))reset()};
+ zone.ondrop=e=>{
+ e.preventDefault();e.stopPropagation();reset();
+ if(input.disabled)return;
+ const files=e.dataTransfer.files;
+ if(files.length!==1)return message('Drop one file at a time into each box.');
+ input.files=files;
+ return input.onchange();
+ };
+ }
  for(const [i,id] of ['paper','scheme'].entries())$(id).onchange=async()=>{
  $('draft').innerHTML='';$('status').textContent='';message('');
  const f=$(id).files[0],box=$('preview'+i);box.textContent='';if(urls[i])URL.revokeObjectURL(urls[i]);
  if(!f)return;
  try{const item=await prepareFile(f);if(f!==$(id).files[0])return;
  urls[i]=URL.createObjectURL(item.preview);
- if(!i){$('title').value=f.name.slice(0,f.name.lastIndexOf("."));$('mins').value='';end()}
+ if(!i)$('title').value=f.name.slice(0,f.name.lastIndexOf('.'));
  box.innerHTML='<a target="_blank" rel="noopener" href="'+urls[i]+'">Preview '+(i?'mark scheme':'question paper')+' ↗</a><br>'+esc(item.note);
- }catch(e){box.textContent=e.message}
+ }catch(e){if(f===$(id).files[0])box.textContent=e.message}
  };
  $('kind').onchange=()=>{$('create').textContent='Create '+$('kind').value.toLowerCase()};
  bind('create',async()=>{
@@ -381,3 +400,4 @@ async function register(code,secret){
 home().catch(e=>message(e.message));
 
 </script>
+
