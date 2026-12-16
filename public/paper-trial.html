@@ -42,7 +42,7 @@ root.innerHTML=`<style>
 #studio :is(input,select,textarea,button){font:inherit;border:1px solid #a7b6c5;border-radius:8px;padding:10px;color:inherit;background:white;max-width:100%}
 #studio input:not([type=checkbox]),#studio textarea,#studio select{width:100%;display:block}
 #studio textarea{min-height:100px}#studio button{background:#08675e;color:white;cursor:pointer;margin:6px 6px 6px 0}
-#studio header button[aria-pressed=true]{background:white;color:#142e49;font-weight:700}#studio header button{border:1px solid white}#studio button:disabled{opacity:.55}#studio p{white-space:pre-wrap}#studio summary{cursor:pointer}
+#studio header button[aria-pressed=true]{background:white;color:#142e49;font-weight:700}#studio header button{border:1px solid white}#studio [role="group"] button[aria-pressed="false"]{color:#08675e;background:white;border-color:#08675e}#studio button:disabled{opacity:.55}#studio p{white-space:pre-wrap}#studio summary{cursor:pointer}
 #studio .pair{display:grid;grid-template-columns:1fr 1fr;gap:16px}
 #studio iframe[hidden]{display:none}#studio iframe{width:100%;height:72vh;border:0}#studio aside{position:sticky;top:65px;align-self:start}
 #studio nav{position:sticky;top:0;background:#f2f6fa;color:#123;padding:12px;z-index:2}
@@ -102,17 +102,27 @@ async function login(password,creating){
  if(!saved){check(!localStorage.jdProfile,'A profile already exists. Reload this page.');localStorage.jdProfile=JSON.stringify(profile)}
  privateKey=key;
 }
-function teacherLogin(){
- const creating=!localStorage.jdProfile;
- show(`<section><h1>${creating?'Sign up':'Teacher sign-in'}</h1>
- <p>One practice password opens your assessments in this browser. It is separate from your JD Science account. Use a unique password and keep it safe. Lost passwords cannot be recovered.</p>
+function teacherLogin(creating=!localStorage.jdProfile){
+ const exists=!!localStorage.jdProfile;
+ const blocked=creating===exists;
+ show(`<section><h1>Teacher access</h1>
+ <div role="group" aria-label="Teacher access options">
+ <button id="signupChoice" aria-pressed="${creating}">Sign up</button>
+ <button id="signinChoice" aria-pressed="${!creating}">Sign in</button></div>
+ ${blocked?'<p role="status">'+(exists?'This browser already has a teacher profile. Choose Sign in to open your assessments.':'No practice profile was found here. Use the same browser and link you originally used, or choose Sign up to start a new workspace.')+'</p>':
+ `<p>${creating?'Create a practice password with at least 10 characters. Use a different password from your JD Science account. Lost passwords cannot be recovered.':'Enter your teacher password to open your saved assessments.'}</p>
  <label>Teacher password<input type="password" id="password" autocomplete="${creating?'new-password':'current-password'}"></label>
  ${creating?'<label>Confirm password<input type="password" id="confirm" autocomplete="new-password"></label>':''}
- <button id="login">${creating?'Sign up':'Open my assessments'}</button></section>`);
+ <button id="login">${creating?'Sign up':'Sign in'}</button>`}
+ <p><small>Practice profiles and assessments are saved in this browser on this site only.</small></p></section>`);
+ $('signupChoice').onclick=()=>teacherLogin(true);
+ $('signinChoice').onclick=()=>teacherLogin(false);
+ if(blocked)return;
  bind('login',async()=>{
  if(creating)check($('password').value===$('confirm').value,'The passwords do not match.');
  await login($('password').value,creating);await home();
  });
+ $(creating?'confirm':'password').onkeydown=e=>{if(e.key==='Enter')$('login').click()};
 }
 $('dashboard').onclick=()=>teacher?home().catch(e=>message(e.message)):location.reload();
 $('lock').hidden=true;
