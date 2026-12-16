@@ -19,11 +19,11 @@ function summary(t,a,now=Date.now()){
  const done=!!a.submitted||now>=Date.parse(t.closes);
  const released=done&&(t.kind!=='Exam'||now>=Date.parse(t.closes));
  const marks=a.marks||t.questions.map((q,i)=>!a.answers[i]?.trim()?0:q.type==='MCQ'?(a.answers[i]===q.answer?q.marks:0):q.marks===1&&((q.type==="Short"&&a.answers[i].trim().toLowerCase()===q.answer.trim().toLowerCase())||(q.type==="Calculation"&&/^-?\d+(\.\d+)?$/.test(q.answer)&&/^-?\d+(\.\d+)?$/.test(a.answers[i].trim())&&Number(a.answers[i])===Number(q.answer)))?1:null);
- return {done,released,marks,total:t.questions.reduce((s,q)=>s+q.marks,0),score:marks.includes(null)?null:marks.reduce((s,n)=>s+n,0)};
+ if(t.free)return {done,released,marks:[null],score:null,total:null};return {done,released,marks,total:t.questions.reduce((s,q)=>s+q.marks,0),score:marks.includes(null)?null:marks.reduce((s,n)=>s+n,0)};
 }
 function studentView(t,a,now){
  const s=summary(t,a,now);
- return {title:t.title,kind:t.kind,closes:t.closes,now,done:s.done,released:s.released,revision:a.revision,
+ return {free:t.free,title:t.title,kind:t.kind,closes:t.closes,now,done:s.done,released:s.released,revision:a.revision,
  ...(s.done&&!s.released?{}:{answers:a.answers,questions:t.questions.map(({answer,...q})=>s.released?{...q,answer}:q)}),
  ...(s.released?s:{})};
 }
@@ -51,13 +51,12 @@ root.innerHTML=`<style>
 </style><div id="studio"><header><strong>JD SCIENCE · Assessment Centre</strong><button onclick="location.reload()">Dashboard</button><select id="role" aria-label="Trial role"><option>Teacher</option><option>Learner A</option><option>Learner B</option></select></header><p><b>Practice only · One browser · Fictional data only</b><br>Anyone using this browser can switch roles. Keep real learner data out of this local trial.</p><div id="msg" role="alert"></div><div id="panel"></div></div>`;
 const panel=$('panel'), message=x=>$('msg').textContent=x;
 
-const who=sessionStorage.jdPDFRole||'Teacher', teacher=who==='Teacher',session={user:{email:who}};
-$('role').value=who;$('role').onchange=()=>{sessionStorage.jdPDFRole=$('role').value;location.reload()};
-const sample=[{id:'1',type:'MCQ',prompt:'Which particle has a negative charge?',options:['Proton','Electron','Neutron'],answer:'Electron',marks:1},{id:'2',type:'Calculation',prompt:'A current of 3 A flows for 20 s. Calculate the charge in coulombs. Enter the number only.',options:[],answer:'60',marks:1},{id:'3',type:'Short',prompt:'Name the instrument used to measure current.',options:[],answer:'Ammeter',marks:1},{id:'4',type:'Extended',prompt:'Explain how to investigate the effect of wire length on resistance. Include measurements, controls and how to analyse your results.',options:[],answer:'Consider a series ammeter and parallel voltmeter across the test length, measured lengths, constant material and diameter, temperature control, repeats, R = V/I and a graph. Award up to 2 for isolated relevant ideas, 3–4 for a workable method and 5–6 for a coherent controlled method with valid analysis.',marks:6}];
+const who=sessionStorage.jdQuickRole||'Teacher', teacher=who==='Teacher',session={user:{email:who}};
+$('role').value=who;$('role').onchange=()=>{sessionStorage.jdQuickRole=$('role').value;location.reload()};
 async function api(op,b={}){
- const db=JSON.parse(localStorage.jdPDFtrial||'{}'),all=Object.values(db),save=()=>localStorage.jdPDFtrial=JSON.stringify(db);
+ const db=JSON.parse(localStorage.jdQuickTrial||'{}'),all=Object.values(db),save=()=>localStorage.jdQuickTrial=JSON.stringify(db);
  if(op==='home')return {teacher,tests:teacher?all:[],history:all.filter(t=>t.attempts[who]).map(t=>({code:t.code,jd_tests:t}))};
- if(op==='publish'){check(teacher&&b.reviewed&&b.title.trim()&&Date.parse(b.closes)>Math.max(Date.now(),Date.parse(b.opens)),'Check the title, dates and review box.');let code;do{code=crypto.randomUUID().slice(0,8).toUpperCase()}while(db[code]);const questions=validate(b.questions);if(b.files?.length)await storePDFs(code,b.files);db[code]={...b,files:undefined,questions,code,attempts:{}};save();sessionStorage.lastJD=code;return {code}}
+ if(op==='publish'){check(teacher&&b.title.trim()&&Date.parse(b.closes)>Math.max(Date.now(),Date.parse(b.opens)),'Check your title and select a finish time in the future.');let code;do{code=crypto.randomUUID().slice(0,8).toUpperCase()}while(db[code]);const questions=validate(b.questions);if(b.files?.length)await storePDFs(code,b.files);db[code]={...b,files:undefined,questions,code,attempts:{}};save();sessionStorage.lastJD=code;return {code}}
  const t=db[b.code];check(t,'Unknown assessment code.');
  if(op==='register'||op==='grade'){check(teacher);if(op==='grade'){const a=t.attempts[b.learner];check(summary(t,a).done&&b.marks.every((m,i)=>m>=0&&m<=t.questions[i].marks),'Check mark limits.');const original=summary(t,a);check(original.done&&b.marks.every((m,i)=>original.marks[i]===null||original.marks[i]===m),'Only flagged responses can be marked.');a.marks=b.marks;save();return}
  return {...t,list:Object.values(t.attempts).map(a=>({...a,...summary(t,a)}))}}
@@ -110,13 +109,27 @@ async function lines(file){
  await doc.destroy()
  return result
 }
-function numbered(list){
- const map=new Map()
- for(const line of list){
- const m=line.match(/^(?:Q\s*)?(\d{1,3}(?:\s*\([a-z0-9]+\))*)(?:[.:)]|\s|–|-)+(.+)/i)
- if(m&&!map.has(m[1]))map.set(m[1].replaceAll(' ','').toLowerCase(),m[2].trim())
+function layout(paper,scheme){
+ const ids=scheme.map(line=>line.match(/^(\d+)\s*\(([a-z])\)/i)).filter(Boolean).map(m=>m[1]+'('+m[2].toLowerCase()+')');
+ let rows=[],parts=[],letter='',last=0;
+ for(const line of paper){
+ const part=line.match(/^(?:\d+\s*)?\(([a-z])\)/i);
+ if(part)letter=part[1].toLowerCase();
+ const mark=line.match(/^\((\d+)\)$/);
+ if(mark){if(!letter)return [];parts.push([letter,+mark[1]]);letter=''}
+ const total=line.match(/total for question\s+(\d+)\s*=\s*(\d+)\s*marks?/i);
+ if(total){
+ if(+total[1]!==last+1||parts.reduce((n,x)=>n+x[1],0)!==+total[2])return [];
+ last++;
+ for(const [l,m] of parts)rows.push([last+'('+l+')',m]);
+ parts=[];
  }
- return map
+ }
+ return !parts.length&&!letter&&rows.length===ids.length&&rows.every(([id,m],i)=>id===ids[i]&&m>0&&m<=100)&&new Set(ids).size===ids.length?rows:[];
+}
+async function getLayout(files){
+
+ try{return await Promise.race([Promise.all(files.map(lines)).then(x=>layout(...x)),new Promise(r=>setTimeout(()=>r([]),15000))])}catch{return []}
 }
 async function storePDFs(code,pair){
  const db=await new Promise((resolve,reject)=>{
@@ -137,13 +150,11 @@ async function confirmPDF(f){
 function setup(){
  show(`<h1>Set an assessment</h1><section>
  <div class="pair">${['Question paper','Mark scheme'].map((name,i)=>`<div style="border:2px dashed #71a8a5;border-radius:12px;padding:16px;background:#f2fbfa;min-width:0"><label>${i+1} · Upload ${name}<input type="file" id="${i?'scheme':'paper'}" accept="application/pdf,.pdf"></label><div id="preview${i}">PDF · up to 25 MB</div></div>`).join('')}</div>
- <p>These PDFs stay in this browser. Use permitted practice materials only. The learner view opens the paper. The teacher view also opens the scheme.</p>
- <button id="read">Prepare answer booklet</button> <button id="manual">Set up manually with both PDFs</button>
- <p id="status" role="status"></p>
+ <p>Practice only · PDFs stay in this browser. Written responses need manual marking.</p>
  <div class="pair"><label>Title<input id="title" maxlength="199"></label><label>Activity<select id="kind"><option>Exam</option><option>Homework</option><option>End of topic test</option><option>Plenary assessment</option><option>AfL</option><option>Worksheet</option></select></label></div>
  <div class="pair"><label>Start · local time<input type="datetime-local" id="opens" value="${local(Date.now()-60000)}"></label><label>Finish · local time<input type="datetime-local" id="closes"></label></div>
  <label>Duration in minutes<input type="number" id="mins" min="1" placeholder="Enter minutes or select a finish time"></label>
- <p>Check the timing against the paper. All learners finish together.</p></section><div id="draft"></div>`);
+ <p>All learners finish together. Questions appear exactly as printed in the original PDF.</p><button id="create">Create exam</button><p id="status" role="status"></p></section><div id="draft"></div>`);
  const end=()=>{const n=+$('mins').value,start=Date.parse($('opens').value);$('closes').value=n>0&&n<=525600&&Number.isFinite(start)?local(start+n*60000):''};
  $('mins').oninput=$('opens').onchange=end;
  $('closes').onchange=()=>{$('mins').value=(Date.parse($('closes').value)-Date.parse($('opens').value))/60000};
@@ -158,61 +169,38 @@ function setup(){
  box.innerHTML='<a target="_blank" rel="noopener" href="'+urls[i]+'">Preview '+(i?'mark scheme':'question paper')+' ↗</a>';
  }catch(e){box.textContent=e.message}
  };
- async function prepare(manual){
+ $('kind').onchange=()=>{$('create').textContent='Create '+$('kind').value.toLowerCase()};
+ bind('create',async()=>{
  const files=[$('paper').files[0],$('scheme').files[0]];
- const blobs=await Promise.all(files.map(confirmPDF));
- if(files[0].size===files[1].size&&await same(files))throw Error('Both files are identical. Select the matching mark scheme.');
- const status=$('status');status.textContent='Preparing the booklet…';
- const fields=['read','manual','scheme','paper'].map($);fields.forEach(x=>x.disabled=true);
+ const opens=Date.parse($('opens').value),closes=Date.parse($('closes').value),title=$('title').value.trim(),kind=$('kind').value;
+ check(title&&closes>Math.max(opens,Date.now()),'Enter a title, start and future finish time.');
+ const fields=['paper','scheme','opens','closes','mins','kind','title','role'].map($);
+ fields.forEach(x=>x.disabled=true);
  try{
- let rows=[],note='Enter each question and marking guidance using the PDF previews.';
- if(!manual)try{
- const [paper,key]=await Promise.all(files.map(lines)),answers=numbered(key);
- const time=paper.slice(0,40).join(' ').match(/(?:time allowed|duration|time)\s*[:–-]?\s*(?:(\d+)\s*(?:hours?|hrs?)\s*(?:and\s*)?)?(?:(\d+)\s*(?:minutes?|mins?))?/i);
- const mins=time&&Number(time[1]||0)*60+Number(time[2]||0);
- if(mins&&!$('closes').value){$('mins').value=mins;end()}
- rows=Array.from(numbered(paper),([id,prompt])=>({id,prompt,type:'Short',options:[],marks:1,answer:answers.get(id)||''})).slice(0,200);
- note=rows.length+' possible questions, '+rows.filter(q=>q.answer).length+' possible matches. Check every item. This reader uses numbered lines only and defaults to one mark. Add missed questions and verify the time.';
- }catch{note='Automatic reading unavailable. Both PDFs are attached. Enter the questions and marking guidance manually.'}
- status.textContent=note;
- review(rows.length?rows:[{id:'1',prompt:'Answer question 1 in the paper.',type:'Short',options:[],marks:1,answer:''}],blobs);
- }finally{fields.forEach(x=>x.disabled=false)}
- }
- bind('read',()=>prepare(false));bind('manual',()=>prepare(true));
+ const blobs=await Promise.all(files.map(confirmPDF));
+ if(await same(files))throw Error('Select two different documents.');
+ $('status').textContent='Preparing the original paper and answer spaces…';
+ const rows=await getLayout(files);
+ const questions=rows.map(([id,marks])=>({id,marks,type:marks>=4?'Extended':'Short',prompt:'Answer '+id+' from the original paper.',answer:'See original mark scheme, '+id+'.'}));
+ if(!rows.length)questions.push({id:'Answer booklet',type:'Extended',marks:1,prompt:'Type each question number followed by your answer. Start each part on a new line.',answer:'Refer to the original mark scheme.'});
+ const {code}=await api('publish',{files:blobs,questions,title,kind,opens:new Date(opens),closes:new Date(closes),free:!rows.length});
+ show('<section><h1>'+esc(kind)+' ready</h1><p>'+esc(title)+'</p><p>'+date(opens)+' – '+date(closes)+'</p><p>'+(rows.length?rows.length+' answer spaces · '+rows.reduce((n,r)=>n+r[1],0)+' marks':'Original paper with a continuous answer booklet. Numbering could not be verified. No automatic score.')+'</p><p>Practice code</p><h2>'+code+'</h2><p>Switch to Learner A above in this browser. The code will be filled in for you.</p></section>');
+ }finally{fields.forEach(x=>x.disabled=false);if($('status'))$('status').textContent=''}
+ });
 }
 async function same(files){
  const [a,b]=await Promise.all(files.map(async f=>new Uint8Array(await f.arrayBuffer())));
  return a.length===b.length&&a.every((v,i)=>v===b[i])
 }
-function review(questions,files){
- $('draft').innerHTML='<h2>Review before publishing</h2><p>This local trial credits exact one-mark numerical and short answers. Other written answers need manual marking. Live AI is unavailable.</p><strong id="total"></strong><div id="items"></div><button id="add">Add question</button><label><input type="checkbox" id="reviewed"> I have checked the questions and marking guidance.</label><button id="publish">Publish and create code</button>';
- function read(){return Array.from($('items').children,el=>{
- const [id,type,prompt,options,answer,marks]=Array.from(el.querySelectorAll('input,select,textarea'),x=>x.value.trim());
- return {id,type,prompt,options:options.split('\n').map(s=>s.trim()).filter(Boolean),answer,marks:Number(marks)};
- })}
- function total(){const list=read();$('total').textContent=list.length+' questions · '+list.reduce((s,q)=>s+q.marks,0)+' marks';$('reviewed').checked=false}
- function add(q){
- const el=document.createElement('article');
- el.innerHTML=`<label>Number<input value="${esc(q.id)}"></label><label>Type<select><option>MCQ</option><option>Calculation</option><option>Short</option><option>Extended</option></select></label><label>Question<textarea>${esc(q.prompt)}</textarea></label><label>MCQ options, one per line<textarea>${esc(q.options.join('\n'))}</textarea></label><label>Model answer / marking points<textarea>${esc(q.answer)}</textarea></label><label>Marks<input type="number" min="1" max="100" value="${q.marks}"></label><button>Remove</button>`;
- el.querySelector('select').value=q.type;el.querySelector('button').onclick=()=>{el.remove();total()};$('items').append(el);
- }
- questions.forEach(add);total();$('items').oninput=total;
- bind('add',()=>{add({type:'Short',options:[],marks:1});total()});
- bind('publish',async()=>{
- if(!$('closes').value||!$('opens').value)throw Error('Set a start and finish time.');
- const {code}=await api('publish',{files,questions:read(),reviewed:$('reviewed').checked,title:$('title').value,kind:$('kind').value,opens:new Date($('opens').value).toISOString(),closes:new Date($('closes').value).toISOString()});
- show('<section><h1>Assessment ready</h1><p>Switch to Learner A above. The code will be filled in for you.</p><h2>'+code+'</h2></section>');
- });
-}
 async function openTest(code,data){
  const t=data||await api('view',{code});
- if(!t.done){const pair=await storePDFs(code);if(pair)t.pdf=URL.createObjectURL(pair[0])}
+ if(!t.done||t.released){const pair=await storePDFs(code);if(pair){t.pdf=URL.createObjectURL(pair[0]);if(t.released)t.scheme=URL.createObjectURL(pair[1])}}
  if(t.done&&!t.released){show('<section>Submitted. Return at '+date(t.closes)+' to review answers.</section>');return}
- const cards=t.questions.map((q,i)=>`<article><strong>${esc(q.id)} · ${q.marks} marks</strong><p>${esc(q.prompt)}</p>${
+ const cards=t.questions.map((q,i)=>`<article><strong>${esc(q.id)}${t.free?'':' · '+q.marks+' marks'}</strong><p>${esc(q.prompt)}</p>${
  t.done?'<p>Your answer · '+esc(t.answers[i]||'No answer')+'</p><p>Correct answer / guidance · '+esc(q.answer)+'</p><strong>'+ (t.marks[i]??'Awaiting marking')+'</strong>':
  q.type==='MCQ'?'<select aria-label="Answer '+(i+1)+'" id="a'+i+'"><option value="">Choose an answer</option>'+q.options.map(o=>'<option value="'+esc(o)+'">'+esc(o)+'</option>').join('')+'</select>':
  '<textarea aria-label="Answer '+(i+1)+'" maxlength="12000" rows="'+(q.type==='Extended'?10:5)+'" id="a'+i+'"></textarea>'}</article>`).join('');
- show('<h1>'+esc(t.title)+'</h1>'+(t.done?'<h2>'+(t.score===null?'Marking in progress':t.score+' / '+t.total)+'</h2>':'<nav><strong id="clock"></strong> · <span id="save">Last saved answers count at closing</span></nav>')+'<div class="'+(t.pdf?'pair':'')+'">'+(t.pdf?'<aside><a href="'+esc(t.pdf)+'" target="_blank" rel="noopener">Open paper in a new tab</a><iframe title="Exam paper" src="'+esc(t.pdf)+'"></iframe></aside>':'')+'<div>'+cards+(t.done?'':'<button id="submit">Submit final answers</button>')+'</div></div>');
+ show('<h1>'+esc(t.title)+'</h1>'+(t.scheme?'<a href="'+t.scheme+'" target="_blank" rel="noopener">View original mark scheme</a>':'')+(t.done?'<h2>'+(t.free?'Recorded for manual review':t.score===null?'Marking in progress':t.score+' / '+t.total)+'</h2>':'<nav><strong id="clock"></strong> · <span id="save">Last saved answers count at closing</span></nav>')+'<div class="'+(t.pdf?'pair':'')+'">'+(t.pdf?'<aside><a href="'+esc(t.pdf)+'" target="_blank" rel="noopener">Open paper in a new tab</a><iframe title="Exam paper" src="'+esc(t.pdf)+'"></iframe></aside>':'')+'<div>'+cards+(t.done?'':'<button id="submit">Submit final answers</button>')+'</div></div>');
  if(t.done)return;
  const fields=t.questions.map((_,i)=>$('a'+i));
  let dirty=false,busy=false,closed=false,delay;
@@ -246,8 +234,8 @@ async function openTest(code,data){
 }
 async function register(code){
  const t=await api('register',{code});const pair=await storePDFs(code);if(pair)t.scheme=URL.createObjectURL(pair[1]);
- show('<h1>'+esc(t.title)+'</h1>'+(t.scheme?'<a href="'+esc(t.scheme)+'" target="_blank" rel="noopener">Open original mark scheme</a>':'')+'<p>'+t.list.length+' attempts</p>'+t.list.map((a,j)=>`<article><strong>${esc(a.candidate)}</strong><p>Terms accepted ${date(a.accepted_at)} · ${a.submitted?'Submitted '+date(a.submitted):a.done?'Closed with saved answers':'In progress'}</p>${a.done?'<details><summary>'+(a.score===null?'Review flagged answers':a.score+' / '+a.total)+'</summary>'+t.questions.map((q,i)=>'<section><p>'+esc(q.id)+' · '+esc(q.prompt)+'</p><p>Response · '+esc(a.answers[i])+'</p><p>Guidance · '+esc(q.answer)+'</p><label>Marks out of '+q.marks+'<input required type="number" min="0" max="'+q.marks+'" value="'+(a.marks[i]??'')+'" id="m'+j+'-'+i+'"></label></section>').join('')+'<button id="grade'+j+'">Save marks</button></details>':''}</article>`).join(''));
- t.list.forEach((a,j)=>{if(a.done)bind('grade'+j,async()=>{
+ show('<h1>'+esc(t.title)+'</h1>'+(t.scheme?'<a href="'+esc(t.scheme)+'" target="_blank" rel="noopener">Open original mark scheme</a>':'')+'<p>'+t.list.length+' attempts</p>'+t.list.map((a,j)=>`<article><strong>${esc(a.candidate)}</strong><p>Terms accepted ${date(a.accepted_at)} · ${a.submitted?'Submitted '+date(a.submitted):a.done?'Closed with saved answers':'In progress'}</p>${a.done&&t.free?'<p>'+esc(a.answers[0])+'</p>':a.done?'<details><summary>'+(a.score===null?'Review flagged answers':a.score+' / '+a.total)+'</summary>'+t.questions.map((q,i)=>'<section><p>'+esc(q.id)+' · '+esc(q.prompt)+'</p><p>Response · '+esc(a.answers[i])+'</p><p>Guidance · '+esc(q.answer)+'</p><label>Marks out of '+q.marks+'<input required type="number" min="0" max="'+q.marks+'" value="'+(a.marks[i]??'')+'" id="m'+j+'-'+i+'"></label></section>').join('')+'<button id="grade'+j+'">Save marks</button></details>':''}</article>`).join(''));
+ t.list.forEach((a,j)=>{if(a.done&&!t.free)bind('grade'+j,async()=>{
  const marks=t.questions.map((_,i)=>$('m'+j+'-'+i).valueAsNumber);
  if(!marks.every(Number.isInteger))throw Error('Enter every mark.');
  await api('grade',{code,learner:a.learner,marks});await register(code);
