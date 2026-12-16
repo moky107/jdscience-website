@@ -1,0 +1,258 @@
+<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>JD Science | Assessment trial</title><style>body{background:#f0f6f8;margin:0} #studio header select{max-width:180px} #studio button{cursor:pointer} #studio article{box-shadow:0 4px 16px #18344908}</style><div id=root></div><script>
+const types=['MCQ','Calculation','Short','Extended'];
+const terms='2026-12-15';
+function check(ok,message='Invalid request',status=400){
+ if(!ok)throw Object.assign(new Error(message),{http:status});
+}
+function validate(items){
+ check(Array.isArray(items)&&items.length>0&&items.length<=200,'Check the number of questions.');
+ const ids=new Set();
+ return items.map(({id,type,prompt,options,answer,marks})=>{
+  check([id,prompt,answer].every(v=>typeof v==='string'&&v.trim()&&v.length<=8000)&&!ids.has(id)&&types.includes(type)&&Number.isInteger(marks)&&marks>=1&&marks<=100,'Check each question, number, answer and mark allocation.');
+  ids.add(id);
+  if(type==='MCQ')check(Array.isArray(options)&&options.length>=2&&options.length<=10&&options.every(o=>typeof o==='string'&&o.trim())&&new Set(options).size===options.length&&options.includes(answer),'A multiple-choice answer must match one option.');
+  return {id,type,prompt,options:type==='MCQ'?options:[],answer,marks};
+ });
+}
+function available(t,now=Date.now()){return Date.parse(t.opens)<=now&&now<Date.parse(t.closes)}
+function summary(t,a,now=Date.now()){
+ const done=!!a.submitted||now>=Date.parse(t.closes);
+ const released=done&&(t.kind!=='Exam'||now>=Date.parse(t.closes));
+ const marks=a.marks||t.questions.map((q,i)=>!a.answers[i]?.trim()?0:q.type==='MCQ'?(a.answers[i]===q.answer?q.marks:0):q.marks===1&&((q.type==="Short"&&a.answers[i].trim().toLowerCase()===q.answer.trim().toLowerCase())||(q.type==="Calculation"&&/^-?\d+(\.\d+)?$/.test(q.answer)&&/^-?\d+(\.\d+)?$/.test(a.answers[i].trim())&&Number(a.answers[i])===Number(q.answer)))?1:null);
+ return {done,released,marks,total:t.questions.reduce((s,q)=>s+q.marks,0),score:marks.includes(null)?null:marks.reduce((s,n)=>s+n,0)};
+}
+function studentView(t,a,now){
+ const s=summary(t,a,now);
+ return {title:t.title,kind:t.kind,closes:t.closes,now,done:s.done,released:s.released,revision:a.revision,
+ ...(s.done&&!s.released?{}:{answers:a.answers,questions:t.questions.map(({answer,...q})=>s.released?{...q,answer}:q)}),
+ ...(s.released?s:{})};
+}
+
+const $=id=>document.getElementById(id);
+const esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+const date=x=>new Date(x).toLocaleString('en-GB');
+const local=x=>new Date(x-new Date(x).getTimezoneOffset()*60000).toISOString().slice(0,16);
+const root=$('root');
+root.innerHTML=`<style>
+#studio{font:16px/1.55 system-ui;color:#15304b;max-width:1080px;margin:auto;padding:22px}
+#studio *{box-sizing:border-box}#studio header{position:static;background:#142e49;color:white;padding:18px;border-radius:14px;display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+#studio a{color:#08685d;text-decoration:underline}#studio header a{color:white}
+#studio article,#studio section{background:white;border:1px solid #cad6df;border-radius:15px;padding:20px;margin:18px 0;overflow-wrap:anywhere}
+#studio label{display:block;margin:12px 0;font-weight:600}
+#studio :is(input,select,textarea,button){font:inherit;border:1px solid #a7b6c5;border-radius:8px;padding:10px;color:inherit;background:white;max-width:100%}
+#studio input:not([type=checkbox]),#studio textarea,#studio select{width:100%;display:block}
+#studio textarea{min-height:100px}#studio button{background:#08675e;color:white;cursor:pointer;margin:6px 6px 6px 0}
+#studio button:disabled{opacity:.55}#studio p{white-space:pre-wrap}#studio summary{cursor:pointer}
+#studio .pair{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+#studio iframe{width:100%;height:72vh;border:0}#studio aside{position:sticky;top:65px;align-self:start}
+#studio nav{position:sticky;top:0;background:#f2f6fa;color:#123;padding:12px;z-index:2}
+#msg{color:#a62913;position:sticky;top:0;background:white;z-index:3}
+@media(max-width:720px){#studio .pair{display:block}#studio aside{position:static}#studio iframe{height:45vh}}
+</style><div id="studio"><header><strong>JD SCIENCE · Assessment Centre</strong><button onclick="location.reload()">Dashboard</button><select id="role" aria-label="Trial role"><option>Teacher</option><option>Learner A</option><option>Learner B</option></select></header><p><b>Practice only · One browser · Fictional data only</b><br>Anyone using this browser can switch roles. Keep real learner data out of this local trial.</p><div id="msg" role="alert"></div><div id="panel"></div></div>`;
+const panel=$('panel'), message=x=>$('msg').textContent=x;
+
+const who=sessionStorage.jdPDFRole||'Teacher', teacher=who==='Teacher',session={user:{email:who}};
+$('role').value=who;$('role').onchange=()=>{sessionStorage.jdPDFRole=$('role').value;location.reload()};
+const sample=[{id:'1',type:'MCQ',prompt:'Which particle has a negative charge?',options:['Proton','Electron','Neutron'],answer:'Electron',marks:1},{id:'2',type:'Calculation',prompt:'A current of 3 A flows for 20 s. Calculate the charge in coulombs. Enter the number only.',options:[],answer:'60',marks:1},{id:'3',type:'Short',prompt:'Name the instrument used to measure current.',options:[],answer:'Ammeter',marks:1},{id:'4',type:'Extended',prompt:'Explain how to investigate the effect of wire length on resistance. Include measurements, controls and how to analyse your results.',options:[],answer:'Consider a series ammeter and parallel voltmeter across the test length, measured lengths, constant material and diameter, temperature control, repeats, R = V/I and a graph. Award up to 2 for isolated relevant ideas, 3–4 for a workable method and 5–6 for a coherent controlled method with valid analysis.',marks:6}];
+async function api(op,b={}){
+ const db=JSON.parse(localStorage.jdPDFtrial||'{}'),all=Object.values(db),save=()=>localStorage.jdPDFtrial=JSON.stringify(db);
+ if(op==='home')return {teacher,tests:teacher?all:[],history:all.filter(t=>t.attempts[who]).map(t=>({code:t.code,jd_tests:t}))};
+ if(op==='publish'){check(teacher&&b.reviewed&&b.title.trim()&&Date.parse(b.closes)>Math.max(Date.now(),Date.parse(b.opens)),'Check the title, dates and review box.');let code;do{code=crypto.randomUUID().slice(0,8).toUpperCase()}while(db[code]);const questions=validate(b.questions);if(b.files?.length)await storePDFs(code,b.files);db[code]={...b,files:undefined,questions,code,attempts:{}};save();sessionStorage.lastJD=code;return {code}}
+ const t=db[b.code];check(t,'Unknown assessment code.');
+ if(op==='register'||op==='grade'){check(teacher);if(op==='grade'){const a=t.attempts[b.learner];check(summary(t,a).done&&b.marks.every((m,i)=>m>=0&&m<=t.questions[i].marks),'Check mark limits.');const original=summary(t,a);check(original.done&&b.marks.every((m,i)=>original.marks[i]===null||original.marks[i]===m),'Only flagged responses can be marked.');a.marks=b.marks;save();return}
+ return {...t,list:Object.values(t.attempts).map(a=>({...a,...summary(t,a)}))}}
+ if(op==='join'){check(b.terms===terms&&available(t),'Outside the assessment window.');t.attempts[who]??={learner:who,candidate:who,accepted_at:new Date(),revision:0,answers:t.questions.map(()=>'')};save()}
+ const a=t.attempts[who];check(a);
+ if(op==='save'||op==='submit'){check(available(t)&&!a.submitted&&a.revision===b.revision,'Attempt closed or changed. Reload.');a.answers=b.answers;a.revision++;if(op==='submit')a.submitted=new Date();save()}
+ return studentView(t,a,Date.now())
+}
+function bind(id,fn){
+ const el=$(id);
+ el.onclick=async()=>{el.disabled=true;message('');try{await fn()}catch(e){message(e.message)}finally{el.disabled=false}};
+}
+function show(html){panel.innerHTML=html;message('');scrollTo(0,0)}
+
+async function home(){
+ const data=await api('home');
+ show(`<h1>Welcome, ${esc(session.user.email)}</h1>
+ ${data.teacher?'<section><h2>Teacher workspace</h2><button id="new">Set an assessment</button>'+data.tests.map(t=>'<article>'+esc(t.title)+' · <strong>'+t.code+'</strong><p>'+date(t.opens)+' – '+date(t.closes)+'</p><button id="r'+t.code+'">Results and marking</button></article>').join('')+'</section>':''}
+ <section><h2>Join an assessment</h2><label>Access code<input id="code" value="${esc(sessionStorage.lastJD||'')}" autocomplete="off"></label>
+ <p>This trial saves the selected role, agreement time, responses and marks locally. Use fictional answers only.</p>
+ <label><input type="checkbox" id="agree"> I agree to these assessment terms (15 December 2026).</label>
+ <button id="join">Start or resume</button></section>
+ <section><h2>My assessments</h2>${data.history.map(h=>'<p>'+esc(h.jd_tests.title)+' · closes '+date(h.jd_tests.closes)+' <button id="v'+h.code+'">Open</button></p>').join('')||'No attempts yet.'}</section>`);
+ if(data.teacher){bind('new',setup);const block=document.createElement('div');while(panel.firstChild)block.append(panel.firstChild);$('panel').append(block);$('new').remove();block.remove();setup();panel.append(block)}
+ for(const t of data.tests)bind('r'+t.code,()=>register(t.code));
+ for(const h of data.history)bind('v'+h.code,()=>openTest(h.code));
+ bind('join',async()=>{
+ if(!$('agree').checked)throw Error('Read and accept the assessment terms first.');
+ const code=$('code').value.trim().toUpperCase();
+ await openTest(code,await api('join',{code,terms:'2026-12-15'}));
+ });
+}
+
+async function lines(file){
+ const base='https://cdn.jsdelivr.net/npm/pdfjs-dist@5.6.205/build/'
+ const pdf=await import(base+'pdf.min.mjs')
+ pdf.GlobalWorkerOptions.workerSrc=base+'pdf.worker.min.mjs'
+ const doc=await pdf.getDocument({data:await file.arrayBuffer(),isEvalSupported:false}).promise
+ let result=[]
+ for(let p=1;p<=doc.numPages;p++){
+ const page=await doc.getPage(p), data=await page.getTextContent()
+ let y, line=''
+ for(const item of data.items){
+ if(!item.str)continue
+ if(Math.abs(y-item.transform[5])>3){result.push(line.trim());line=''}
+ line+=item.str+' ';y=item.transform[5]
+ }
+ result.push(line.trim())
+ }
+ await doc.destroy()
+ return result
+}
+function numbered(list){
+ const map=new Map()
+ for(const line of list){
+ const m=line.match(/^(?:Q\s*)?(\d{1,3}(?:\s*\([a-z0-9]+\))*)(?:[.:)]|\s|–|-)+(.+)/i)
+ if(m&&!map.has(m[1]))map.set(m[1].replaceAll(' ','').toLowerCase(),m[2].trim())
+ }
+ return map
+}
+async function storePDFs(code,pair){
+ const db=await new Promise((resolve,reject)=>{
+ const r=indexedDB.open('JD-paper-trial',1);
+ r.onupgradeneeded=()=>r.result.createObjectStore('files');
+ r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);
+ });
+ try{return await new Promise((resolve,reject)=>{
+ const tx=db.transaction('files',pair?'readwrite':'readonly'),s=tx.objectStore('files');
+ const req=pair?s.put(pair,code):s.get(code);
+ tx.oncomplete=()=>resolve(req.result);tx.onabort=()=>reject(tx.error);
+ })}finally{db.close()}
+}
+async function confirmPDF(f){
+ if(!f||!f.name.toLowerCase().endsWith('.pdf')||f.size>25000000||!(await f.slice(0,1024).text()).includes('%PDF-'))throw Error('Select a valid PDF of up to 25 MB for each document.');
+ return new Blob([f],{type:'application/pdf'});
+}
+function setup(){
+ show(`<h1>Set an assessment</h1><section>
+ <div class="pair">${['Question paper','Mark scheme'].map((name,i)=>`<div style="border:2px dashed #71a8a5;border-radius:12px;padding:16px;background:#f2fbfa;min-width:0"><label>${i+1} · Upload ${name}<input type="file" id="${i?'scheme':'paper'}" accept="application/pdf,.pdf"></label><div id="preview${i}">PDF · up to 25 MB</div></div>`).join('')}</div>
+ <p>These PDFs stay in this browser. Use permitted practice materials only. The learner view opens the paper. The teacher view also opens the scheme.</p>
+ <button id="read">Prepare answer booklet</button> <button id="manual">Set up manually with both PDFs</button>
+ <p id="status" role="status"></p>
+ <div class="pair"><label>Title<input id="title" maxlength="199"></label><label>Activity<select id="kind"><option>Exam</option><option>Homework</option><option>End of topic test</option><option>Plenary assessment</option><option>AfL</option><option>Worksheet</option></select></label></div>
+ <div class="pair"><label>Start · local time<input type="datetime-local" id="opens" value="${local(Date.now()-60000)}"></label><label>Finish · local time<input type="datetime-local" id="closes"></label></div>
+ <label>Duration in minutes<input type="number" id="mins" min="1" placeholder="Enter minutes or select a finish time"></label>
+ <p>Check the timing against the paper. All learners finish together.</p></section><div id="draft"></div>`);
+ const end=()=>{const n=+$('mins').value,start=Date.parse($('opens').value);$('closes').value=n>0&&n<=525600&&Number.isFinite(start)?local(start+n*60000):''};
+ $('mins').oninput=$('opens').onchange=end;
+ $('closes').onchange=()=>{$('mins').value=(Date.parse($('closes').value)-Date.parse($('opens').value))/60000};
+ const urls=[];
+ for(const [i,id] of ['paper','scheme'].entries())$(id).onchange=async()=>{
+ $('draft').innerHTML='';$('status').textContent='';message('');
+ const f=$(id).files[0],box=$('preview'+i);box.textContent='';if(urls[i])URL.revokeObjectURL(urls[i]);
+ if(!f)return;
+ try{const blob=await confirmPDF(f);if(f!==$(id).files[0])return;
+ urls[i]=URL.createObjectURL(blob);
+ if(!i){$('title').value=f.name.slice(0,-4);$('mins').value='';end()}
+ box.innerHTML='<a target="_blank" rel="noopener" href="'+urls[i]+'">Preview '+(i?'mark scheme':'question paper')+' ↗</a>';
+ }catch(e){box.textContent=e.message}
+ };
+ async function prepare(manual){
+ const files=[$('paper').files[0],$('scheme').files[0]];
+ const blobs=await Promise.all(files.map(confirmPDF));
+ if(files[0].size===files[1].size&&await same(files))throw Error('Both files are identical. Select the matching mark scheme.');
+ const status=$('status');status.textContent='Preparing the booklet…';
+ const fields=['read','manual','scheme','paper'].map($);fields.forEach(x=>x.disabled=true);
+ try{
+ let rows=[],note='Enter each question and marking guidance using the PDF previews.';
+ if(!manual)try{
+ const [paper,key]=await Promise.all(files.map(lines)),answers=numbered(key);
+ const time=paper.slice(0,40).join(' ').match(/(?:time allowed|duration|time)\s*[:–-]?\s*(?:(\d+)\s*(?:hours?|hrs?)\s*(?:and\s*)?)?(?:(\d+)\s*(?:minutes?|mins?))?/i);
+ const mins=time&&Number(time[1]||0)*60+Number(time[2]||0);
+ if(mins&&!$('closes').value){$('mins').value=mins;end()}
+ rows=Array.from(numbered(paper),([id,prompt])=>({id,prompt,type:'Short',options:[],marks:1,answer:answers.get(id)||''})).slice(0,200);
+ note=rows.length+' possible questions, '+rows.filter(q=>q.answer).length+' possible matches. Check every item. This reader uses numbered lines only and defaults to one mark. Add missed questions and verify the time.';
+ }catch{note='Automatic reading unavailable. Both PDFs are attached. Enter the questions and marking guidance manually.'}
+ status.textContent=note;
+ review(rows.length?rows:[{id:'1',prompt:'Answer question 1 in the paper.',type:'Short',options:[],marks:1,answer:''}],blobs);
+ }finally{fields.forEach(x=>x.disabled=false)}
+ }
+ bind('read',()=>prepare(false));bind('manual',()=>prepare(true));
+}
+async function same(files){
+ const [a,b]=await Promise.all(files.map(async f=>new Uint8Array(await f.arrayBuffer())));
+ return a.length===b.length&&a.every((v,i)=>v===b[i])
+}
+function review(questions,files){
+ $('draft').innerHTML='<h2>Review before publishing</h2><p>This local trial credits exact one-mark numerical and short answers. Other written answers need manual marking. Live AI is unavailable.</p><strong id="total"></strong><div id="items"></div><button id="add">Add question</button><label><input type="checkbox" id="reviewed"> I have checked the questions and marking guidance.</label><button id="publish">Publish and create code</button>';
+ function read(){return Array.from($('items').children,el=>{
+ const [id,type,prompt,options,answer,marks]=Array.from(el.querySelectorAll('input,select,textarea'),x=>x.value.trim());
+ return {id,type,prompt,options:options.split('\n').map(s=>s.trim()).filter(Boolean),answer,marks:Number(marks)};
+ })}
+ function total(){const list=read();$('total').textContent=list.length+' questions · '+list.reduce((s,q)=>s+q.marks,0)+' marks';$('reviewed').checked=false}
+ function add(q){
+ const el=document.createElement('article');
+ el.innerHTML=`<label>Number<input value="${esc(q.id)}"></label><label>Type<select><option>MCQ</option><option>Calculation</option><option>Short</option><option>Extended</option></select></label><label>Question<textarea>${esc(q.prompt)}</textarea></label><label>MCQ options, one per line<textarea>${esc(q.options.join('\n'))}</textarea></label><label>Model answer / marking points<textarea>${esc(q.answer)}</textarea></label><label>Marks<input type="number" min="1" max="100" value="${q.marks}"></label><button>Remove</button>`;
+ el.querySelector('select').value=q.type;el.querySelector('button').onclick=()=>{el.remove();total()};$('items').append(el);
+ }
+ questions.forEach(add);total();$('items').oninput=total;
+ bind('add',()=>{add({type:'Short',options:[],marks:1});total()});
+ bind('publish',async()=>{
+ if(!$('closes').value||!$('opens').value)throw Error('Set a start and finish time.');
+ const {code}=await api('publish',{files,questions:read(),reviewed:$('reviewed').checked,title:$('title').value,kind:$('kind').value,opens:new Date($('opens').value).toISOString(),closes:new Date($('closes').value).toISOString()});
+ show('<section><h1>Assessment ready</h1><p>Switch to Learner A above. The code will be filled in for you.</p><h2>'+code+'</h2></section>');
+ });
+}
+async function openTest(code,data){
+ const t=data||await api('view',{code});
+ if(!t.done){const pair=await storePDFs(code);if(pair)t.pdf=URL.createObjectURL(pair[0])}
+ if(t.done&&!t.released){show('<section>Submitted. Return at '+date(t.closes)+' to review answers.</section>');return}
+ const cards=t.questions.map((q,i)=>`<article><strong>${esc(q.id)} · ${q.marks} marks</strong><p>${esc(q.prompt)}</p>${
+ t.done?'<p>Your answer · '+esc(t.answers[i]||'No answer')+'</p><p>Correct answer / guidance · '+esc(q.answer)+'</p><strong>'+ (t.marks[i]??'Awaiting marking')+'</strong>':
+ q.type==='MCQ'?'<select aria-label="Answer '+(i+1)+'" id="a'+i+'"><option value="">Choose an answer</option>'+q.options.map(o=>'<option value="'+esc(o)+'">'+esc(o)+'</option>').join('')+'</select>':
+ '<textarea aria-label="Answer '+(i+1)+'" maxlength="12000" rows="'+(q.type==='Extended'?10:5)+'" id="a'+i+'"></textarea>'}</article>`).join('');
+ show('<h1>'+esc(t.title)+'</h1>'+(t.done?'<h2>'+(t.score===null?'Marking in progress':t.score+' / '+t.total)+'</h2>':'<nav><strong id="clock"></strong> · <span id="save">Last saved answers count at closing</span></nav>')+'<div class="'+(t.pdf?'pair':'')+'">'+(t.pdf?'<aside><a href="'+esc(t.pdf)+'" target="_blank" rel="noopener">Open paper in a new tab</a><iframe title="Exam paper" src="'+esc(t.pdf)+'"></iframe></aside>':'')+'<div>'+cards+(t.done?'':'<button id="submit">Submit final answers</button>')+'</div></div>');
+ if(t.done)return;
+ const fields=t.questions.map((_,i)=>$('a'+i));
+ let dirty=false,busy=false,closed=false,delay;
+ const remaining=Date.parse(t.closes)-t.now,started=performance.now();
+ const warn=e=>{if(dirty||busy){e.preventDefault();e.returnValue=''}};
+ window.addEventListener('beforeunload',warn);
+ fields.forEach((el,i)=>{el.value=t.answers[i]||'';el.oninput=()=>{dirty=true;$('save').textContent='Unsaved changes';clearTimeout(delay);delay=setTimeout(()=>save(false),450)}});
+ function lock(value){fields.forEach(f=>f.disabled=value);$('submit').disabled=value}
+ async function finish(){
+ closed=true;clearInterval(timer);clearTimeout(delay);window.removeEventListener('beforeunload',warn);lock(true);
+ try{await openTest(code)}catch{show('<p>Activity closed. Return to the dashboard to check the last saved answers.</p>')}
+ }
+ async function save(final){
+ if(closed||busy||(!dirty&&!final))return;
+ if(final&&!confirm('Submit now? You cannot edit afterwards.'))return;
+ busy=true;dirty=false;$('submit').disabled=true;if(final)lock(true);
+ try{
+ const r=await api(final?'submit':'save',{code,revision:t.revision,answers:fields.map(f=>f.value)});
+ t.revision=r.revision;if(closed)return;
+ if(final){busy=false;await finish();return}
+ $('save').textContent=dirty?'Saving…':'Saved';message('');
+ }catch(e){dirty=true;if(!closed){message(e.message);$('save').textContent='Not saved. Retrying…'}}
+ finally{busy=false;if(!closed)lock(false)}
+ }
+ $('submit').onclick=()=>save(true);
+ const timer=setInterval(()=>{
+ const left=Math.ceil((remaining-performance.now()+started)/1000);
+ $('clock').textContent=Math.max(0,Math.floor(left/60))+':'+String(Math.max(0,left%60)).padStart(2,'0');
+ if(left<=0){if(!busy)finish();else lock(true)}else save(false);
+ },1000);
+}
+async function register(code){
+ const t=await api('register',{code});const pair=await storePDFs(code);if(pair)t.scheme=URL.createObjectURL(pair[1]);
+ show('<h1>'+esc(t.title)+'</h1>'+(t.scheme?'<a href="'+esc(t.scheme)+'" target="_blank" rel="noopener">Open original mark scheme</a>':'')+'<p>'+t.list.length+' attempts</p>'+t.list.map((a,j)=>`<article><strong>${esc(a.candidate)}</strong><p>Terms accepted ${date(a.accepted_at)} · ${a.submitted?'Submitted '+date(a.submitted):a.done?'Closed with saved answers':'In progress'}</p>${a.done?'<details><summary>'+(a.score===null?'Review flagged answers':a.score+' / '+a.total)+'</summary>'+t.questions.map((q,i)=>'<section><p>'+esc(q.id)+' · '+esc(q.prompt)+'</p><p>Response · '+esc(a.answers[i])+'</p><p>Guidance · '+esc(q.answer)+'</p><label>Marks out of '+q.marks+'<input required type="number" min="0" max="'+q.marks+'" value="'+(a.marks[i]??'')+'" id="m'+j+'-'+i+'"></label></section>').join('')+'<button id="grade'+j+'">Save marks</button></details>':''}</article>`).join(''));
+ t.list.forEach((a,j)=>{if(a.done)bind('grade'+j,async()=>{
+ const marks=t.questions.map((_,i)=>$('m'+j+'-'+i).valueAsNumber);
+ if(!marks.every(Number.isInteger))throw Error('Enter every mark.');
+ await api('grade',{code,learner:a.learner,marks});await register(code);
+ })});
+}
+home().catch(e=>message(e.message));
+
+</script>
