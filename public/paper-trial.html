@@ -64,7 +64,7 @@ async function wrapping(secret){
 }
 async function createKeys(code){
  const keys=await crypto.subtle.generateKey({...rsa,modulusLength:3072,publicExponent:new Uint8Array([1,0,1])},true,['encrypt','decrypt']);
- const secret=b64(crypto.getRandomValues(new Uint8Array(24)));
+ const secret=b64(crypto.getRandomValues(new Uint8Array(32)));
  const iv=crypto.getRandomValues(new Uint8Array(12));
  const wrapped=await crypto.subtle.wrapKey('pkcs8',keys.privateKey,await wrapping(secret),{name:'AES-GCM',iv,additionalData:new TextEncoder().encode(code)});
  return {secret,vault:{iv:b64(iv),wrapped:b64(wrapped),pub:await crypto.subtle.exportKey('jwk',keys.publicKey)}};
