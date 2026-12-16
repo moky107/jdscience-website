@@ -104,11 +104,11 @@ async function login(password,creating){
 }
 function teacherLogin(){
  const creating=!localStorage.jdProfile;
- show(`<section><h1>${creating?'Set up your teacher password':'Teacher sign-in'}</h1>
+ show(`<section><h1>${creating?'Sign up':'Teacher sign-in'}</h1>
  <p>One practice password opens your assessments in this browser. It is separate from your JD Science account. Use a unique password and keep it safe. Lost passwords cannot be recovered.</p>
  <label>Teacher password<input type="password" id="password" autocomplete="${creating?'new-password':'current-password'}"></label>
  ${creating?'<label>Confirm password<input type="password" id="confirm" autocomplete="new-password"></label>':''}
- <button id="login">${creating?'Create teacher workspace':'Open my assessments'}</button></section>`);
+ <button id="login">${creating?'Sign up':'Open my assessments'}</button></section>`);
  bind('login',async()=>{
  if(creating)check($('password').value===$('confirm').value,'The passwords do not match.');
  await login($('password').value,creating);await home();
