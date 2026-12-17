@@ -104,6 +104,9 @@ test('teacher to learner to results, end to end (local store)', async () => {
   const byQ = Object.fromEntries(sub.answers.map(a => [a.question_id, a]));
   assert.deepEqual([q[1], q[2], q[3], q[4]].map(id => byQ[id].flag_status), ['green', 'green', 'amber', 'amber']);
 
+  const request = { method: "POST", body: { answer_id: byQ[q[1]].id } };
+  assert.equal((await call("review", { ...request, token: other })).status, 404);
+  assert.equal((await call("review", { ...request, token })).status, 403);
   // Green answers are locked until unlocked; amber answers can be accepted or changed.
   assert.equal((await call('mark', { method: 'POST', token, body: { answer_id: byQ[q[1]].id, decision: 'set', mark: 0 } })).status, 409);
   const unlocked = await call("mark", { method: "POST", token, body: { answer_id: byQ[q[1]].id, decision: "set", mark: 0, unlocked: true } });

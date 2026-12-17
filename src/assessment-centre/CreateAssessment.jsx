@@ -223,6 +223,7 @@ export default function CreateAssessment({ id }) {
 
           <div className="acc-card">
             <h2>6. Questions and expected answers</h2>
+            <p>Automatic scores use the answers entered here. For AI review of an uploaded scheme, choose teacher release and review each response before sharing results.</p>
             <p className="acc-muted">These are used for automatic marking and are never shown to learners.</p>
             <div className="acc-inline">
               <label>Number of questions<input type="number" min={1} max={300} value={count} onChange={e => setCount(e.target.value)} onBlur={e => resize(e.target.value)} /></label>

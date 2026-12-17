@@ -15,19 +15,30 @@ export const Flag = ({ value, reviewed }) => (
 const STATUS = { in_progress: 'In progress', submitted: 'Submitted', auto_submitted: 'Submitted (time up)' };
 const fmt = n => (n == null ? '–' : Number.isInteger(Number(n)) ? String(n) : Number(n).toFixed(1));
 
-function AnswerReview({ question, answer, onSaved }) {
+function AnswerReview({ question, answer, onSaved, submitted }) {
+  const [draft, setDraft] = useState(null);
+  const [topic, setTopic] = useState('');
+  async function review() {
+    setBusy(true); setError(''); setDraft(null);
+    try {
+      const result = await call('review', { teacher: true, method: 'POST', body: { answer_id: answer.id, topic } });
+      setDraft(result);
+    } catch (e) { setError(e.message); }
+    finally { setBusy(false); }
+  }
   const [unlocked, setUnlocked] = useState(false);
   const [mark, setMark] = useState(answer ? String(markOf(answer)) : '0');
   const [note, setNote] = useState(answer?.teacher_note || '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  useEffect(() => { setMark(answer ? String(markOf(answer)) : '0'); setNote(answer?.teacher_note || ''); setUnlocked(false); setError(''); }, [answer?.id, answer?.final_mark, answer?.suggested_mark]);
+  useEffect(() => { setMark(answer ? String(markOf(answer)) : '0'); setNote(answer?.teacher_note || ''); setUnlocked(false); setError(''); }, [answer?.id, answer?.final_mark, answer?.suggested_mark, answer?.teacher_note]);
   if (!answer) return <div className="acc-review acc-muted">No answer recorded yet.</div>;
   const locked = answer.flag_status !== 'amber' && !answer.teacher_reviewed && !unlocked;
   const awaiting = needsReview(answer);
+  const revision = draft?.source ? [draft.revision, draft.source].filter(Boolean).join(' ') : '';
   async function send(body) {
     setBusy(true); setError('');
-    try { onSaved(await call('mark', { method: 'POST', teacher: true, body: { answer_id: answer.id, unlocked, ...body } })); }
+    try { onSaved(await call('mark', { method: 'POST', teacher: true, body: { answer_id: answer.id, unlocked, ...body } })); setDraft(null); }
     catch (e) { setError(e.message); }
     setBusy(false);
   }
@@ -43,6 +54,29 @@ function AnswerReview({ question, answer, onSaved }) {
         <div><small className="acc-eyebrow">Mark scheme</small><blockquote className="acc-scheme">{question.expected_answer || <i className="acc-muted">No expected answer entered</i>}</blockquote></div>
       </div>
       {answer.ai_reasoning && <p className="acc-reason">{answer.ai_reasoning}</p>}
+      {submitted && answer.student_answer?.trim() && <details className="no-print acc-ai">
+        <summary>Review against the mark scheme with AI</summary>
+        <p>Only use with authorised, anonymised work. OpenAI receives this answer, the question paper, marking criteria and scheme. Check the draft before saving. Usage charges may apply.</p>
+        <label>Optional curriculum search
+          <input value={topic} disabled={busy} maxLength={120} placeholder="Topic only, e.g. GCSE Biology osmosis" onChange={e => setTopic(e.target.value)} />
+        </label>
+        <p className="acc-small">Use a public topic only. Search results support revision and do not affect the mark.</p>
+        <button type="button" disabled={busy} onClick={review}>{busy ? 'Working…' : 'Draft mark and feedback'}</button>
+        {draft && <>
+          <p><b>Scheme evidence · {draft.reference}</b></p><p>{draft.evidence}</p>
+          {draft.source ? <p>{draft.revision} <a href={draft.source} target="_blank" rel="noreferrer">Check official curriculum source</a>
+            <button type="button" onClick={() => setDraft({ ...draft, note: draft.note + '\nRevision: ' + revision })} disabled={draft.note.includes(draft.source) || draft.note.length + revision.length + 12 > 2000}>Include revision advice and link</button></p>
+            : <p>No curriculum link added.</p>}
+          <label>Proposed mark out of {question.marks_available}
+            <input type="number" min="0" max={question.marks_available} step="0.5" value={draft.mark} onChange={e => setDraft({ ...draft, mark: e.target.value })} />
+          </label>
+          <label>Draft feedback<textarea rows={5} maxLength={2000} value={draft.note} onChange={e => setDraft({ ...draft, note: e.target.value })} /></label>
+          <p>Approving replaces the current mark and feedback. Released results update immediately.</p>
+          <button type="button" className="primary" disabled={busy || draft.mark === '' || Number(draft.mark) < 0 || Number(draft.mark) > question.marks_available || !Number.isInteger(Number(draft.mark)*2)}
+            onClick={() => send({ decision: 'set', unlocked: true, mark: Number(draft.mark), note: draft.note })}>Approve mark and feedback</button>
+          <button type="button" disabled={busy} onClick={() => setDraft(null)}>Discard draft</button>
+        </>}
+      </details>}
       <div className="acc-review-actions no-print">
         {locked ? (
           <>
@@ -96,7 +130,7 @@ function LearnerReport({ data, submission, onSaved, onClose, onStep }) {
       {flagged > 0 && <Notice tone="warn"><TriangleAlert size={15} /> {flagged} answer{flagged === 1 ? '' : 's'} flagged amber need{flagged === 1 ? 's' : ''} your decision. The total includes the suggested marks until you decide.</Notice>}
       {submission.status === 'in_progress' && <Notice>This learner has not submitted yet.</Notice>}
       {data.questions.map(q => (
-        <AnswerReview key={q.id} question={q} answer={byQuestion.get(q.id)} onSaved={onSaved} />
+        <AnswerReview key={submission.id + q.id} submitted={submission.status !== 'in_progress'} question={q} answer={byQuestion.get(q.id)} onSaved={onSaved} />
       ))}
     </div>
   );
@@ -140,7 +174,7 @@ export default function Results({ id }) {
   };
   async function openFile(kind) {
     const tab = window.open('', '_blank');
-    try { const { url } = await call('file', { teacher: true, query: { id, kind } }); tab.location = url; }
+    try { const { url } = await call('file', { teacher: true, query: { id, document: kind } }); tab.location = url; }
     catch (e) { tab?.close(); setError(e.message); }
   }
   async function release(released) {

@@ -73,3 +73,13 @@ Database and R2 operations are separate. Investigate cleanup warnings and reconc
 Choose Printable worksheet on the dashboard. Start blank or copy the current assessment questions, then edit the student copy independently. Marks are optional and each question supports 0–16 ruled lines. Check the preview for any answers typed into the question text itself. Download the A4 PDF or print it from the PDF viewer. Some browsers require allowing pop-ups or selecting Print in the viewer. Worksheet drafts are held in memory and cleared on sign-out or reload. Creating a PDF does not require AI, a marking scheme, or a storage upload.
 
 The public /assessment/worksheet route loads independently of Supabase and AI. Only the signed-in editor can import questions from a current assessment.
+
+## Assessment Centre review pilot
+
+The learner viewer uses a time-limited signed JD Science URL. R2 reads run on the server. PDFs support range requests. Keep signed URLs private. Test a PDF on a managed college device before timing a class. Existing sessions may need to reload the paper after deployment.
+
+Set OPENAI_API_KEY and CENTRE_AI_TEACHERS on the server for a controlled pilot. The latter is a comma-separated list of authorised Assessment Centre teacher UUIDs. Never expose the API key to the browser. ASSESSMENT_AI_MODEL defaults to gpt-4.1-mini. Confirm that the model supports PDF input, structured output and web search. Provider charges may apply. Leave the list empty to disable.
+
+Choose teacher release. Verify question numbers, available marks, qualification, board and expected answers against the actual documents. Automatic scoring still uses those entered answers. In a submitted learner report, expand AI review for one response at a time. Only use authorised, anonymised material. The answer text, criteria, board, qualification and complete paper and scheme (PDF, JPEG, PNG or WebP when attached) are sent to OpenAI with store disabled. Check for personal information inside documents and free text first. No automatic redaction is applied.
+
+Optional search sends a separate public topic to OpenAI with an official domain filter. Check the curriculum citation before including it. Search does not influence marks. Compare scheme references and evidence with the original, edit and approve each draft, then release. Test with anonymised Biology and Chemistry samples and compare against teacher marks before using with a class. If results are already visible, saving changes immediately updates the learner's results.

@@ -297,3 +297,7 @@ h1 .acc-badge { font-size:13px; margin-left:6px; letter-spacing:0 }
   .assess.acc .acc-table .acc-link-btn { display:inline; color:#192d40 }
   .acc-card, .acc-stats div { box-shadow:none }
 }
+.acc-ai { background:#f3f9f8; padding:16px; border:1px solid #cce7e1; border-radius:12px; margin:14px 0; overflow-wrap:anywhere }
+.acc-ai summary { cursor:pointer; color:#006c65; font-weight:700 }
+.acc-ai button { margin:6px 6px 0 0 }
+.acc-ai textarea { min-height:130px }

@@ -1,3 +1,6 @@
+import { draftFeedback } from './centreFeedback.js';
+import { pipeline } from 'node:stream/promises';
+import { Readable } from 'node:stream';
 // /api/assessment-centre?action=... (routed through api/education-posts.js to stay within the function limit)
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import {
@@ -316,7 +319,7 @@ async function fileLink(store, assessment, kind) {
 }
 async function file({ store, teacher, query }) {
   const assessment = await owned(store, teacher, query.id);
-  return fileLink(store, assessment, query.kind === 'mark_scheme' ? 'mark_scheme' : 'paper');
+  return fileLink(store, assessment, (query.document || query.kind) === 'mark_scheme' ? 'mark_scheme' : 'paper');
 }
 
 async function results({ store, teacher, query }) {
@@ -354,7 +357,7 @@ async function results({ store, teacher, query }) {
   };
 }
 
-async function mark({ store, teacher, body }) {
+async function answerContext({ store, teacher, body }) {
   if (!uuidPattern.test(String(body.answer_id || ''))) fail('Answer not found.', 404);
   const [answer] = await store.db.select('submission_answers', { id: body.answer_id });
   const [submission] = answer ? await store.db.select('submissions', { id: answer.submission_id }) : [];
@@ -362,6 +365,17 @@ async function mark({ store, teacher, body }) {
   const assessment = await owned(store, teacher, submission.assessment_id);
   const questions = await questionsOf(store, assessment.id);
   const question = questions.find(q => q.id === answer.question_id) || fail('Question not found.', 404);
+  return { assessment, submission, questions, question, answer };
+}
+
+async function review(ctx) {
+  const { assessment, submission, question, answer } = await answerContext(ctx);
+  if (submission.status === 'in_progress') fail('Wait until the learner submits.', 409);
+  return draftFeedback({ ...ctx, assessment, question, answer, topic: text(ctx.body.topic || '', 120, 'revision topic') });
+}
+
+async function mark({ store, teacher, body }) {
+  const { assessment, submission, questions, question, answer } = await answerContext({ store, teacher, body });
   const patch = { updated_at: new Date().toISOString() };
   const locked = answer.flag_status !== 'amber' && !answer.teacher_reviewed && !body.unlocked;
   if (body.note !== undefined) patch.teacher_note = text(body.note, 2000, 'the note');
@@ -493,13 +507,28 @@ async function submit({ store, body }) {
   return learnerState(store, assessment, questions, submission);
 }
 
-async function blob({ store, query, res }) {
-  if (store.mode !== 'local' || !store.blobs.verify(query.key, query.exp, query.sig)) fail('This link has expired.', 403);
-  const data = store.blobs.read(query.key);
-  res.statusCode = 200;
-  res.setHeader('Content-Type', query.type || 'application/octet-stream');
-  res.setHeader('Content-Disposition', `inline; filename="${String(query.name || 'file').replace(/[^\w. ()-]+/g, '_')}"`);
-  res.end(data);
+export async function blob({ store, query, req, res }) {
+  const { key, exp, sig } = query;
+  if (typeof key !== 'string' || typeof exp !== 'string' || !store.blobs?.verify(key, exp, sig)) fail('This link has expired.', 403);
+  // Never serve a teacher-supplied active content type on the website origin.
+  const types = { pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif' };
+  const type = types[key.split('.').pop()];
+  const range = req.headers.range;
+  if (range && !/^bytes=(?:\d+-\d*|-\d+)$/.test(range)) fail('Invalid byte range.', 416);
+  const source = store.blobs.open ? await store.blobs.open(key, range) : null;
+  if (source && !source.ok) fail('Paper unavailable. Please reload or contact your teacher.', source.status === 416 ? 416 : 502);
+  res.statusCode = source?.status || 200;
+  res.setHeader('Content-Type', type || 'application/octet-stream');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.setHeader('Content-Disposition', `${type ? 'inline' : 'attachment'}; filename="${String(query.name || 'file').replace(/[^\w. ()-]+/g, '_')}"`);
+  if (!source) return void res.end(store.blobs.read(key));
+  for (const header of ['content-range', 'accept-ranges', 'content-length']) {
+    const value = source.headers.get(header);
+    if (value) res.setHeader(header, value);
+  }
+  await pipeline(Readable.fromWeb(source.body), res);
 }
 
 async function paper({ store, query }) {
@@ -522,6 +551,7 @@ const ACTIONS = {
   upload: { method: 'POST', teacher: true, raw: true, run: upload },
   file: { method: 'GET', teacher: true, run: file },
   results: { method: 'GET', teacher: true, run: results },
+  review: { method: 'POST', teacher: true, run: review },
   mark: { method: 'POST', teacher: true, run: mark },
   lookup: { method: 'GET', run: lookup },
   join: { method: 'POST', run: join },
