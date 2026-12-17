@@ -1,3 +1,4 @@
+import PaperFields from './PaperFields.jsx';
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowRight, CircleCheck, Clock, ExternalLink, FileText, KeyRound, RefreshCw, Save, Send, Timer, TriangleAlert } from 'lucide-react';
 import { Link, Notice, TopBar, useCentre } from './AssessmentCentre.jsx';
@@ -99,6 +100,7 @@ export function Join({ initialCode }) {
             <label>Your full name
               <input required minLength={2} maxLength={120} autoComplete="name" value={name} onChange={e => setName(e.target.value)} placeholder="First name and surname" />
             </label>
+            {a.exam_mode && <Notice>Supervised exam. Type your answers yourself. Paste and drop are disabled. Your teacher will see how often you hide this tab, including switching apps or minimising the window.</Notice>}
             <div className="acc-terms">
               <h2>Assessment terms</h2>
               <ul>{TERMS.map(t => <li key={t}>{t}</li>)}</ul>
@@ -126,7 +128,9 @@ function remainingLabel(ms) {
   return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}` : `${m}:${String(sec).padStart(2, '0')}`;
 }
 
-function PaperViewer({ assessment, paper, onReload }) {
+function PaperViewer({ assessment, paper, onReload, questions, answers, change, disabled }) {
+  const [interactive, setInteractive] = useState(true);
+  const mapped = questions.some(q => q.area);
   const [zoom, setZoom] = useState(1);
   if (!assessment.paper_name) return <div className="acc-paper-empty"><FileText size={30} /><p>Your teacher has not uploaded a question paper. Follow their instructions for where to find the questions.</p></div>;
   if (!paper) return <div className="acc-paper-empty"><p>Loading the question paper…</p></div>;
@@ -140,11 +144,13 @@ function PaperViewer({ assessment, paper, onReload }) {
     <>
       <div className="acc-paper-bar">
         <b title={paper.name}><FileText size={15} />{paper.name}</b>
+        {isPdf && mapped && <button onClick={() => setInteractive(!interactive)}>{interactive ? 'Original PDF' : 'Type on PDF'}</button>}
         {isImage && <span className="acc-zoom"><button onClick={() => setZoom(z => Math.max(0.5, z - 0.25))} aria-label="Zoom out">−</button>{Math.round(zoom * 100)}%<button onClick={() => setZoom(z => Math.min(3, z + 0.25))} aria-label="Zoom in">+</button></span>}
         <button className="acc-link-btn" onClick={onReload} title="Reload the paper"><RefreshCw size={14} />Reload</button>
-        <a href={paper.url} target="_blank" rel="noreferrer"><ExternalLink size={14} />Open in new tab</a>
+        {!assessment.exam_mode && <a href={paper.url} target="_blank" rel="noreferrer"><ExternalLink size={14} />Open in new tab</a>}
       </div>
-      {isPdf ? <iframe className="acc-paper-frame" src={`${paper.url}#view=FitH`} title="Question paper" />
+      {isPdf && mapped && interactive ? <PaperFields source={paper.url} questions={questions} answers={answers} change={change} disabled={disabled} />
+        : isPdf ? <iframe className="acc-paper-frame" src={`${paper.url}#view=FitH`} title="Question paper" />
         : isImage ? <div className="acc-paper-image"><img src={paper.url} alt="Question paper" style={{ width: `${zoom * 100}%` }} /></div>
         : <iframe className="acc-paper-frame" src={office} title="Question paper" />}
     </>
@@ -153,7 +159,7 @@ function PaperViewer({ assessment, paper, onReload }) {
 
 function AnswerBox({ question, value, onChange, disabled }) {
   const id = `acc-q-${question.id}`;
-  const label = <label htmlFor={id} className="acc-answer-label"><b>Question {question.question_number}</b><span>{plural(Number(question.marks_available) || 0, 'mark')}</span></label>;
+  const label = <><label htmlFor={id} className="acc-answer-label"><b>Question {question.question_number}</b><span>{plural(Number(question.marks_available) || 0, 'mark')}</span></label>{question.prompt && <p className="acc-stem" id={id + '-prompt'}>{question.prompt}</p>}</>;
   if (question.question_type === 'mcq') {
     const picked = value.toUpperCase().replace(/[^A-H]/g, '');
     return (
@@ -168,7 +174,7 @@ function AnswerBox({ question, value, onChange, disabled }) {
       </div>
     );
   }
-  const common = { id, value, disabled, onChange: e => onChange(e.target.value), autoComplete: 'off', spellCheck: question.question_type !== 'numerical' };
+  const common = { id, 'aria-describedby': question.prompt ? id + '-prompt' : undefined, value, disabled, onChange: e => onChange(e.target.value), autoComplete: 'off', spellCheck: question.question_type !== 'numerical' };
   return (
     <div className="acc-answer" id={`acc-a-${question.id}`}>
       {label}
@@ -255,6 +261,14 @@ export function Sit({ id }) {
   const saving = useRef(false);
   const submitting = useRef(false);
   const latest = useRef({});
+  const exits = useRef(0);
+  const [warning, setWarning] = useState('');
+  const [booklet, setBooklet] = useState(false);
+  function preventImport(event) {
+    if (!state?.assessment.exam_mode) return;
+    event.preventDefault();
+    setWarning('Paste and drop are disabled. Please type your answer.');
+  }
 
   const readDraft = () => { try { return JSON.parse(localStorage.getItem(draftKey) || 'null'); } catch { return null; } };
   const writeDraft = value => { try { localStorage.setItem(draftKey, JSON.stringify(value)); } catch { /* storage full or blocked */ } };
@@ -262,6 +276,7 @@ export function Sit({ id }) {
   function apply(data) {
     offset.current = Date.parse(data.server_time) - Date.now();
     setNow(Date.now());
+    exits.current = Math.max(exits.current, data.submission.tab_exits || 0);
     setState(data);
   }
 
@@ -303,7 +318,7 @@ export function Sit({ id }) {
     dirty.current = false;
     setSaveInfo(s => ({ ...s, status: 'saving' }));
     try {
-      const out = await call('save', { method: 'POST', body: { s: id, t: token, answers: latest.current } });
+      const out = await call('save', { method: 'POST', body: { s: id, t: token, tab_exits: exits.current, answers: latest.current } });
       if (out.status !== 'in_progress') await load();
       else setSaveInfo({ status: 'saved', at: out.saved_at });
     } catch (e) {
@@ -327,7 +342,7 @@ export function Sit({ id }) {
     setSubmitError('');
     for (let attempt = 0; attempt < (auto ? 6 : 1); attempt++) {
       try {
-        const data = await call('submit', { method: 'POST', body: { s: id, t: token, answers: latest.current, auto } });
+        const data = await call('submit', { method: 'POST', body: { s: id, t: token, tab_exits: exits.current, answers: latest.current, auto } });
         localStorage.removeItem(draftKey);
         dirty.current = false;
         apply(data);
@@ -357,19 +372,34 @@ export function Sit({ id }) {
     if (!inProgress) return;
     const tick = setInterval(() => setNow(Date.now()), 1000);
     const autosave = setInterval(() => saveRef.current(), SAVE_EVERY_MS);
-    const onHide = () => document.visibilityState === 'hidden' && saveRef.current();
+    let leaving = false;
+    const onPageHide = () => { leaving = true; };
+    const onPageShow = () => { leaving = false; };
+    const onHide = () => {
+      if (!document.hidden) return;
+      if (state.assessment.exam_mode && !leaving) {
+        exits.current++;
+        dirty.current = true;
+        setWarning('The exam tab was hidden. Please stay on the paper. Tell your teacher if this was accidental.');
+      }
+      saveRef.current();
+    };
     const onLeave = e => { if (dirty.current) { saveRef.current(); e.preventDefault(); e.returnValue = ''; } };
     const onOnline = () => saveRef.current();
+    addEventListener('pagehide', onPageHide);
+    addEventListener('pageshow', onPageShow);
     document.addEventListener('visibilitychange', onHide);
     addEventListener('beforeunload', onLeave);
     addEventListener('online', onOnline);
     return () => {
       clearInterval(tick); clearInterval(autosave);
+      removeEventListener('pagehide', onPageHide);
+      removeEventListener('pageshow', onPageShow);
       document.removeEventListener('visibilitychange', onHide);
       removeEventListener('beforeunload', onLeave);
       removeEventListener('online', onOnline);
     };
-  }, [inProgress]);
+  }, [inProgress, state?.assessment.exam_mode]);
 
   // Submit when the time runs out, retrying every 15 seconds until the server confirms.
   const timeUpStep = remaining <= 0 ? Math.floor(-remaining / 15_000) : -1;
@@ -420,16 +450,18 @@ export function Sit({ id }) {
         <Notice tone="warn"><TriangleAlert size={15} /> {remaining <= 60_000 ? 'Less than one minute left.' : 'Five minutes left.'} Your answers will be submitted automatically when the time runs out.</Notice>
       )}
       {phase === 'auto' && <Notice tone="info">The time is up. Submitting your answers…</Notice>}
+      {warning && <Notice tone="warn">{warning} <button type="button" onClick={() => setWarning('')}>Dismiss</button></Notice>}
       <Notice tone="error">{submitError || error}</Notice>
       <div className="acc-pane-tabs" role="tablist">
         <button role="tab" aria-selected={pane === 'paper'} onClick={() => setPane('paper')}>Question paper</button>
         <button role="tab" aria-selected={pane === 'answers'} onClick={() => setPane('answers')}>My answers</button>
       </div>
-      <div className={`acc-sit-panes acc-show-${pane}`}>
-        <div className="acc-paper">
-          <PaperViewer assessment={assessment} paper={paper} onReload={loadPaper} />
+      <div className={`acc-sit-panes ${booklet ? 'acc-booklet' : ''} acc-show-${pane}`}>
+        <div className="acc-paper" onPaste={preventImport} onDrop={preventImport} onBlur={() => saveRef.current()}>
+          <PaperViewer questions={questions} answers={answers} change={setAnswer} disabled={!!phase} assessment={assessment} paper={paper} onReload={loadPaper} />
         </div>
-        <form className="acc-answers" onSubmit={e => { e.preventDefault(); submit(false); }} onBlur={() => saveRef.current()}>
+        <form className="acc-answers" onPaste={preventImport} onDrop={preventImport} onSubmit={e => { e.preventDefault(); submit(false); }} onBlur={() => saveRef.current()}>
+          {questions.some(q => q.prompt) && <button className="acc-book-toggle" type="button" onClick={() => setBooklet(!booklet)}>{booklet ? 'Show original alongside' : 'Full-width answer booklet'}</button>}
           <div className="acc-qnav" aria-label="Jump to a question">
             {questions.map(q => (
               <a key={q.id} href={`#acc-a-${q.id}`} className={String(answers[q.id] || '').trim() ? 'acc-done-q' : ''}

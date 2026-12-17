@@ -38,6 +38,7 @@ function AnswerReview({ question, answer, onSaved }) {
         <Flag value={answer.flag_status} reviewed={answer.teacher_reviewed} />
         <span className="acc-score">{fmt(markOf(answer))} / {fmt(question.marks_available)}</span>
       </div>
+      {question.prompt && <p className="acc-stem">{question.prompt}</p>}
       <div className="acc-review-cols">
         <div><small className="acc-eyebrow">Learner’s answer</small><blockquote>{answer.student_answer || <i className="acc-muted">No answer</i>}</blockquote></div>
         <div><small className="acc-eyebrow">Mark scheme</small><blockquote className="acc-scheme">{question.expected_answer || <i className="acc-muted">No expected answer entered</i>}</blockquote></div>
@@ -93,6 +94,7 @@ function LearnerReport({ data, submission, onSaved, onClose, onStep }) {
         <button onClick={() => window.print()}><Printer size={16} />Print report</button>
         <button className="acc-icon" onClick={onClose} aria-label="Close learner report"><X size={16} /></button>
       </div>
+      {data.assessment.exam_mode && <Notice>Exam tab hidden {submission.tab_exits || 0} times. This count can include interruptions or accessibility tools and may be incomplete. Discuss it with the learner before drawing conclusions.</Notice>}
       {flagged > 0 && <Notice tone="warn"><TriangleAlert size={15} /> {flagged} answer{flagged === 1 ? '' : 's'} flagged amber need{flagged === 1 ? 's' : ''} your decision. The total includes the suggested marks until you decide.</Notice>}
       {submission.status === 'in_progress' && <Notice>This learner has not submitted yet.</Notice>}
       {data.questions.map(q => (

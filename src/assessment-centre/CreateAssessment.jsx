@@ -1,3 +1,5 @@
+import PaperFields from './PaperFields.jsx';
+import PartImport from './PartImport.jsx';
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, CircleCheck, FileText, Trash2, Upload, Wand2 } from 'lucide-react';
 import { call, uploadFile } from './api.js';
@@ -30,7 +32,7 @@ function DropZone({ label, hint, required, value, onChange }) {
     setState({ busy: true, progress: 0, error: '' });
     try {
       const uploaded = await uploadFile(file, p => setState(s => ({ ...s, progress: p })));
-      onChange(uploaded);
+      onChange(uploaded, file);
       setState({ busy: false, progress: 1, error: '' });
     } catch (error) { setState({ busy: false, progress: 0, error: error.message }); }
   }
@@ -64,6 +66,10 @@ export default function CreateAssessment({ id }) {
     type: 'end_of_topic', title: '', subject: '', qualification: 'GCSE', exam_board: 'AQA', board_other: '',
     start: toLocalInput(start), end: toLocalInput(start + 3600000), duration: '', results_release: 'teacher',
   });
+  const [mapping, setMapping] = useState(false);
+  const [sourceFile, setSourceFile] = useState(null);
+  const [pending, setPending] = useState(false);
+  const [started, setStarted] = useState(false);
   const [paper, setPaper] = useState(null);
   const [scheme, setScheme] = useState(null);
   const [questions, setQuestions] = useState(() => Array.from({ length: 5 }, (_, i) => blankQuestion(i)));
@@ -79,16 +85,17 @@ export default function CreateAssessment({ id }) {
 
   useEffect(() => {
     if (!id) return;
-    call('get', { teacher: true, query: { id } }).then(({ assessment: a, questions: qs }) => {
+    call('get', { teacher: true, query: { id } }).then(({ assessment: a, questions: qs, started }) => {
+      setStarted(!!started);
       const known = EXAM_BOARDS.includes(a.exam_board || '');
       setForm({
-        type: a.type, title: a.title, subject: a.subject || '', qualification: a.qualification || '', exam_board: known ? a.exam_board : (a.exam_board ? 'Other' : ''),
+        exam_mode: !!a.exam_mode, type: a.type, title: a.title, subject: a.subject || '', qualification: a.qualification || '', exam_board: known ? a.exam_board : (a.exam_board ? 'Other' : ''),
         board_other: known ? '' : a.exam_board || '', start: toLocalInput(Date.parse(a.start_time)), end: toLocalInput(Date.parse(a.end_time)),
         duration: a.duration_minutes || '', results_release: a.results_release,
       });
       setPaper(a.paper_url ? { name: a.paper_name, existing: true } : null);
       setScheme(a.mark_scheme_url ? { name: a.mark_scheme_name, existing: true } : null);
-      setQuestions(qs.map(({ id: qid, question_number, question_type, marks_available, expected_answer, tolerance }) => ({ id: qid, question_number, question_type, marks_available, expected_answer: expected_answer || '', tolerance })));
+      setQuestions(qs.map(({ id: qid, area, prompt, question_number, question_type, marks_available, expected_answer, tolerance }) => ({ id: qid, area, prompt, question_number, question_type, marks_available, expected_answer: expected_answer || '', tolerance })));
       setCount(qs.length);
       if (a.grade_boundaries?.length) { setBoundaries(formatBoundaries(a.grade_boundaries)); setBoundariesEdited(true); }
       else setBoundaries(formatBoundaries(defaultBoundaries(a.qualification || '')));
@@ -107,7 +114,10 @@ export default function CreateAssessment({ id }) {
   const fillFromList = () => {
     const rows = parseAnswerList(paste);
     if (!rows.length) return;
-    setQuestions(qs => rows.map((r, i) => ({ ...r, id: qs[i]?.id })));
+    if (questions.some(q => q.prompt || q.area)) {
+      if (rows.length !== questions.length) return setError('Provide one answer per part, in booklet order.');
+      setQuestions(qs => qs.map((q,i) => ({ ...q, expected_answer: rows[i].expected_answer })));
+    } else setQuestions(qs => rows.map((r, i) => ({ ...r, id: qs[i]?.id })));
     setCount(rows.length);
     setPaste('');
   };
@@ -116,12 +126,13 @@ export default function CreateAssessment({ id }) {
   async function submit(e) {
     e.preventDefault();
     setError('');
+    if (pending) return setError('Review the answer booklet draft in section 3 first.');
     if (!id && !paper) return setError('Please upload the question paper.');
     const startMs = Date.parse(form.start), endMs = Date.parse(form.end);
     if (!(endMs > startMs)) return setError('The finish time must be after the start time.');
     const parsedBoundaries = parseBoundaries(boundaries);
     const body = {
-      title: form.title, type: form.type, subject: form.subject, qualification: form.qualification,
+      exam_mode: !!form.exam_mode, title: form.title, type: form.type, subject: form.subject, qualification: form.qualification,
       exam_board: form.exam_board === 'Other' ? form.board_other : form.exam_board,
       start_time: new Date(startMs).toISOString(), end_time: new Date(endMs).toISOString(),
       duration_minutes: form.duration === '' ? null : Number(form.duration), results_release: form.results_release,
@@ -194,13 +205,20 @@ export default function CreateAssessment({ id }) {
             <h2>3. Question paper and mark scheme</h2>
             <p className="acc-muted">PDF works best. Word documents (DOC, DOCX) and images (PNG, JPG) are also accepted, up to 30 MB.</p>
             <div className="acc-grid2">
-              <DropZone label="Question paper" hint="Learners see this beside their answer boxes" required={!id} value={paper} onChange={setPaper} />
-              <DropZone label="Mark scheme" hint="Only you can see this" value={scheme} onChange={setScheme} />
+              {started ? <p>Original paper · {paper?.name}</p> : <DropZone label="Question paper" hint="Learners see this beside their answer boxes" required={!id} value={paper} onChange={(value, file) => { setPaper(value); setSourceFile(file || null); setMapping(false); setQuestions(rows => rows.map(q => ({ ...q, area: null }))); }} />}
+              <DropZone label="Mark scheme" hint="Only you can see this" value={scheme} onChange={value => setScheme(value)} />
             </div>
+            {started ? <Notice>Learners have started. Create a new assessment to change the question layout.</Notice> :
+              <PartImport file={sourceFile} paper={paper} id={id} onPending={setPending} onApply={rows => {
+                setQuestions(rows); setCount(rows.length);
+                document.getElementById('edit-parts')?.scrollIntoView();
+              }} />}
           </div>
 
           <div className="acc-card">
             <h2>4. When learners can take it</h2>
+            <label className="acc-check"><input type="checkbox" disabled={started} checked={!!form.exam_mode} onChange={e => setForm({ ...form, exam_mode: e.target.checked })} />Supervised exam mode</label>
+            <p className="acc-muted acc-small">Blocks paste and drag-in answers and reports how often the tab is hidden. Other sites and devices remain accessible. Allow for assistive technology.</p>
             <div className="acc-grid3">
               <label>Start time <span className="acc-req">*</span><input required type="datetime-local" value={form.start} onChange={set('start')} /></label>
               <label>Finish time <span className="acc-req">*</span><input required type="datetime-local" value={form.end} onChange={set('end')} /></label>
@@ -221,31 +239,48 @@ export default function CreateAssessment({ id }) {
           </div>
 
           <div className="acc-card">
-            <h2>6. Questions and expected answers</h2>
-            <p className="acc-muted">These are used for automatic marking and are never shown to learners.</p>
+            <h2 id="edit-parts">6. Edit questions and marking criteria</h2>
+            <p className="acc-muted">Learners see the question text and marks. Expected answers stay private. Give every part a unique label.</p>
             <div className="acc-inline">
-              <label>Number of questions<input type="number" min={1} max={300} value={count} onChange={e => setCount(e.target.value)} onBlur={e => resize(e.target.value)} /></label>
-              <button type="button" onClick={() => resize(count)}>Update</button>
+              <label>Number of answer boxes<input disabled={started} type="number" min={1} max={300} value={count} onChange={e => setCount(e.target.value)} onBlur={e => resize(e.target.value)} /></label>
+              <button type="button" disabled={started} onClick={() => resize(count)}>Update</button>
               <span className="acc-total">{questions.length} questions · {totalMarks} marks</span>
             </div>
             <details className="acc-paste">
               <summary><Wand2 size={15} /> Quick fill: paste a list of answers</summary>
               <p className="acc-muted acc-small">One question per line. Multiple-choice letters and numbers are detected automatically, and you can add marks in square brackets.</p>
               <textarea value={paste} onChange={e => setPaste(e.target.value)} rows={5} placeholder={'1 B\n2 9.8 ± 0.1\n3 chlorophyll; light/sunlight [2]\n4a mitochondria'} />
-              <button type="button" onClick={fillFromList} disabled={!paste.trim()}>Fill questions</button>
+              <button type="button" onClick={fillFromList} disabled={started || !paste.trim()}>Fill questions</button>
             </details>
+            {!started && /\.pdf$/i.test(paper?.name || '') && <>
+              <button type="button" disabled={pending} onClick={() => setMapping(!mapping)}>{mapping ? 'Close PDF layout' : 'Place answer boxes on PDF'}</button>
+              {mapping && <PaperFields source={sourceFile} id={id} questions={questions} place={(i,area) => updateQuestion(i, { area })} />}
+            </>}
             <div className="acc-questions">
               {questions.map((q, i) => (
                 <div className="acc-question-row" key={q.id || i}>
-                  <label className="acc-qnum">Question<input value={q.question_number} maxLength={20} onChange={e => updateQuestion(i, { question_number: e.target.value })} aria-label={`Question ${i + 1} number`} /></label>
-                  <label>Type<select value={q.question_type} onChange={e => updateQuestion(i, { question_type: e.target.value })}>{QUESTION_TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
-                  <label className="acc-marks">Marks<input type="number" min={0} max={100} step="0.5" value={q.marks_available} onChange={e => updateQuestion(i, { marks_available: e.target.value })} /></label>
+                  <label className="acc-qnum">Question<input required disabled={started} value={q.question_number} maxLength={20} onChange={e => updateQuestion(i, { question_number: e.target.value })} aria-label={`Question ${i + 1} number`} /></label>
+                  <label>Type<select disabled={started} value={q.question_type} onChange={e => updateQuestion(i, { question_type: e.target.value })}>{QUESTION_TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
+                  <label className="acc-marks">Marks<input type="number" min={0} max={100} step="0.5" required value={q.marks_available} onChange={e => updateQuestion(i, { marks_available: e.target.value })} /></label>
                   <label className="acc-expected">Expected answer
                     {q.question_type === 'extended'
                       ? <textarea rows={2} value={q.expected_answer} onChange={e => updateQuestion(i, { expected_answer: e.target.value })} placeholder={ANSWER_HINTS.extended} />
                       : <input value={q.expected_answer} onChange={e => updateQuestion(i, { expected_answer: e.target.value })} placeholder={ANSWER_HINTS[q.question_type]} />}
                   </label>
                   {q.question_type === 'numerical' && <label className="acc-marks">± tolerance<input type="number" min={0} step="any" value={q.tolerance} onChange={e => updateQuestion(i, { tolerance: e.target.value })} /></label>}
+                  <label className="acc-prompt">Question text shown to learners
+                    <textarea disabled={started} rows={3} maxLength={5000} value={q.prompt || ''} placeholder="Leave blank to refer to the original paper" onChange={e => updateQuestion(i, { prompt: e.target.value })} />
+                  </label>
+                  {!started && <div className="acc-actions acc-prompt">
+                    <button type="button" disabled={questions.length >= 300} onClick={() => {
+                      const next = [...questions];
+                      next.splice(i + 1, 0, { ...blankQuestion(i+1), question_number: '' });
+                      setQuestions(next); setCount(next.length);
+                    }}>Insert part below</button>
+                    <button type="button" disabled={questions.length === 1} onClick={() => {
+                      setQuestions(questions.filter((_, j) => j !== i)); setCount(questions.length - 1);
+                    }}>Remove part</button>
+                  </div>}
                 </div>
               ))}
             </div>
@@ -259,7 +294,7 @@ export default function CreateAssessment({ id }) {
 
           <Notice tone="error">{error}</Notice>
           <div className="acc-submit">
-            <button className="primary acc-big" disabled={busy}><FileText size={18} />{busy ? 'Saving…' : id ? 'Save changes' : 'Create assessment'}</button>
+            <button className="primary acc-big" disabled={busy || pending}><FileText size={18} />{busy ? 'Saving…' : id ? 'Save changes' : 'Create assessment'}</button>
             <span className="acc-muted acc-small">{id ? 'Unreviewed answers are re-marked with your changes.' : 'A six-character access code and QR code will be created.'}</span>
           </div>
         </form>

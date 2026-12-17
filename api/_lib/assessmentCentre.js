@@ -14,7 +14,7 @@ const GRACE_MS = 90_000; // allowance for slow connections when time runs out
 const MAX_PROXY_UPLOAD = 4_200_000; // Vercel request bodies are limited to about 4.5 MB
 const MAX_FILE = 30 * 1024 * 1024;
 const TYPES = ASSESSMENT_TYPES.map(([v]) => v), RELEASES = RELEASE_OPTIONS.map(([v]) => v), QTYPES = QUESTION_TYPES.map(([v]) => v);
-const PUBLIC_FIELDS = ['id', 'title', 'type', 'subject', 'qualification', 'exam_board', 'start_time', 'end_time', 'duration_minutes', 'results_release', 'question_count', 'total_marks', 'paper_name', 'paper_mime', 'status'];
+const PUBLIC_FIELDS = ['exam_mode', 'id', 'title', 'type', 'subject', 'qualification', 'exam_board', 'start_time', 'end_time', 'duration_minutes', 'results_release', 'question_count', 'total_marks', 'paper_name', 'paper_mime', 'status'];
 
 const fail = (message, status = 400) => { throw new StoreError(message, status); };
 const pick = (row, fields) => Object.fromEntries(fields.map(f => [f, row[f] ?? null]));
@@ -134,6 +134,7 @@ const overdue = (assessment, submission, at = Date.now()) => submission.status =
 function assessmentFields(body, teacher, partial = false) {
   const out = {};
   const has = key => !partial || body[key] !== undefined;
+  if (has('exam_mode')) out.exam_mode = body.exam_mode === true;
   if (has('title')) out.title = text(body.title, 200, 'a title', true);
   if (has('type')) { if (!TYPES.includes(body.type)) fail('Please choose an assessment type.'); out.type = body.type; }
   if (has('subject')) out.subject = text(body.subject, 120, 'subject');
@@ -166,10 +167,25 @@ function assessmentFields(body, teacher, partial = false) {
 }
 const fileKeyFor = teacher => new RegExp(`^assessments/files/${teacher.id}/[0-9a-f-]{36}\\.(${ACCEPTED_EXTENSIONS.join('|')})$`);
 
+function answerArea(area) {
+  if (!area) return null;
+  const { page, x, y, w, h } = area;
+  if (!Number.isInteger(page) || page < 1 || page > 10000 ||
+      ![x,y,w,h].every(Number.isFinite) || x < 0 || y < 0 || w < 0.06 || h < 0.025 ||
+      x + w > 1.000001 || y + h > 1.000001) fail('Invalid PDF answer position.');
+  return { page, x, y, w, h };
+}
+
 function questionRows(list) {
   if (!Array.isArray(list) || !list.length) fail('Please add at least one question.');
   if (list.length > 300) fail('An assessment can have up to 300 questions.');
+  const labels = new Set();
   return list.map((q, i) => {
+    const label = text(q.question_number, 20, 'question number') || String(i + 1);
+    const normal = label.toLowerCase().replace(/\s/g, '');
+    if (labels.has(normal)) fail('Duplicate question label: ' + label);
+    labels.add(normal);
+    if (q.marks_available === '' || q.marks_available == null) fail('Check marks for ' + label);
     const marks = Number(q.marks_available);
     if (!(marks >= 0 && marks <= 100)) fail(`Question ${i + 1}: marks must be between 0 and 100.`);
     if (!QTYPES.includes(q.question_type)) fail(`Question ${i + 1}: please choose a question type.`);
@@ -177,7 +193,9 @@ function questionRows(list) {
     return {
       id: uuidPattern.test(String(q.id || '')) ? q.id : undefined,
       position: i,
-      question_number: text(q.question_number, 20, 'question number') || String(i + 1),
+      question_number: label,
+      area: answerArea(q.area),
+      prompt: text(q.prompt, 5000, 'question text'),
       question_type: q.question_type,
       expected_answer: text(q.expected_answer, 5000, `the expected answer for question ${i + 1}`),
       marks_available: marks,
@@ -241,7 +259,8 @@ async function create({ store, teacher, body }) {
 
 async function get({ store, teacher, query }) {
   const assessment = await owned(store, teacher, query.id);
-  return { assessment, questions: await questionsOf(store, assessment.id) };
+  const started = (await store.db.select('submissions', { assessment_id: assessment.id }, { columns: 'id' })).length > 0;
+  return { assessment, started, questions: await questionsOf(store, assessment.id) };
 }
 
 async function update({ store, teacher, body }) {
@@ -250,10 +269,13 @@ async function update({ store, teacher, body }) {
   const start = fields.start_time || assessment.start_time, end = fields.end_time || assessment.end_time;
   if (Date.parse(end) <= Date.parse(start)) fail('The finish time must be after the start time.');
   let questions = await questionsOf(store, assessment.id);
+  const started = (await store.db.select('submissions', { assessment_id: assessment.id }, { columns: 'id' })).length > 0;
+  if (started && fields.paper_url !== undefined && fields.paper_url !== assessment.paper_url) fail('The original paper is locked after a learner starts.', 409);
+  if (started && fields.exam_mode !== undefined && fields.exam_mode !== !!assessment.exam_mode) fail('Exam mode cannot change after a learner starts.', 409);
   if (body.questions !== undefined) {
     const rows = questionRows(body.questions);
-    const started = (await store.db.select('submissions', { assessment_id: assessment.id }, { columns: 'id' })).length > 0;
     const sameSet = rows.length === questions.length && rows.every((r, i) => r.id === questions[i].id);
+    if (started && sameSet && rows.some((q,i) => JSON.stringify(q.area) !== JSON.stringify(answerArea(questions[i].area)) || q.question_number !== questions[i].question_number || q.question_type !== questions[i].question_type || (q.prompt || '') !== (questions[i].prompt || ''))) fail('Question text and labels are locked after learners start.', 409);
     if (started && !sameSet) fail('Learners have already started this assessment, so questions cannot be added or removed. You can still change answers and marks.', 409);
     if (sameSet) {
       for (const { id, ...r } of rows) await store.db.update('assessment_questions', { id, assessment_id: assessment.id }, r);
@@ -433,13 +455,13 @@ async function learner(store, id, token) {
 async function learnerState(store, assessment, questions, submission) {
   const answers = await store.db.select('submission_answers', { submission_id: submission.id });
   const visible = submission.status !== 'in_progress' && resultsVisible(assessment);
-  const qs = questions.map(q => pick(q, ['id', 'position', 'question_number', 'question_type', 'marks_available']));
+  const qs = questions.map(q => pick(q, ['id', 'position', 'area', 'prompt', 'question_number', 'question_type', 'marks_available']));
   return {
     assessment: pick(assessment, PUBLIC_FIELDS),
     questions: qs,
     answers: Object.fromEntries(answers.map(a => [a.question_id, a.student_answer])),
     submission: {
-      id: submission.id, student_name: submission.student_name, status: submission.status, started_at: submission.started_at,
+      tab_exits: submission.tab_exits || 0, id: submission.id, student_name: submission.student_name, status: submission.status, started_at: submission.started_at,
       submitted_at: submission.submitted_at, last_saved_at: submission.last_saved_at, deadline: new Date(deadlineFor(assessment, submission.started_at)).toISOString(),
     },
     server_time: new Date().toISOString(),
@@ -470,6 +492,11 @@ async function writeAnswers(store, questions, submission, answers) {
   await store.db.upsert('submission_answers', rows, 'submission_id,question_id');
 }
 
+function activity(assessment, submission, body) {
+  if (!assessment.exam_mode || !Number.isSafeInteger(body.tab_exits)) return {};
+  return { tab_exits: Math.max(submission.tab_exits || 0, Math.min(100000, body.tab_exits)) };
+}
+
 async function save({ store, body }) {
   let { submission, assessment, questions } = await learner(store, body.s, body.t);
   if (submission.status !== 'in_progress') return { status: submission.status };
@@ -479,13 +506,15 @@ async function save({ store, body }) {
   }
   await writeAnswers(store, questions, submission, body.answers);
   const saved_at = new Date().toISOString();
-  await store.db.update('submissions', { id: submission.id }, { last_saved_at: saved_at });
+  await store.db.update('submissions', { id: submission.id }, { last_saved_at: saved_at, ...activity(assessment, submission, body) });
   return { status: 'in_progress', saved_at };
 }
 
 async function submit({ store, body }) {
   let { submission, assessment, questions } = await learner(store, body.s, body.t);
   if (submission.status === 'in_progress') {
+    const counts = activity(assessment, submission, body);
+    if (counts.tab_exits > (submission.tab_exits || 0)) await store.db.update('submissions', { id: submission.id }, counts);
     const late = overdue(assessment, submission);
     if (!late) await writeAnswers(store, questions, submission, body.answers);
     const auto = late || (!!body.auto && Date.now() >= deadlineFor(assessment, submission.started_at) - 5000);
