@@ -87,6 +87,7 @@ function documentTables(backend) {
       if (await backend.write(doc, etag)) return copy(out);
       await sleep(40 * 2 ** attempt + Math.random() * 60);
     }
+    console.error('Assessment Centre store: conditional save rejected 8 times in a row');
     throw new StoreError('The service is busy. Please try again.', 503);
   }
   const tableOf = (doc, name) => (doc[name] ||= []);
@@ -185,20 +186,28 @@ function r2Client(cfg) {
   return { client, url };
 }
 
+// Cloudflare compresses JSON responses and then marks the ETag as weak (W/"..."). R2 compares If-Match
+// strongly against the stored object's ETag, so a weak ETag never matches and every save after the first
+// one failed with "The service is busy". Strip the W/ prefix to get back the object's real ETag.
+export const strongEtag = etag => (etag ? etag.trim().replace(/^W\//i, '') : null);
+
 function r2Document(cfg, key) {
   const { client, url } = r2Client(cfg);
   return {
     async read() {
       const r = await client.fetch(url(key), { method: 'GET', signal: AbortSignal.timeout(12000) });
       if (r.status === 404) return { doc: {}, etag: null };
-      if (!r.ok) throw new StoreError('Preview storage could not be read.', 503);
-      return { doc: await r.json(), etag: r.headers.get('etag') };
+      if (!r.ok) throw new StoreError('Assessment Centre storage could not be read.', 503);
+      return { doc: await r.json(), etag: strongEtag(r.headers.get('etag')) };
     },
     async write(doc, etag) {
       const headers = { 'Content-Type': 'application/json', ...(etag ? { 'If-Match': etag } : { 'If-None-Match': '*' }) };
       const r = await client.fetch(url(key), { method: 'PUT', body: JSON.stringify(doc), headers, signal: AbortSignal.timeout(12000) });
       if (r.status === 412 || r.status === 409) return false;
-      if (!r.ok) throw new StoreError('Preview storage could not be saved.', 503);
+      if (!r.ok) {
+        console.error('Assessment Centre R2 save failed', r.status, (await r.text().catch(() => '')).slice(0, 300));
+        throw new StoreError('Assessment Centre storage could not be saved.', 503);
+      }
       return true;
     },
   };
