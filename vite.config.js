@@ -246,8 +246,25 @@ function localAnalyticsApi() {
   };
 }
 
+// Runs the Assessment Centre API during `vite dev` (local storage in .assessment-centre-local/).
+function localAssessmentCentreApi() {
+  return {
+    name: "local-assessment-centre-api",
+    configureServer(server) {
+      server.middlewares.use(async (req, res, next) => {
+        const [pathName, search = ""] = (req.url || "").split("?");
+        if (pathName !== "/api/assessment-centre") return next();
+        req.query = Object.fromEntries(new URLSearchParams(search));
+        const { default: handler } = await server.ssrLoadModule("/api/_lib/assessmentCentre.js");
+        await handler(req, res);
+      });
+    },
+  };
+}
+
 export default defineConfig({
   plugins: [
+    localAssessmentCentreApi(),
     servePublicDirectoryIndex(),
     servePublicHtml("/terms", "public/terms/index.html"),
     servePublicHtml("/about", "public/about/index.html"),

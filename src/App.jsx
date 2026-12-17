@@ -746,13 +746,13 @@ function Navbar({ onHome, onPick, onResource, onScroll, onSearch, onTutor, onSho
               )}
             </div>
           ))}
-          <a className="assessment-link" href="/assessment">Assessment Centre</a>
+          <a className="assessment-link" href="/assessment-centre">Assessment Centre</a>
         </nav>
       )}
 
       {isMobile && menuOpen && (
         <nav style={{ background: "#ecfeff", borderTop: "1px solid rgba(0,0,0,0.04)", padding: "4px 0 16px", maxHeight: "min(78vh, calc(100dvh - 68px))", overflowY: "auto" }}>
-          <a className="assessment-link" href="/assessment">Assessment Centre</a>
+          <a className="assessment-link" href="/assessment-centre">Assessment Centre</a>
           {menu.map((it, i) => (
             <div key={it.label} style={{ borderBottom: "1px solid rgba(0,150,136,.08)" }}>
               <button type="button" ref={it.ref} onClick={() => {

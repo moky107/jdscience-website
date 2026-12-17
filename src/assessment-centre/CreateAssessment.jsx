@@ -1,0 +1,269 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { ArrowLeft, CircleCheck, FileText, Trash2, Upload, Wand2 } from 'lucide-react';
+import { call, uploadFile } from './api.js';
+import { Link, Notice, SharePanel, TopBar, useCentre } from './AssessmentCentre.jsx';
+import {
+  ACCEPTED_FILES, ASSESSMENT_TYPES, EXAM_BOARDS, QUALIFICATIONS, QUESTION_TYPES, RELEASE_OPTIONS,
+  defaultBoundaries, formatBoundaries, parseAnswerList, parseBoundaries,
+} from './marking.js';
+
+const TYPE_HINTS = {
+  exam: 'Timed, formal conditions', homework: 'Completed at home by a deadline', end_of_topic: 'Check learning at the end of a unit',
+  plenary: 'Quick check at the end of a lesson', afl: 'Assessment for learning during teaching', worksheet: 'Practice questions and tasks',
+};
+const ANSWER_HINTS = {
+  mcq: 'Correct letter, e.g. B (or A, C if more than one is correct)',
+  numerical: 'The number, e.g. 9.8. Add a tolerance if needed',
+  short: 'Key points separated by semicolons; use / for alternatives, e.g. chlorophyll; light/sunlight',
+  extended: 'Key points separated by semicolons. Always flagged amber for you to check',
+};
+const pad = n => String(n).padStart(2, '0');
+const toLocalInput = ms => { const d = new Date(ms); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+const blankQuestion = i => ({ question_number: String(i + 1), question_type: 'short', marks_available: 1, expected_answer: '', tolerance: 0 });
+
+function DropZone({ label, hint, required, value, onChange }) {
+  const [state, setState] = useState({ busy: false, progress: 0, error: '' });
+  const [over, setOver] = useState(false);
+  const input = useRef(null);
+  async function take(file) {
+    if (!file) return;
+    setState({ busy: true, progress: 0, error: '' });
+    try {
+      const uploaded = await uploadFile(file, p => setState(s => ({ ...s, progress: p })));
+      onChange(uploaded);
+      setState({ busy: false, progress: 1, error: '' });
+    } catch (error) { setState({ busy: false, progress: 0, error: error.message }); }
+  }
+  return (
+    <div className="acc-field">
+      <span className="acc-label">{label}{required && <span className="acc-req"> *</span>}</span>
+      <div
+        className={`acc-drop${over ? ' acc-over' : ''}${value ? ' acc-has' : ''}`}
+        role="button" tabIndex={0}
+        onClick={() => !state.busy && input.current?.click()}
+        onKeyDown={e => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), input.current?.click())}
+        onDragOver={e => { e.preventDefault(); setOver(true); }}
+        onDragLeave={() => setOver(false)}
+        onDrop={e => { e.preventDefault(); setOver(false); take(e.dataTransfer.files?.[0]); }}
+      >
+        <input ref={input} type="file" accept={ACCEPTED_FILES} hidden onChange={e => { take(e.target.files?.[0]); e.target.value = ''; }} />
+        {state.busy ? <><Upload size={22} /><b>Uploading… {Math.round(state.progress * 100)}%</b><progress value={state.progress} max={1} /></>
+          : value ? <><CircleCheck size={22} className="acc-ok" /><b>{value.name}</b><span>Click or drop a file to replace it</span></>
+          : <><Upload size={22} /><b>Drag and drop, or click to choose a file</b><span>{hint}</span></>}
+      </div>
+      {value && !state.busy && !required && <button type="button" className="acc-link-btn" onClick={() => onChange(null)}><Trash2 size={14} />Remove</button>}
+      <Notice tone="error">{state.error}</Notice>
+    </div>
+  );
+}
+
+export default function CreateAssessment({ id }) {
+  const { go } = useCentre();
+  const start = Math.ceil(Date.now() / 300000) * 300000;
+  const [form, setForm] = useState({
+    type: 'end_of_topic', title: '', subject: '', qualification: 'GCSE', exam_board: 'AQA', board_other: '',
+    start: toLocalInput(start), end: toLocalInput(start + 3600000), duration: '', results_release: 'teacher',
+  });
+  const [paper, setPaper] = useState(null);
+  const [scheme, setScheme] = useState(null);
+  const [questions, setQuestions] = useState(() => Array.from({ length: 5 }, (_, i) => blankQuestion(i)));
+  const [count, setCount] = useState(5);
+  const [paste, setPaste] = useState('');
+  const [boundaries, setBoundaries] = useState(formatBoundaries(defaultBoundaries('GCSE')));
+  const [boundariesEdited, setBoundariesEdited] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [created, setCreated] = useState(null);
+  const [loading, setLoading] = useState(!!id);
+  const set = key => e => setForm(f => ({ ...f, [key]: e.target.value }));
+
+  useEffect(() => {
+    if (!id) return;
+    call('get', { teacher: true, query: { id } }).then(({ assessment: a, questions: qs }) => {
+      const known = EXAM_BOARDS.includes(a.exam_board || '');
+      setForm({
+        type: a.type, title: a.title, subject: a.subject || '', qualification: a.qualification || '', exam_board: known ? a.exam_board : (a.exam_board ? 'Other' : ''),
+        board_other: known ? '' : a.exam_board || '', start: toLocalInput(Date.parse(a.start_time)), end: toLocalInput(Date.parse(a.end_time)),
+        duration: a.duration_minutes || '', results_release: a.results_release,
+      });
+      setPaper(a.paper_url ? { name: a.paper_name, existing: true } : null);
+      setScheme(a.mark_scheme_url ? { name: a.mark_scheme_name, existing: true } : null);
+      setQuestions(qs.map(({ id: qid, question_number, question_type, marks_available, expected_answer, tolerance }) => ({ id: qid, question_number, question_type, marks_available, expected_answer: expected_answer || '', tolerance })));
+      setCount(qs.length);
+      if (a.grade_boundaries?.length) { setBoundaries(formatBoundaries(a.grade_boundaries)); setBoundariesEdited(true); }
+      else setBoundaries(formatBoundaries(defaultBoundaries(a.qualification || '')));
+      setLoading(false);
+    }).catch(e => { setError(e.message); setLoading(false); });
+  }, [id]);
+
+  useEffect(() => { if (!boundariesEdited) setBoundaries(formatBoundaries(defaultBoundaries(form.qualification))); }, [form.qualification]);
+
+  const updateQuestion = (i, patch) => setQuestions(qs => qs.map((q, j) => (j === i ? { ...q, ...patch } : q)));
+  const resize = n => {
+    const size = Math.max(1, Math.min(300, Number(n) || 1));
+    setQuestions(qs => (size <= qs.length ? qs.slice(0, size) : [...qs, ...Array.from({ length: size - qs.length }, (_, k) => blankQuestion(qs.length + k))]));
+    setCount(size);
+  };
+  const fillFromList = () => {
+    const rows = parseAnswerList(paste);
+    if (!rows.length) return;
+    setQuestions(qs => rows.map((r, i) => ({ ...r, id: qs[i]?.id })));
+    setCount(rows.length);
+    setPaste('');
+  };
+  const totalMarks = questions.reduce((s, q) => s + (Number(q.marks_available) || 0), 0);
+
+  async function submit(e) {
+    e.preventDefault();
+    setError('');
+    if (!id && !paper) return setError('Please upload the question paper.');
+    const startMs = Date.parse(form.start), endMs = Date.parse(form.end);
+    if (!(endMs > startMs)) return setError('The finish time must be after the start time.');
+    const parsedBoundaries = parseBoundaries(boundaries);
+    const body = {
+      title: form.title, type: form.type, subject: form.subject, qualification: form.qualification,
+      exam_board: form.exam_board === 'Other' ? form.board_other : form.exam_board,
+      start_time: new Date(startMs).toISOString(), end_time: new Date(endMs).toISOString(),
+      duration_minutes: form.duration === '' ? null : Number(form.duration), results_release: form.results_release,
+      grade_boundaries: parsedBoundaries, questions: questions.map(q => ({ ...q, marks_available: Number(q.marks_available), tolerance: Number(q.tolerance) || 0 })),
+    };
+    if (paper && !paper.existing) body.paper = paper;
+    if (scheme === null && id) body.mark_scheme = null;
+    else if (scheme && !scheme.existing) body.mark_scheme = scheme;
+    setBusy(true);
+    try {
+      if (id) { await call('update', { method: 'POST', teacher: true, body: { id, ...body } }); go(`/assessment-centre/results/${id}`); }
+      else { const out = await call('create', { method: 'POST', teacher: true, body }); setCreated(out.assessment); scrollTo(0, 0); }
+    } catch (err) { setError(err.message); }
+    setBusy(false);
+  }
+
+  if (created) {
+    return (
+      <div className="assess acc">
+        <TopBar />
+        <div className="acc-card acc-created">
+          <h1><CircleCheck className="acc-ok" size={28} /> Assessment created</h1>
+          <p><b>{created.title}</b> is ready. Share the code or QR code with your learners.</p>
+          <SharePanel assessment={created} />
+          <div className="acc-actions">
+            <button className="primary" onClick={() => go('/assessment-centre')}>Go to My Assessments</button>
+            <button onClick={() => go(`/assessment-centre/results/${created.id}`)}>View results page</button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="assess acc">
+      <TopBar />
+      <Link to="/assessment-centre" className="acc-back"><ArrowLeft size={16} />My Assessments</Link>
+      <h1>{id ? 'Edit assessment' : 'Create an assessment'}</h1>
+      {loading ? <p className="acc-muted">Loading…</p> : (
+        <form onSubmit={submit} className="acc-form">
+          <div className="acc-card">
+            <h2>1. Type of assessment</h2>
+            <div className="acc-types" role="radiogroup" aria-label="Type of assessment">
+              {ASSESSMENT_TYPES.map(([value, label]) => (
+                <label key={value} className={`acc-type${form.type === value ? ' acc-selected' : ''}`}>
+                  <input type="radio" name="type" value={value} checked={form.type === value} onChange={set('type')} />
+                  <b>{label}</b><span>{TYPE_HINTS[value]}</span>
+                </label>
+              ))}
+            </div>
+          </div>
+
+          <div className="acc-card">
+            <h2>2. Details</h2>
+            <label>Title <span className="acc-req">*</span><input required maxLength={200} value={form.title} onChange={set('title')} placeholder="e.g. Year 10 Bioenergetics end-of-topic test" /></label>
+            <div className="acc-grid3">
+              <label>Subject<input list="acc-subjects" maxLength={120} value={form.subject} onChange={set('subject')} placeholder="e.g. Biology" /></label>
+              <label>Qualification
+                <select value={form.qualification} onChange={set('qualification')}>{QUALIFICATIONS.map(q => <option key={q}>{q}</option>)}</select>
+              </label>
+              <label>Exam board
+                <select value={form.exam_board} onChange={set('exam_board')}>{EXAM_BOARDS.map(b => <option key={b}>{b}</option>)}</select>
+              </label>
+            </div>
+            {form.exam_board === 'Other' && <label>Exam board name<input maxLength={120} value={form.board_other} onChange={set('board_other')} /></label>}
+            <datalist id="acc-subjects">{['Biology', 'Chemistry', 'Physics', 'Combined Science', 'Applied Science', 'Mathematics', 'English Language', 'English Literature', 'History', 'Geography', 'Psychology', 'Sociology', 'Computer Science', 'Business', 'Health and Social Care', 'Religious Studies', 'Modern Foreign Languages'].map(s => <option key={s} value={s} />)}</datalist>
+          </div>
+
+          <div className="acc-card">
+            <h2>3. Question paper and mark scheme</h2>
+            <p className="acc-muted">PDF works best. Word documents (DOC, DOCX) and images (PNG, JPG) are also accepted, up to 30 MB.</p>
+            <div className="acc-grid2">
+              <DropZone label="Question paper" hint="Learners see this beside their answer boxes" required={!id} value={paper} onChange={setPaper} />
+              <DropZone label="Mark scheme" hint="Only you can see this" value={scheme} onChange={setScheme} />
+            </div>
+          </div>
+
+          <div className="acc-card">
+            <h2>4. When learners can take it</h2>
+            <div className="acc-grid3">
+              <label>Start time <span className="acc-req">*</span><input required type="datetime-local" value={form.start} onChange={set('start')} /></label>
+              <label>Finish time <span className="acc-req">*</span><input required type="datetime-local" value={form.end} onChange={set('end')} /></label>
+              <label>Time limit in minutes <span className="acc-muted">(optional)</span><input type="number" min={1} max={10080} value={form.duration} onChange={set('duration')} placeholder="No limit" /></label>
+            </div>
+            <p className="acc-muted acc-small">Learners can only join between the start and finish times. With a time limit, each learner’s timer starts when they begin, and their work is submitted automatically when the time is up (or at the finish time, whichever comes first).</p>
+          </div>
+
+          <div className="acc-card">
+            <h2>5. Releasing results to learners</h2>
+            <div className="acc-radios">
+              {RELEASE_OPTIONS.map(([value, label]) => (
+                <label key={value} className={form.results_release === value ? 'acc-selected' : ''}>
+                  <input type="radio" name="release" value={value} checked={form.results_release === value} onChange={set('results_release')} />{label}
+                </label>
+              ))}
+            </div>
+          </div>
+
+          <div className="acc-card">
+            <h2>6. Questions and expected answers</h2>
+            <p className="acc-muted">These are used for automatic marking and are never shown to learners.</p>
+            <div className="acc-inline">
+              <label>Number of questions<input type="number" min={1} max={300} value={count} onChange={e => setCount(e.target.value)} onBlur={e => resize(e.target.value)} /></label>
+              <button type="button" onClick={() => resize(count)}>Update</button>
+              <span className="acc-total">{questions.length} questions · {totalMarks} marks</span>
+            </div>
+            <details className="acc-paste">
+              <summary><Wand2 size={15} /> Quick fill: paste a list of answers</summary>
+              <p className="acc-muted acc-small">One question per line. Multiple-choice letters and numbers are detected automatically, and you can add marks in square brackets.</p>
+              <textarea value={paste} onChange={e => setPaste(e.target.value)} rows={5} placeholder={'1 B\n2 9.8 ± 0.1\n3 chlorophyll; light/sunlight [2]\n4a mitochondria'} />
+              <button type="button" onClick={fillFromList} disabled={!paste.trim()}>Fill questions</button>
+            </details>
+            <div className="acc-questions">
+              {questions.map((q, i) => (
+                <div className="acc-question-row" key={q.id || i}>
+                  <label className="acc-qnum">Question<input value={q.question_number} maxLength={20} onChange={e => updateQuestion(i, { question_number: e.target.value })} aria-label={`Question ${i + 1} number`} /></label>
+                  <label>Type<select value={q.question_type} onChange={e => updateQuestion(i, { question_type: e.target.value })}>{QUESTION_TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
+                  <label className="acc-marks">Marks<input type="number" min={0} max={100} step="0.5" value={q.marks_available} onChange={e => updateQuestion(i, { marks_available: e.target.value })} /></label>
+                  <label className="acc-expected">Expected answer
+                    {q.question_type === 'extended'
+                      ? <textarea rows={2} value={q.expected_answer} onChange={e => updateQuestion(i, { expected_answer: e.target.value })} placeholder={ANSWER_HINTS.extended} />
+                      : <input value={q.expected_answer} onChange={e => updateQuestion(i, { expected_answer: e.target.value })} placeholder={ANSWER_HINTS[q.question_type]} />}
+                  </label>
+                  {q.question_type === 'numerical' && <label className="acc-marks">± tolerance<input type="number" min={0} step="any" value={q.tolerance} onChange={e => updateQuestion(i, { tolerance: e.target.value })} /></label>}
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <details className="acc-card">
+            <summary>Grade boundaries (optional)</summary>
+            <p className="acc-muted acc-small">Indicative boundaries based on the qualification. Change them to match your own, as “grade: minimum percentage”.</p>
+            <textarea rows={2} value={boundaries} onChange={e => { setBoundaries(e.target.value); setBoundariesEdited(true); }} />
+          </details>
+
+          <Notice tone="error">{error}</Notice>
+          <div className="acc-submit">
+            <button className="primary acc-big" disabled={busy}><FileText size={18} />{busy ? 'Saving…' : id ? 'Save changes' : 'Create assessment'}</button>
+            <span className="acc-muted acc-small">{id ? 'Unreviewed answers are re-marked with your changes.' : 'A six-character access code and QR code will be created.'}</span>
+          </div>
+        </form>
+      )}
+    </div>
+  );
+}

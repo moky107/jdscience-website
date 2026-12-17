@@ -1,6 +1,41 @@
 # JD Science Assessment Centre
 
-Choose Assessment Centre from the main menu or open /assessment. Sign in with an authorised Supabase Auth account. Build a scheme using one marking point per mark, or import a JSON scheme. Optional AI extraction can read a PDF or image. Check imported points against the official scheme. Enter responses manually or transcribe up to six anonymised photographs. Review each suggested mark and approve the assessment before downloading feedback. Saved records belong to the signed-in teacher.
+The main menu now opens the multi-institution Assessment Centre at /assessment-centre (described first below). The original single-teacher marking workspace and worksheet generator remain at /assessment and are described afterwards.
+
+## Assessment Centre (/assessment-centre)
+
+Teachers create a free account, then create an assessment in one form: choose the type (exam, homework, end-of-topic test, plenary assessment, AfL or worksheet), drag in the question paper and mark scheme (PDF, DOC, DOCX, ODT, RTF or images, up to 30 MB), set the title, subject, qualification and exam board, the start and finish times (with an optional per-learner time limit), when results are released, and the expected answer, marks and type for each question. Creating it produces a six-character access code and QR code.
+
+Learners go to /assessment-centre/join, enter the code and their full name, accept the terms (the acceptance time is stored) and start. Outside the start and finish times they see “This assessment is not currently available”. The paper is shown on the left and the answer boxes on the right, with a countdown, autosave every 15 seconds (plus a copy kept in the browser) and automatic submission when the time runs out.
+
+Every answer receives a suggested mark. Multiple choice is green or red; numerical answers are green or red within the tolerance; short answers are green when every key point is found and amber otherwise; extended responses are always amber. Green and red marks are locked unless the teacher unlocks them; amber marks can be accepted or changed. Results show each learner’s total, percentage and grade (from editable grade boundaries), the class average and a question-by-question breakdown. Learner names appear only inside an assessment’s results, never on the dashboard. Each learner report can be printed.
+
+### Setting it up
+
+1. Apply supabase/migrations/20261217_assessment_centre.sql in the Supabase SQL editor. It creates assessments, assessment_questions, submissions and submission_answers with row-level security so that teachers can only read their own records.
+2. In Vercel set SUPABASE_SERVICE_ROLE_KEY (server only, never VITE_), plus the existing SUPABASE_URL/SUPABASE_ANON_KEY and R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY and R2_BUCKET_NAME. Files are stored privately under assessments/files/{teacher id}/ and opened with short-lived signed links.
+3. Teacher accounts use Supabase Auth. If email confirmation is switched on, new teachers must click the link in their email before signing in.
+4. Optional: add a CORS rule on the R2 bucket allowing PUT from the site’s origins so that files larger than 4 MB upload directly. Without it, uploads go through the API and are limited to about 4 MB.
+5. All API calls go through /api/assessment-centre, which is rewritten to /api/education-posts?kind=assessment-centre to stay within the Vercel function limit.
+
+### Storage modes
+
+The API checks Supabase when it starts (GET /api/assessment-centre?action=config shows the mode):
+
+- **supabase**: the migration is applied and the service key works. This is the normal mode.
+- **preview**: on preview deployments only, when Supabase cannot be used (for example the project is over its quota or the migration has not been applied), data is kept in a single test file in R2 (assessments/preview-data/centre.json) with separate test teacher accounts. A banner explains this. Nothing carries over to the real database.
+- **local**: on a developer’s computer (npm run dev), data is kept in .assessment-centre-local/, which is ignored by git.
+- **unavailable**: production without a working database shows a clear message instead of failing silently.
+
+Optional variables: ASSESSMENT_CENTRE_STORE (local, preview or supabase) forces a mode, ASSESSMENT_CENTRE_SECRET sets the signing secret for test accounts, and ASSESSMENT_CENTRE_LOCAL_DIR changes the local data folder.
+
+### Not yet included
+
+AI marking of extended responses, automatic detection of questions from the uploaded paper, handwriting and photo uploads from learners, drawing answers, class lists, and emailing reports. Run node --test tests/assessment-centre-*.test.js to test the marking engine and API.
+
+## Original marking workspace (/assessment)
+
+Open /assessment directly (it is also linked from the Assessment Centre dashboard). Sign in with an authorised Supabase Auth account. Build a scheme using one marking point per mark, or import a JSON scheme. Optional AI extraction can read a PDF or image. Check imported points against the official scheme. Enter responses manually or transcribe up to six anonymised photographs. Review each suggested mark and approve the assessment before downloading feedback. Saved records belong to the signed-in teacher.
 
 ## Configuration
 
