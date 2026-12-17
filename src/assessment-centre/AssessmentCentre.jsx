@@ -76,7 +76,7 @@ export function SharePanel({ assessment, onClose }) {
 }
 
 // ------------------------------------------------------------------ landing page
-function TeacherAuth({ onSignedIn }) {
+function TeacherAuth({ onSignedIn, supabaseAuth }) {
   const [mode, setMode] = useState('signin');
   const [form, setForm] = useState({ email: '', password: '', name: '', institution: '' });
   const [busy, setBusy] = useState(false);
@@ -111,7 +111,7 @@ function TeacherAuth({ onSignedIn }) {
       <label>Password<input required type="password" minLength={mode === 'signup' ? 8 : undefined} autoComplete={mode === 'signup' ? 'new-password' : 'current-password'} value={form.password} onChange={set('password')} /></label>
       <Notice tone={message?.tone}>{message?.text}</Notice>
       <button className="primary acc-wide-btn" disabled={busy}>{busy ? 'Please wait…' : mode === 'signin' ? 'Sign in' : 'Create my free account'}</button>
-      {mode === 'signin' && <p className="acc-muted acc-small">Forgotten your password? Use “Forgot password” on the <a href="/">JD Science sign-in</a> page.</p>}
+      {mode === 'signin' && supabaseAuth && <p className="acc-muted acc-small">Forgotten your password? Use “Forgot password” on the <a href="/">JD Science sign-in</a> page.</p>}
     </form>
   );
 }
@@ -143,7 +143,7 @@ function Home({ onSignedIn }) {
       {config.available && config.mode !== 'supabase' && <Notice tone="warn">{config.notice}</Notice>}
       <div className="acc-two">
         <LearnerCodeBox />
-        {config.available ? <TeacherAuth onSignedIn={onSignedIn} /> : <div className="acc-card"><h2>Teachers and lecturers</h2><p>Teacher sign-in will be available again shortly.</p></div>}
+        {config.available ? <TeacherAuth onSignedIn={onSignedIn} supabaseAuth={config.auth === 'supabase'} /> : <div className="acc-card"><h2>Teachers and lecturers</h2><p>Teacher sign-in will be available again shortly.</p></div>}
       </div>
       <div className="acc-features">
         <div><ScanText size={20} /><b>Any paper, any subject</b><span>PDF, Word or photos of your paper, from primary to higher education.</span></div>

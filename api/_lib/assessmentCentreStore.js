@@ -2,10 +2,16 @@
 //
 // * "supabase": production. Tables from supabase/migrations/20261217_assessment_centre.sql, Supabase Auth
 //   for teachers, Cloudflare R2 for papers and mark schemes (bucket jdscience-resources, prefix assessments/).
-// * "preview": only on non-production Vercel deployments when Supabase is unreachable (for example the
-//   project is restricted) or the migration has not been applied. Same tables kept as one JSON document in
-//   R2, with simple email/password teacher accounts. Test data only; it is never migrated.
+//   Only used when ASSESSMENT_CENTRE_STORE=supabase (or =auto and Supabase is reachable).
+// * "r2": the production default while the Supabase project is restricted. Same tables kept as one JSON
+//   document in R2 (assessments/centre-data/centre.json) with simple email/password teacher accounts. This is
+//   real data: switching production to Supabase later does not copy it across automatically.
+// * "preview": non-production Vercel deployments. Same as "r2" but with a separate test document
+//   (assessments/preview-data/centre.json), so test accounts never mix with real ones.
 // * "local": `vite dev` on a developer machine. JSON document and files on disk in .assessment-centre-local/.
+//
+// ASSESSMENT_CENTRE_STORE (or ASSESSMENT_CENTRE_BACKEND) overrides the choice: local | r2 | preview |
+// supabase | auto (auto = Supabase when reachable, otherwise R2).
 import { createHash, createHmac, randomBytes, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -317,6 +323,16 @@ function previewStore(env, cfg, reason) {
   };
 }
 
+// Real accounts and results kept in R2 only, so the Assessment Centre works without Supabase.
+function r2Store(env, cfg) {
+  const secret = clean(env.ASSESSMENT_CENTRE_SECRET) || createHmac('sha256', cfg.secretAccessKey).update('jd-assessment-centre-r2').digest('hex');
+  return {
+    mode: 'r2', auth: 'local', secret, notice: '',
+    db: documentTables(r2Document(cfg, 'assessments/centre-data/centre.json')),
+    blobs: r2Blobs(cfg),
+  };
+}
+
 function supabaseStore(env, cfg) {
   const client = createClient(supabaseUrl(env), clean(env.SUPABASE_SERVICE_ROLE_KEY), { auth: { persistSession: false, autoRefreshToken: false } });
   return { mode: 'supabase', auth: 'supabase', notice: '', db: supabaseTables(client), blobs: cfg ? r2Blobs(cfg) : null };
@@ -325,15 +341,18 @@ function supabaseStore(env, cfg) {
 let cached = null;
 export async function getStore(env = process.env) {
   if (cached && cached.until > Date.now()) return cached.store;
-  const forced = clean(env.ASSESSMENT_CENTRE_STORE).toLowerCase();
+  const production = clean(env.VERCEL_ENV) === 'production';
+  const forced = clean(env.ASSESSMENT_CENTRE_STORE || env.ASSESSMENT_CENTRE_BACKEND).toLowerCase()
+    || (!env.VERCEL ? 'local' : production ? 'r2' : '');
   const cfg = r2Config(env);
   let store;
-  if (forced === 'local' || (!forced && !env.VERCEL)) store = localStore(env);
+  if (forced === 'local') store = localStore(env);
+  else if (forced === 'r2') store = cfg ? r2Store(env, cfg) : null;
   else if (forced === 'preview') store = cfg ? previewStore(env, cfg, 'preview storage was requested.') : null;
   else {
     const probe = await probeSupabase(env);
     if (probe.ok) store = supabaseStore(env, cfg);
-    else if (forced !== 'supabase' && env.VERCEL_ENV !== 'production' && cfg) store = previewStore(env, cfg, probe.reason);
+    else if (forced !== 'supabase' && cfg) store = production || forced === 'auto' ? r2Store(env, cfg) : previewStore(env, cfg, probe.reason);
     else store = { mode: 'unavailable', notice: `${probe.reason} Please try again later.` };
   }
   store ||= { mode: 'unavailable', notice: 'File storage is not configured on this deployment.' };
