@@ -2,7 +2,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 0.0.0.0",
-    "build": "vite build",
+    "build": "node scripts/storage-check.mjs && vite build",
     "preview": "vite preview --host 0.0.0.0",
     "generate:worksheets": "node scripts/worksheets/generate.mjs",
     "generate:11plus": "node scripts/eleven-plus/generate.mjs",

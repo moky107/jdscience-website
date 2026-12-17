@@ -351,7 +351,7 @@ let cached = null;
 export async function getStore(env = process.env) {
   if (cached && cached.until > Date.now()) return cached.store;
   const production = clean(env.VERCEL_ENV) === 'production';
-  const forced = clean(env.ASSESSMENT_CENTRE_STORE || env.ASSESSMENT_CENTRE_BACKEND).toLowerCase()
+  const forced = env.VERCEL_ENV === 'preview' && env.VERCEL_GIT_COMMIT_REF === 'r2-resource-storage' ? 'preview' : clean(env.ASSESSMENT_CENTRE_STORE || env.ASSESSMENT_CENTRE_BACKEND).toLowerCase()
     || (!env.VERCEL ? 'local' : production ? 'r2' : '');
   const cfg = r2Config(env);
   let store;
