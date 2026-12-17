@@ -1,3 +1,5 @@
+import { pipeline } from 'node:stream/promises';
+import { Readable } from 'node:stream';
 // /api/assessment-centre?action=... (routed through api/education-posts.js to stay within the function limit)
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import {
@@ -492,13 +494,28 @@ async function submit({ store, body }) {
   return learnerState(store, assessment, questions, submission);
 }
 
-async function blob({ store, query, res }) {
-  if (store.mode !== 'local' || !store.blobs.verify(query.key, query.exp, query.sig)) fail('This link has expired.', 403);
-  const data = store.blobs.read(query.key);
-  res.statusCode = 200;
-  res.setHeader('Content-Type', query.type || 'application/octet-stream');
-  res.setHeader('Content-Disposition', `inline; filename="${String(query.name || 'file').replace(/[^\w. ()-]+/g, '_')}"`);
-  res.end(data);
+export async function blob({ store, query, req, res }) {
+  const { key, exp, sig } = query;
+  if (typeof key !== 'string' || typeof exp !== 'string' || !store.blobs?.verify(key, exp, sig)) fail('This link has expired.', 403);
+  // Never serve a teacher-supplied active content type on the website origin.
+  const types = { pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif' };
+  const type = types[key.split('.').pop()];
+  const range = req.headers.range;
+  if (range && !/^bytes=(?:\d+-\d*|-\d+)$/.test(range)) fail('Invalid byte range.', 416);
+  const source = store.blobs.open ? await store.blobs.open(key, range) : null;
+  if (source && !source.ok) fail('Paper unavailable. Please reload or contact your teacher.', source.status === 416 ? 416 : 502);
+  res.statusCode = source?.status || 200;
+  res.setHeader('Content-Type', type || 'application/octet-stream');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.setHeader('Content-Disposition', `${type ? 'inline' : 'attachment'}; filename="${String(query.name || 'file').replace(/[^\w. ()-]+/g, '_')}"`);
+  if (!source) return void res.end(store.blobs.read(key));
+  for (const header of ['content-range', 'accept-ranges', 'content-length']) {
+    const value = source.headers.get(header);
+    if (value) res.setHeader(header, value);
+  }
+  await pipeline(Readable.fromWeb(source.body), res);
 }
 
 async function paper({ store, query }) {
@@ -537,7 +554,7 @@ export default async function assessmentCentre(req, res) {
   const action = String(query.action || '');
   try {
     const store = await getStore();
-    if (action === 'config') return send(res, 200, { mode: store.mode, auth: store.auth || null, notice: store.notice || '', available: store.mode !== 'unavailable' });
+    if (action === 'config') return send(res, 200, { paperDelivery: 'same-origin', mode: store.mode, auth: store.auth || null, notice: store.notice || '', available: store.mode !== 'unavailable' });
     if (store.mode === 'unavailable') fail(store.notice, 503);
     const handler = ACTIONS[action] || fail('Unknown action.', 404);
     if (req.method !== handler.method) { res.setHeader('Allow', handler.method); fail('Method not allowed.', 405); }

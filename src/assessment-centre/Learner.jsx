@@ -135,7 +135,7 @@ function PaperViewer({ assessment, paper, onReload }) {
   const ext = String(paper.name || '').split('.').pop().toLowerCase();
   const isPdf = mime === 'application/pdf' || ext === 'pdf';
   const isImage = mime.startsWith('image/') || ['png', 'jpg', 'jpeg', 'webp', 'gif'].includes(ext);
-  const office = `https://view.officeapps.live.com/op/embed.aspx?src=${encodeURIComponent(paper.url)}`;
+  const office = `https://view.officeapps.live.com/op/embed.aspx?src=${encodeURIComponent(new URL(paper.url, location.origin).href)}`;
   return (
     <>
       <div className="acc-paper-bar">

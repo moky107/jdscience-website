@@ -214,9 +214,23 @@ function r2Document(cfg, key) {
 }
 
 // ------------------------------------------------------------------ file (blob) storage
-const disposition = (kind, name) => `${kind}; filename="${String(name || 'file').replace(/[^\w. ()-]+/g, '_').slice(0, 150)}"`;
 
-function r2Blobs(cfg) {
+function fileLinks(secret) {
+  return {
+    async getUrl(key, { name, seconds = 7200 } = {}) {
+      const exp = String(Date.now() + seconds * 1000);
+      const sig = createHmac('sha256', secret).update(`assessment-file|${key}|${exp}`).digest('base64url');
+      return `/api/assessment-centre?${new URLSearchParams({ action: 'blob', key, exp, sig, name: name || '' })}`;
+    },
+    verify(key, exp, sig) {
+      const want = createHmac('sha256', secret).update(`assessment-file|${key}|${exp}`).digest();
+      const got = Buffer.from(String(sig || ''), 'base64url');
+      return Number(exp) > Date.now() && got.length === want.length && timingSafeEqual(got, want);
+    },
+  };
+}
+
+export function r2Blobs(cfg) {
   const { client, url } = r2Client(cfg);
   const signed = async (method, key, seconds, params = {}) => {
     const u = new URL(url(key));
@@ -231,9 +245,11 @@ function r2Blobs(cfg) {
       if (!r.ok) throw new StoreError('The file could not be stored. Please try again.', 502);
     },
     presignPut: key => signed('PUT', key, 900),
-    getUrl: (key, { type, name, seconds = 7200 } = {}) => signed('GET', key, seconds, {
-      ...(type ? { 'response-content-type': type } : {}), 'response-content-disposition': disposition('inline', name),
-    }),
+    ...fileLinks(cfg.secretAccessKey),
+    async open(key, range) {
+      const headers = range ? { Range: range } : {};
+      return client.fetch(url(key), { headers, signal: AbortSignal.timeout(30000) });
+    },
     async size(key) {
       const r = await client.fetch(url(key), { method: 'HEAD', signal: AbortSignal.timeout(12000) });
       return r.ok ? Number(r.headers.get('content-length')) : null;
@@ -256,16 +272,7 @@ function localBlobs(root, secret) {
       fs.writeFileSync(file(key) + '.type', type || 'application/octet-stream');
     },
     presignPut: async () => null, // browser uploads go through the API locally
-    async getUrl(key, { type, name, seconds = 7200 } = {}) {
-      const exp = String(Date.now() + seconds * 1000);
-      const sig = createHmac('sha256', secret).update(`${key}|${exp}`).digest('base64url');
-      return `/api/assessment-centre?${new URLSearchParams({ action: 'blob', key, exp, sig, name: name || '', type: type || '' })}`;
-    },
-    verify(key, exp, sig) {
-      const want = createHmac('sha256', secret).update(`${key}|${exp}`).digest();
-      const got = Buffer.from(String(sig || ''), 'base64url');
-      return Number(exp) > Date.now() && got.length === want.length && timingSafeEqual(got, want);
-    },
+    ...fileLinks(secret),
     read(key) { return fs.readFileSync(file(key)); },
     async size(key) { try { return fs.statSync(file(key)).size; } catch { return null; } },
     async remove(key) { try { fs.rmSync(file(key)); fs.rmSync(file(key) + '.type'); } catch { /* already gone */ } },
