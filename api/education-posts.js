@@ -1,4 +1,5 @@
 import assessmentAi from './_lib/assessmentAi.js';
+import assessmentCentre from './_lib/assessmentCentre.js';
 import { createClient } from '@supabase/supabase-js';
 import { hasAwardingBodyUrl, looksLikeOfficialPaper, tidyDownloadFilename } from './_lib/resourceNormalize.js';
 import { handleShopPublicRequest, wantsShopPublicRequest } from './_lib/shopHandlers.js';
@@ -87,6 +88,7 @@ async function sendResourceFile(req, res) {
 
 export default async function handler(req, res) {
   if (req.query?.kind === 'assessment-ai') return assessmentAi(req, res);
+  if (req.query?.kind === 'assessment-centre') return assessmentCentre(req, res);
   if (wantsAnalyticsEventRequest(req)) return handleAnalyticsEventRequest(req, res);
   if (wantsPasswordRecoveryRequest(req)) return handlePasswordRecoveryRequest(req, res);
   if (wantsTeacherMarkingSchemeRequest(req)) return handleTeacherMarkingSchemeRequest(req, res);

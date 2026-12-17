@@ -139,6 +139,7 @@
   ],
   "rewrites": [
     { "source": "/api/assessment-ai", "destination": "/api/education-posts?kind=assessment-ai" },
+    { "source": "/api/assessment-centre", "destination": "/api/education-posts?kind=assessment-centre" },
     { "source": "/api/analytics-event", "destination": "/api/education-posts?kind=analytics-event" },
     { "source": "/api/teacher-marking-scheme", "destination": "/api/education-posts?kind=teacher-marking-scheme" },
     { "source": "/api/password-recovery", "destination": "/api/education-posts?kind=password-recovery" },
@@ -154,6 +155,8 @@
     { "source": "/api/admin-resource-upload", "destination": "/api/admin-education-posts?scope=resource-upload" },
     { "source": "/api/featured-video", "destination": "/api/education-posts?kind=featured-video" },
     { "source": "/api/admin-featured-video", "destination": "/api/admin-education-posts?scope=featured-video" },
+    { "source": "/assessment-centre", "destination": "/" },
+    { "source": "/assessment-centre/:path*", "destination": "/" },
     { "source": "/assessment/worksheet", "destination": "/" },
     { "source": "/assessment/worksheet/", "destination": "/" },
     { "source": "/assessment", "destination": "/" },

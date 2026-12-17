@@ -12,6 +12,7 @@
   "dependencies": {
     "pdfmake": "^0.3.16",
     "aws4fetch": "^1.0.20",
+    "qrcode": "^1.5.4",
     "@supabase/supabase-js": "^2.45.0",
     "stripe": "^14.0.0",
     "@vitejs/plugin-react": "latest",

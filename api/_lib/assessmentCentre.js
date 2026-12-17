@@ -1,0 +1,553 @@
+// /api/assessment-centre?action=... (routed through api/education-posts.js to stay within the function limit)
+import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
+import {
+  StoreError, getStore, uuidPattern, supabaseUrl, supabaseAnonKey, hashPassword, checkPassword, issueToken, readToken,
+} from './assessmentCentreStore.js';
+import {
+  ASSESSMENT_TYPES, RELEASE_OPTIONS, QUESTION_TYPES, ACCEPTED_EXTENSIONS, accessCode, normaliseCode, markAnswer,
+  summarise, defaultBoundaries, availability, deadlineFor, resultsVisible, markOf,
+} from '../../src/assessment-centre/marking.js';
+
+const GRACE_MS = 90_000; // allowance for slow connections when time runs out
+const MAX_PROXY_UPLOAD = 4_200_000; // Vercel request bodies are limited to about 4.5 MB
+const MAX_FILE = 30 * 1024 * 1024;
+const TYPES = ASSESSMENT_TYPES.map(([v]) => v), RELEASES = RELEASE_OPTIONS.map(([v]) => v), QTYPES = QUESTION_TYPES.map(([v]) => v);
+const PUBLIC_FIELDS = ['id', 'title', 'type', 'subject', 'qualification', 'exam_board', 'start_time', 'end_time', 'duration_minutes', 'results_release', 'question_count', 'total_marks', 'paper_name', 'paper_mime', 'status'];
+
+const fail = (message, status = 400) => { throw new StoreError(message, status); };
+const pick = (row, fields) => Object.fromEntries(fields.map(f => [f, row[f] ?? null]));
+const sha256 = value => createHash('sha256').update(String(value)).digest('hex');
+const text = (value, max, label, required = false) => {
+  const s = String(value ?? '').trim();
+  if (required && !s) fail(`Please enter ${label}.`);
+  if (s.length > max) fail(`${label[0].toUpperCase() + label.slice(1)} is too long (maximum ${max} characters).`);
+  return s || null;
+};
+const time = (value, label) => {
+  const ms = Date.parse(value);
+  if (!Number.isFinite(ms)) fail(`Please choose a valid ${label}.`);
+  return new Date(ms).toISOString();
+};
+const send = (res, status, body) => {
+  res.statusCode = status;
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.end(JSON.stringify(body));
+};
+
+async function jsonBody(req) {
+  if (req.body && typeof req.body === 'object' && !Buffer.isBuffer(req.body)) return req.body;
+  const raw = typeof req.body === 'string' ? req.body : (await rawBody(req, 1_000_000)).toString('utf8');
+  try { return raw ? JSON.parse(raw) : {}; } catch { fail('Invalid request.'); }
+}
+async function rawBody(req, limit) {
+  if (Buffer.isBuffer(req.body)) return req.body;
+  const chunks = []; let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > limit) fail('This file is too large to upload here (maximum 4 MB on this connection).', 413);
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
+}
+
+// ------------------------------------------------------------------ authentication
+async function teacherFrom(req, store) {
+  const token = String(req.headers?.authorization || '').replace(/^Bearer\s+/i, '');
+  if (!token) fail('Please sign in to continue.', 401);
+  if (store.auth === 'local') return readToken(store.secret, token) || fail('Your session has expired. Please sign in again.', 401);
+  const r = await fetch(`${supabaseUrl(process.env)}/auth/v1/user`, {
+    headers: { apikey: supabaseAnonKey(process.env), Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(8000),
+  }).catch(() => fail('Sign-in could not be checked. Please try again.', 503));
+  if (r.status === 402) fail('Teacher accounts are temporarily unavailable. Please try again later.', 503);
+  if (!r.ok) fail('Your session has expired. Please sign in again.', 401);
+  const user = await r.json();
+  if (!uuidPattern.test(user?.id || '')) fail('Please sign in again.', 401);
+  return { id: user.id, email: user.email, name: user.user_metadata?.full_name || user.user_metadata?.name || '' };
+}
+
+async function signup({ store, body }) {
+  if (store.auth !== 'local') fail('Use the main sign-up form.', 400);
+  const email = text(body.email, 200, 'your email address', true).toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) fail('Please enter a valid email address.');
+  const name = text(body.name, 120, 'your name', true);
+  if (String(body.password || '').length < 8) fail('Please choose a password of at least 8 characters.');
+  const { salt, hash } = hashPassword(body.password);
+  try {
+    const [teacher] = await store.db.insert('teachers', { email, name, institution: text(body.institution, 160, 'institution'), salt, password_hash: hash });
+    return { token: issueToken(store.secret, teacher), teacher: { id: teacher.id, email, name } };
+  } catch (e) {
+    if (e.code === 'duplicate') fail('An account with this email address already exists. Please sign in.', 409);
+    throw e;
+  }
+}
+async function signin({ store, body }) {
+  if (store.auth !== 'local') fail('Use the main sign-in form.', 400);
+  const email = String(body.email || '').trim().toLowerCase();
+  const [teacher] = await store.db.select('teachers', { email });
+  if (!teacher || !checkPassword(body.password || '', teacher.salt, teacher.password_hash)) fail('Incorrect email address or password.', 401);
+  return { token: issueToken(store.secret, teacher), teacher: { id: teacher.id, email: teacher.email, name: teacher.name } };
+}
+
+// ------------------------------------------------------------------ helpers shared by teacher and learner actions
+const boundariesOf = a => (Array.isArray(a.grade_boundaries) && a.grade_boundaries.length ? a.grade_boundaries : defaultBoundaries(a.qualification || ''));
+const questionsOf = async (store, assessmentId) => store.db.select('assessment_questions', { assessment_id: assessmentId }, { order: ['position', 'asc'] });
+
+async function owned(store, teacher, id) {
+  if (!uuidPattern.test(String(id || ''))) fail('Assessment not found.', 404);
+  const [row] = await store.db.select('assessments', { id, teacher_id: teacher.id });
+  return row || fail('Assessment not found.', 404);
+}
+
+async function recompute(store, assessment, questions, submission) {
+  const answers = await store.db.select('submission_answers', { submission_id: submission.id });
+  const s = summarise(questions, answers, boundariesOf(assessment));
+  const patch = submission.status === 'in_progress' ? { flagged_count: s.flagged } : { total_mark: s.total, percentage: s.percentage, grade: s.grade, flagged_count: s.flagged };
+  const [row] = await store.db.update('submissions', { id: submission.id }, patch);
+  return { submission: row || { ...submission, ...patch }, answers, summary: s };
+}
+
+/** Marks every question (blank answers included) and closes the submission. */
+async function finalise(store, assessment, questions, submission, auto, atTime = Date.now()) {
+  const existing = await store.db.select('submission_answers', { submission_id: submission.id });
+  const byQuestion = new Map(existing.map(a => [a.question_id, a]));
+  const rows = questions.map(q => {
+    const prior = byQuestion.get(q.id);
+    const marked = markAnswer(q, prior?.student_answer || '');
+    return { submission_id: submission.id, question_id: q.id, student_answer: prior?.student_answer || '', ...marked, final_mark: null, teacher_reviewed: false, updated_at: new Date().toISOString() };
+  });
+  await store.db.upsert('submission_answers', rows, 'submission_id,question_id');
+  const deadline = deadlineFor(assessment, submission.started_at);
+  const s = summarise(questions, rows, boundariesOf(assessment));
+  const [row] = await store.db.update('submissions', { id: submission.id, status: 'in_progress' }, {
+    status: auto ? 'auto_submitted' : 'submitted',
+    submitted_at: new Date(auto ? Math.min(atTime, deadline) : atTime).toISOString(),
+    total_mark: s.total, percentage: s.percentage, grade: s.grade, flagged_count: s.flagged,
+  });
+  return row || (await store.db.select('submissions', { id: submission.id }))[0];
+}
+
+const overdue = (assessment, submission, at = Date.now()) => submission.status === 'in_progress' && at > deadlineFor(assessment, submission.started_at) + GRACE_MS;
+
+// ------------------------------------------------------------------ validation
+function assessmentFields(body, teacher, partial = false) {
+  const out = {};
+  const has = key => !partial || body[key] !== undefined;
+  if (has('title')) out.title = text(body.title, 200, 'a title', true);
+  if (has('type')) { if (!TYPES.includes(body.type)) fail('Please choose an assessment type.'); out.type = body.type; }
+  if (has('subject')) out.subject = text(body.subject, 120, 'subject');
+  if (has('qualification')) out.qualification = text(body.qualification, 120, 'qualification');
+  if (has('exam_board')) out.exam_board = text(body.exam_board, 120, 'exam board');
+  if (has('start_time')) out.start_time = time(body.start_time, 'start time');
+  if (has('end_time')) out.end_time = time(body.end_time, 'finish time');
+  if (has('duration_minutes')) {
+    const d = body.duration_minutes === '' || body.duration_minutes == null ? null : Math.round(Number(body.duration_minutes));
+    if (d != null && !(d >= 1 && d <= 10080)) fail('The time limit must be between 1 and 10,080 minutes.');
+    out.duration_minutes = d;
+  }
+  if (has('results_release')) { if (!RELEASES.includes(body.results_release)) fail('Please choose when results are released.'); out.results_release = body.results_release; }
+  if (body.status !== undefined) { if (!['active', 'archived'].includes(body.status)) fail('Invalid status.'); out.status = body.status; }
+  if (body.results_released !== undefined) out.results_released = !!body.results_released;
+  if (has('grade_boundaries')) {
+    const list = body.grade_boundaries;
+    if (list != null && (!Array.isArray(list) || list.length > 20 || list.some(b => !b || !String(b.grade || '').trim() || String(b.grade).length > 30 || !(Number(b.min) >= 0 && Number(b.min) <= 100))))
+      fail('Grade boundaries must be a list of grades with minimum percentages.');
+    out.grade_boundaries = list?.length ? list.map(b => ({ grade: String(b.grade).trim(), min: Number(b.min) })).sort((a, b) => b.min - a.min) : null;
+  }
+  for (const kind of ['paper', 'mark_scheme']) {
+    const file = body[kind];
+    if (file === undefined) continue;
+    if (file === null) { Object.assign(out, { [`${kind}_url`]: null, [`${kind}_name`]: null, [`${kind}_mime`]: null }); continue; }
+    if (!fileKeyFor(teacher).test(String(file.key || ''))) fail('Please upload the file again.');
+    Object.assign(out, { [`${kind}_url`]: file.key, [`${kind}_name`]: text(file.name, 200, 'file name') || 'file', [`${kind}_mime`]: text(file.type, 120, 'file type') });
+  }
+  return out;
+}
+const fileKeyFor = teacher => new RegExp(`^assessments/files/${teacher.id}/[0-9a-f-]{36}\\.(${ACCEPTED_EXTENSIONS.join('|')})$`);
+
+function questionRows(list) {
+  if (!Array.isArray(list) || !list.length) fail('Please add at least one question.');
+  if (list.length > 300) fail('An assessment can have up to 300 questions.');
+  return list.map((q, i) => {
+    const marks = Number(q.marks_available);
+    if (!(marks >= 0 && marks <= 100)) fail(`Question ${i + 1}: marks must be between 0 and 100.`);
+    if (!QTYPES.includes(q.question_type)) fail(`Question ${i + 1}: please choose a question type.`);
+    const tolerance = Math.abs(Number(q.tolerance) || 0);
+    return {
+      id: uuidPattern.test(String(q.id || '')) ? q.id : undefined,
+      position: i,
+      question_number: text(q.question_number, 20, 'question number') || String(i + 1),
+      question_type: q.question_type,
+      expected_answer: text(q.expected_answer, 5000, `the expected answer for question ${i + 1}`),
+      marks_available: marks,
+      tolerance,
+    };
+  });
+}
+const totalsOf = rows => ({ question_count: rows.length, total_marks: rows.reduce((s, q) => s + q.marks_available, 0) });
+
+async function checkFiles(store, fields) {
+  for (const kind of ['paper', 'mark_scheme']) {
+    const key = fields[`${kind}_url`];
+    if (!key) continue;
+    if (!store.blobs) fail('File storage is not configured on this deployment.', 503);
+    const size = await store.blobs.size(key);
+    if (size == null) fail(`The ${kind === 'paper' ? 'question paper' : 'mark scheme'} upload did not finish. Please upload it again.`);
+    if (size > MAX_FILE) fail('Files must be 30 MB or smaller.');
+    fields[`${kind}_url`] = store.blobs.prefix + key;
+  }
+  return fields;
+}
+const blobKey = (stored) => String(stored || '').replace(/^(r2|local):/, '');
+
+// ------------------------------------------------------------------ teacher actions
+async function list({ store, teacher }) {
+  const assessments = await store.db.select('assessments', { teacher_id: teacher.id }, { order: ['created_at', 'desc'] });
+  const subs = await store.db.select('submissions', {}, { in: ['assessment_id', assessments.map(a => a.id)], columns: 'id,assessment_id,status,flagged_count' });
+  return {
+    teacher,
+    assessments: assessments.map(a => {
+      const mine = subs.filter(s => s.assessment_id === a.id);
+      return {
+        ...pick(a, [...PUBLIC_FIELDS, 'access_code', 'created_at', 'results_released', 'mark_scheme_name']),
+        availability: availability(a),
+        submission_count: mine.length,
+        submitted_count: mine.filter(s => s.status !== 'in_progress').length,
+        flagged_count: mine.reduce((n, s) => n + (s.flagged_count || 0), 0),
+      };
+    }),
+  };
+}
+
+async function create({ store, teacher, body }) {
+  const fields = await checkFiles(store, assessmentFields(body, teacher));
+  if (Date.parse(fields.end_time) <= Date.parse(fields.start_time)) fail('The finish time must be after the start time.');
+  const questions = questionRows(body.questions);
+  let assessment;
+  for (let attempt = 0; !assessment; attempt++) {
+    try {
+      [assessment] = await store.db.insert('assessments', { ...fields, ...totalsOf(questions), teacher_id: teacher.id, access_code: accessCode() });
+    } catch (e) { if (e.code !== 'duplicate' || attempt > 5) throw e; }
+  }
+  try {
+    const saved = await store.db.insert('assessment_questions', questions.map(({ id, ...q }) => ({ ...q, assessment_id: assessment.id })));
+    return { assessment, questions: saved };
+  } catch (e) {
+    await store.db.remove('assessments', { id: assessment.id, teacher_id: teacher.id }).catch(() => {});
+    throw e;
+  }
+}
+
+async function get({ store, teacher, query }) {
+  const assessment = await owned(store, teacher, query.id);
+  return { assessment, questions: await questionsOf(store, assessment.id) };
+}
+
+async function update({ store, teacher, body }) {
+  const assessment = await owned(store, teacher, body.id);
+  const fields = await checkFiles(store, assessmentFields(body, teacher, true));
+  const start = fields.start_time || assessment.start_time, end = fields.end_time || assessment.end_time;
+  if (Date.parse(end) <= Date.parse(start)) fail('The finish time must be after the start time.');
+  let questions = await questionsOf(store, assessment.id);
+  if (body.questions !== undefined) {
+    const rows = questionRows(body.questions);
+    const started = (await store.db.select('submissions', { assessment_id: assessment.id }, { columns: 'id' })).length > 0;
+    const sameSet = rows.length === questions.length && rows.every((r, i) => r.id === questions[i].id);
+    if (started && !sameSet) fail('Learners have already started this assessment, so questions cannot be added or removed. You can still change answers and marks.', 409);
+    if (sameSet) {
+      for (const { id, ...r } of rows) await store.db.update('assessment_questions', { id, assessment_id: assessment.id }, r);
+    } else {
+      await store.db.remove('assessment_questions', { assessment_id: assessment.id });
+      await store.db.insert('assessment_questions', rows.map(({ id, ...q }) => ({ ...q, assessment_id: assessment.id })));
+    }
+    Object.assign(fields, totalsOf(rows));
+    questions = await questionsOf(store, assessment.id);
+  }
+  const [saved] = await store.db.update('assessments', { id: assessment.id, teacher_id: teacher.id }, { ...fields, updated_at: new Date().toISOString() });
+  if (body.questions !== undefined || fields.grade_boundaries !== undefined || fields.qualification !== undefined) await remarkAll(store, saved, questions);
+  for (const kind of ['paper', 'mark_scheme']) {
+    if (fields[`${kind}_url`] !== undefined && assessment[`${kind}_url`] && assessment[`${kind}_url`] !== fields[`${kind}_url`]) await store.blobs?.remove(blobKey(assessment[`${kind}_url`]));
+  }
+  return { assessment: saved, questions };
+}
+
+/** Re-marks answers the teacher has not reviewed, then refreshes every learner's totals. */
+async function remarkAll(store, assessment, questions) {
+  const subs = await store.db.select('submissions', { assessment_id: assessment.id });
+  const answers = await store.db.select('submission_answers', {}, { in: ['submission_id', subs.map(s => s.id)] });
+  const byId = new Map(questions.map(q => [q.id, q]));
+  const changed = answers.filter(a => !a.teacher_reviewed && byId.has(a.question_id) && subs.find(s => s.id === a.submission_id)?.status !== 'in_progress')
+    .map(a => ({ ...a, ...markAnswer(byId.get(a.question_id), a.student_answer), updated_at: new Date().toISOString() }));
+  if (changed.length) await store.db.upsert('submission_answers', changed, 'submission_id,question_id');
+  for (const s of subs) if (s.status !== 'in_progress') await recompute(store, assessment, questions, s);
+}
+
+async function remove({ store, teacher, body }) {
+  const assessment = await owned(store, teacher, body.id);
+  await store.db.remove('assessments', { id: assessment.id, teacher_id: teacher.id });
+  for (const key of [assessment.paper_url, assessment.mark_scheme_url]) if (key) await store.blobs?.remove(blobKey(key));
+  return { ok: true };
+}
+
+function uploadTarget(teacher, name) {
+  const ext = String(name || '').split('.').pop().toLowerCase();
+  if (!ACCEPTED_EXTENSIONS.includes(ext)) fail('Please upload a PDF, Word document or image (PDF, DOC, DOCX, ODT, RTF, PNG, JPG, WEBP or GIF).');
+  return `assessments/files/${teacher.id}/${randomUUID()}.${ext}`;
+}
+async function uploadUrl({ store, teacher, body }) {
+  if (!store.blobs) fail('File storage is not configured on this deployment.', 503);
+  if (Number(body.size) > MAX_FILE) fail('Files must be 30 MB or smaller.');
+  const key = uploadTarget(teacher, body.name);
+  return { key, url: await store.blobs.presignPut(key), maxProxyUpload: MAX_PROXY_UPLOAD };
+}
+async function upload({ store, teacher, req, query }) {
+  if (!store.blobs) fail('File storage is not configured on this deployment.', 503);
+  const key = uploadTarget(teacher, query.name);
+  const body = await rawBody(req, MAX_PROXY_UPLOAD);
+  if (!body.length) fail('The file is empty.');
+  await store.blobs.put(key, body, String(query.type || 'application/octet-stream').slice(0, 120));
+  return { key, size: body.length };
+}
+
+async function fileLink(store, assessment, kind) {
+  const stored = assessment[`${kind}_url`];
+  if (!stored || !store.blobs) fail('No file has been uploaded.', 404);
+  return { url: await store.blobs.getUrl(blobKey(stored), { type: assessment[`${kind}_mime`], name: assessment[`${kind}_name`] }), name: assessment[`${kind}_name`], mime: assessment[`${kind}_mime`] };
+}
+async function file({ store, teacher, query }) {
+  const assessment = await owned(store, teacher, query.id);
+  return fileLink(store, assessment, query.kind === 'mark_scheme' ? 'mark_scheme' : 'paper');
+}
+
+async function results({ store, teacher, query }) {
+  let assessment = await owned(store, teacher, query.id);
+  const questions = await questionsOf(store, assessment.id);
+  let subs = await store.db.select('submissions', { assessment_id: assessment.id }, { order: ['started_at', 'asc'] });
+  for (const s of subs.filter(s => overdue(assessment, s))) await finalise(store, assessment, questions, s, true);
+  subs = (await store.db.select('submissions', { assessment_id: assessment.id }, { order: ['started_at', 'asc'] })).map(({ access_token_hash, ...s }) => s);
+  const answers = await store.db.select('submission_answers', {}, { in: ['submission_id', subs.map(s => s.id)] });
+  const done = subs.filter(s => s.status !== 'in_progress');
+  const doneIds = new Set(done.map(s => s.id));
+  const breakdown = questions.map(q => {
+    const qa = answers.filter(a => a.question_id === q.id && doneIds.has(a.submission_id));
+    const avg = qa.length ? qa.reduce((n, a) => n + Number(markOf(a)), 0) / qa.length : null;
+    return {
+      question_id: q.id, question_number: q.question_number, marks_available: q.marks_available,
+      average: avg == null ? null : Math.round(avg * 100) / 100,
+      percentage: avg == null || !q.marks_available ? null : Math.round((avg / q.marks_available) * 1000) / 10,
+      green: qa.filter(a => a.flag_status === 'green').length, amber: qa.filter(a => a.flag_status === 'amber').length,
+      red: qa.filter(a => a.flag_status === 'red').length, awaiting: qa.filter(a => a.flag_status === 'amber' && !a.teacher_reviewed).length,
+    };
+  });
+  const pct = done.map(s => Number(s.percentage) || 0);
+  return {
+    assessment: { ...assessment, availability: availability(assessment), boundaries: boundariesOf(assessment) },
+    questions,
+    submissions: subs.map(s => ({ ...s, answers: answers.filter(a => a.submission_id === s.id) })),
+    stats: {
+      started: subs.length, submitted: done.length, in_progress: subs.length - done.length,
+      average_percentage: pct.length ? Math.round((pct.reduce((a, b) => a + b, 0) / pct.length) * 10) / 10 : null,
+      highest: pct.length ? Math.max(...pct) : null, lowest: pct.length ? Math.min(...pct) : null,
+      awaiting_review: done.reduce((n, s) => n + (s.flagged_count || 0), 0),
+      breakdown,
+    },
+  };
+}
+
+async function mark({ store, teacher, body }) {
+  if (!uuidPattern.test(String(body.answer_id || ''))) fail('Answer not found.', 404);
+  const [answer] = await store.db.select('submission_answers', { id: body.answer_id });
+  const [submission] = answer ? await store.db.select('submissions', { id: answer.submission_id }) : [];
+  if (!submission) fail('Answer not found.', 404);
+  const assessment = await owned(store, teacher, submission.assessment_id);
+  const questions = await questionsOf(store, assessment.id);
+  const question = questions.find(q => q.id === answer.question_id) || fail('Question not found.', 404);
+  const patch = { updated_at: new Date().toISOString() };
+  const locked = answer.flag_status !== 'amber' && !answer.teacher_reviewed && !body.unlocked;
+  if (body.note !== undefined) patch.teacher_note = text(body.note, 2000, 'the note');
+  if (body.decision === 'accept') Object.assign(patch, { final_mark: answer.suggested_mark ?? 0, teacher_reviewed: true });
+  else if (body.decision === 'set') {
+    if (locked) fail('This answer is locked. Unlock it first if you want to change the mark.', 409);
+    const value = Number(body.mark);
+    if (!(value >= 0 && value <= Number(question.marks_available))) fail(`The mark must be between 0 and ${question.marks_available}.`);
+    Object.assign(patch, { final_mark: value, teacher_reviewed: true });
+  } else if (body.decision === 'reset') Object.assign(patch, { final_mark: null, teacher_reviewed: false });
+  else if (body.note === undefined) fail('Nothing to change.');
+  const [saved] = await store.db.update('submission_answers', { id: answer.id }, patch);
+  const { submission: updated, summary } = await recompute(store, assessment, questions, submission);
+  const { access_token_hash, ...safe } = updated;
+  return { answer: saved, submission: safe, summary };
+}
+
+async function release({ store, teacher, body }) {
+  const assessment = await owned(store, teacher, body.id);
+  const [saved] = await store.db.update('assessments', { id: assessment.id, teacher_id: teacher.id }, { results_released: !!body.released, updated_at: new Date().toISOString() });
+  return { assessment: saved };
+}
+
+async function remark({ store, teacher, body }) {
+  const assessment = await owned(store, teacher, body.id);
+  await remarkAll(store, assessment, await questionsOf(store, assessment.id));
+  return { ok: true };
+}
+
+// ------------------------------------------------------------------ learner actions
+async function byCode(store, code) {
+  const c = normaliseCode(code);
+  if (c.length !== 6) fail('Access codes have six letters and numbers.');
+  const [assessment] = await store.db.select('assessments', { access_code: c });
+  return assessment || fail('No assessment matches that code. Please check it and try again.', 404);
+}
+const unavailableMessage = 'This assessment is not currently available.';
+
+async function lookup({ store, query }) {
+  const assessment = await byCode(store, query.code);
+  return { assessment: pick(assessment, PUBLIC_FIELDS), availability: availability(assessment), code: assessment.access_code, message: availability(assessment) === 'open' ? null : unavailableMessage };
+}
+
+async function join({ store, body }) {
+  const assessment = await byCode(store, body.code);
+  if (availability(assessment) !== 'open') fail(unavailableMessage, 403);
+  const name = text(String(body.name || '').replace(/\s+/g, ' '), 120, 'your full name', true);
+  if (name.length < 2) fail('Please enter your full name.');
+  if (body.agreed !== true) fail('Please read and accept the assessment terms.');
+  const token = randomBytes(24).toString('base64url');
+  const at = new Date().toISOString();
+  const [submission] = await store.db.insert('submissions', {
+    assessment_id: assessment.id, student_name: name, agreed_terms: true, agreed_at: at, started_at: at, status: 'in_progress', access_token_hash: sha256(token),
+  });
+  return { submission_id: submission.id, token };
+}
+
+async function learner(store, id, token) {
+  if (!uuidPattern.test(String(id || '')) || !token) fail('Please join the assessment again with your access code.', 401);
+  const [submission] = await store.db.select('submissions', { id });
+  const ok = submission && timingSafeEqual(Buffer.from(sha256(token)), Buffer.from(String(submission.access_token_hash)));
+  if (!ok) fail('Please join the assessment again with your access code.', 401);
+  const [assessment] = await store.db.select('assessments', { id: submission.assessment_id });
+  if (!assessment) fail('This assessment has been removed by the teacher.', 404);
+  return { submission, assessment, questions: await questionsOf(store, assessment.id) };
+}
+
+async function learnerState(store, assessment, questions, submission) {
+  const answers = await store.db.select('submission_answers', { submission_id: submission.id });
+  const visible = submission.status !== 'in_progress' && resultsVisible(assessment);
+  const qs = questions.map(q => pick(q, ['id', 'position', 'question_number', 'question_type', 'marks_available']));
+  return {
+    assessment: pick(assessment, PUBLIC_FIELDS),
+    questions: qs,
+    answers: Object.fromEntries(answers.map(a => [a.question_id, a.student_answer])),
+    submission: {
+      id: submission.id, student_name: submission.student_name, status: submission.status, started_at: submission.started_at,
+      submitted_at: submission.submitted_at, last_saved_at: submission.last_saved_at, deadline: new Date(deadlineFor(assessment, submission.started_at)).toISOString(),
+    },
+    server_time: new Date().toISOString(),
+    result: visible ? {
+      total: submission.total_mark, available: assessment.total_marks, percentage: submission.percentage, grade: submission.grade,
+      provisional: (submission.flagged_count || 0) > 0,
+      marks: Object.fromEntries(answers.map(a => [a.question_id, { mark: markOf(a), flag: a.flag_status, reviewed: a.teacher_reviewed, note: a.teacher_note || null }])),
+    } : null,
+    results_message: submission.status === 'in_progress' ? null : visible ? null
+      : assessment.results_release === 'after_deadline' ? 'Your results will be available after the assessment closes.' : 'Your teacher will release your results.',
+  };
+}
+
+async function sit({ store, query }) {
+  let { submission, assessment, questions } = await learner(store, query.s, query.t);
+  if (overdue(assessment, submission)) submission = await finalise(store, assessment, questions, submission, true);
+  return learnerState(store, assessment, questions, submission);
+}
+
+async function writeAnswers(store, questions, submission, answers) {
+  if (!answers || typeof answers !== 'object') return;
+  const ids = new Set(questions.map(q => q.id));
+  const rows = Object.entries(answers).filter(([id]) => ids.has(id)).map(([question_id, value]) => {
+    const student_answer = String(value ?? '');
+    if (student_answer.length > 20000) fail('One of your answers is too long (maximum 20,000 characters).');
+    return { submission_id: submission.id, question_id, student_answer, updated_at: new Date().toISOString() };
+  });
+  await store.db.upsert('submission_answers', rows, 'submission_id,question_id');
+}
+
+async function save({ store, body }) {
+  let { submission, assessment, questions } = await learner(store, body.s, body.t);
+  if (submission.status !== 'in_progress') return { status: submission.status };
+  if (overdue(assessment, submission)) {
+    submission = await finalise(store, assessment, questions, submission, true);
+    return { status: submission.status };
+  }
+  await writeAnswers(store, questions, submission, body.answers);
+  const saved_at = new Date().toISOString();
+  await store.db.update('submissions', { id: submission.id }, { last_saved_at: saved_at });
+  return { status: 'in_progress', saved_at };
+}
+
+async function submit({ store, body }) {
+  let { submission, assessment, questions } = await learner(store, body.s, body.t);
+  if (submission.status === 'in_progress') {
+    const late = overdue(assessment, submission);
+    if (!late) await writeAnswers(store, questions, submission, body.answers);
+    const auto = late || (!!body.auto && Date.now() >= deadlineFor(assessment, submission.started_at) - 5000);
+    submission = await finalise(store, assessment, questions, submission, auto);
+  }
+  return learnerState(store, assessment, questions, submission);
+}
+
+async function blob({ store, query, res }) {
+  if (store.mode !== 'local' || !store.blobs.verify(query.key, query.exp, query.sig)) fail('This link has expired.', 403);
+  const data = store.blobs.read(query.key);
+  res.statusCode = 200;
+  res.setHeader('Content-Type', query.type || 'application/octet-stream');
+  res.setHeader('Content-Disposition', `inline; filename="${String(query.name || 'file').replace(/[^\w. ()-]+/g, '_')}"`);
+  res.end(data);
+}
+
+async function paper({ store, query }) {
+  const { assessment } = await learner(store, query.s, query.t);
+  return fileLink(store, assessment, 'paper');
+}
+
+const ACTIONS = {
+  signup: { method: 'POST', run: signup },
+  signin: { method: 'POST', run: signin },
+  me: { method: 'GET', teacher: true, run: ({ teacher }) => ({ teacher }) },
+  list: { method: 'GET', teacher: true, run: list },
+  create: { method: 'POST', teacher: true, run: create },
+  get: { method: 'GET', teacher: true, run: get },
+  update: { method: 'POST', teacher: true, run: update },
+  delete: { method: 'POST', teacher: true, run: remove },
+  release: { method: 'POST', teacher: true, run: release },
+  remark: { method: 'POST', teacher: true, run: remark },
+  'upload-url': { method: 'POST', teacher: true, run: uploadUrl },
+  upload: { method: 'POST', teacher: true, raw: true, run: upload },
+  file: { method: 'GET', teacher: true, run: file },
+  results: { method: 'GET', teacher: true, run: results },
+  mark: { method: 'POST', teacher: true, run: mark },
+  lookup: { method: 'GET', run: lookup },
+  join: { method: 'POST', run: join },
+  sit: { method: 'GET', run: sit },
+  paper: { method: 'GET', run: paper },
+  save: { method: 'POST', run: save },
+  submit: { method: 'POST', run: submit },
+  blob: { method: 'GET', run: blob },
+};
+
+export default async function assessmentCentre(req, res) {
+  res.setHeader('Cache-Control', 'no-store');
+  const query = req.query || {};
+  const action = String(query.action || '');
+  try {
+    const store = await getStore();
+    if (action === 'config') return send(res, 200, { mode: store.mode, auth: store.auth || null, notice: store.notice || '', available: store.mode !== 'unavailable' });
+    if (store.mode === 'unavailable') fail(store.notice, 503);
+    const handler = ACTIONS[action] || fail('Unknown action.', 404);
+    if (req.method !== handler.method) { res.setHeader('Allow', handler.method); fail('Method not allowed.', 405); }
+    const ctx = { req, res, store, query, body: handler.method === 'POST' && !handler.raw ? await jsonBody(req) : {} };
+    if (handler.teacher) ctx.teacher = await teacherFrom(req, store);
+    const out = await handler.run(ctx);
+    if (out !== undefined) send(res, 200, out);
+  } catch (error) {
+    const status = error instanceof StoreError ? error.status : 500;
+    if (status >= 500) console.error('assessment-centre', action, error?.message || error);
+    if (!res.headersSent) send(res, status, { error: status === 500 ? 'Something went wrong. Please try again.' : error.message });
+  }
+}

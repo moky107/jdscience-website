@@ -1,0 +1,150 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+const dir = fs.mkdtempSync(path.join(process.env.TMPDIR || os.tmpdir(), 'ac-api-'));
+process.env.ASSESSMENT_CENTRE_STORE = 'local';
+process.env.ASSESSMENT_CENTRE_LOCAL_DIR = dir;
+const { default: handler } = await import('../api/_lib/assessmentCentre.js');
+
+async function call(action, { method = 'GET', query = {}, body, token, raw } = {}) {
+  const req = { method, query: { action, ...query }, headers: token ? { authorization: `Bearer ${token}` } : {}, body: raw ?? body };
+  const res = { statusCode: 0, headers: {}, setHeader(k, v) { this.headers[k] = v; }, end(v) { this.raw = v; } };
+  await handler(req, res);
+  let json = null;
+  try { json = JSON.parse(res.raw); } catch { /* binary */ }
+  return { status: res.statusCode, body: json, res };
+}
+
+const iso = ms => new Date(Date.now() + ms).toISOString();
+
+test('teacher to learner to results, end to end (local store)', async () => {
+  assert.equal((await call('config')).body.mode, 'local');
+  assert.equal((await call('list')).status, 401);
+
+  const signup = await call('signup', { method: 'POST', body: { email: 'Teacher@Example.ac.uk', password: 'longpassword', name: 'Ms Teacher' } });
+  assert.equal(signup.status, 200, JSON.stringify(signup.body));
+  assert.equal((await call('signup', { method: 'POST', body: { email: 'teacher@example.ac.uk', password: 'longpassword', name: 'X' } })).status, 409);
+  assert.equal((await call('signin', { method: 'POST', body: { email: 'teacher@example.ac.uk', password: 'wrong-password' } })).status, 401);
+  const { token } = (await call('signin', { method: 'POST', body: { email: 'teacher@example.ac.uk', password: 'longpassword' } })).body;
+
+  assert.equal((await call('upload', { method: 'POST', token, query: { name: 'virus.exe' }, raw: Buffer.from('x') })).status, 400);
+  const up = await call('upload', { method: 'POST', token, query: { name: 'paper.pdf', type: 'application/pdf' }, raw: Buffer.from('%PDF-1.4 test') });
+  assert.equal(up.status, 200, JSON.stringify(up.body));
+
+  const questions = [
+    { question_number: '1', question_type: 'mcq', expected_answer: 'B', marks_available: 1 },
+    { question_number: '2', question_type: 'numerical', expected_answer: '9.8', tolerance: 0.1, marks_available: 2 },
+    { question_number: '3', question_type: 'short', expected_answer: 'chlorophyll; light', marks_available: 2 },
+    { question_number: '4', question_type: 'extended', expected_answer: 'diffusion; gradient', marks_available: 4 },
+  ];
+  const base = { title: 'Photosynthesis quiz', type: 'end_of_topic', subject: 'Biology', qualification: 'GCSE', exam_board: 'AQA', results_release: 'immediately', questions };
+  assert.equal((await call('create', { method: 'POST', token, body: { ...base, start_time: iso(-60000), end_time: iso(-120000) } })).status, 400);
+  const created = await call('create', { method: 'POST', token, body: { ...base, start_time: iso(-60000), end_time: iso(3600000), duration_minutes: 30, paper: { key: up.body.key, name: 'paper.pdf', type: 'application/pdf' } } });
+  assert.equal(created.status, 200, JSON.stringify(created.body));
+  const { assessment } = created.body;
+  assert.match(assessment.access_code, /^[A-Z0-9]{6}$/);
+  assert.equal(assessment.total_marks, 9);
+
+  // Another teacher cannot see it.
+  const other = (await call('signup', { method: 'POST', body: { email: 'other@example.com', password: 'longpassword', name: 'Other' } })).body.token;
+  assert.equal((await call('list', { token: other })).body.assessments.length, 0);
+  assert.equal((await call('results', { token: other, query: { id: assessment.id } })).status, 404);
+
+  // A scheduled assessment is not available yet.
+  const later = await call('create', { method: 'POST', token, body: { ...base, start_time: iso(3600000), end_time: iso(7200000) } });
+  const notYet = await call('join', { method: 'POST', body: { code: later.body.assessment.access_code, name: 'Sam Learner', agreed: true } });
+  assert.equal(notYet.status, 403);
+  assert.equal(notYet.body.error, 'This assessment is not currently available.');
+
+  const look = await call('lookup', { query: { code: assessment.access_code.toLowerCase() } });
+  assert.equal(look.body.availability, 'open');
+  assert.equal(look.body.assessment.access_code, undefined);
+  assert.equal((await call('join', { method: 'POST', body: { code: assessment.access_code, name: 'Sam Learner', agreed: false } })).status, 400);
+  const joined = await call('join', { method: 'POST', body: { code: assessment.access_code, name: 'Sam Learner', agreed: true } });
+  assert.equal(joined.status, 200);
+  const s = joined.body.submission_id, t = joined.body.token;
+
+  const state = await call('sit', { query: { s, t } });
+  assert.equal(state.body.questions.length, 4);
+  assert.equal(state.body.questions[0].expected_answer, undefined, 'learners never receive answers');
+  assert.equal((await call('sit', { query: { s, t: 'wrong' } })).status, 401);
+  const paper = await call('paper', { query: { s, t } });
+  assert.match(paper.body.url, /action=blob/);
+  const blobQuery = Object.fromEntries(new URL(paper.body.url, 'http://x').searchParams);
+  const file = await call('blob', { query: blobQuery });
+  assert.equal(file.res.raw.toString(), '%PDF-1.4 test');
+
+  const q = Object.fromEntries(state.body.questions.map(x => [x.question_number, x.id]));
+  const saved = await call('save', { method: 'POST', body: { s, t, answers: { [q[1]]: 'b', [q[2]]: '9.75 m/s2' } } });
+  assert.equal(saved.body.status, 'in_progress');
+  const done = await call('submit', { method: 'POST', body: { s, t, answers: { [q[3]]: 'light only', [q[4]]: 'particles move by diffusion' } } });
+  assert.equal(done.status, 200, JSON.stringify(done.body));
+  assert.equal(done.body.submission.status, 'submitted');
+  assert.equal(done.body.result.total, 1 + 2 + 1 + 2);
+  assert.equal(done.body.result.provisional, true);
+  // Submitting twice changes nothing.
+  assert.equal((await call('submit', { method: 'POST', body: { s, t, answers: { [q[1]]: 'D' } } })).body.result.total, 6);
+
+  const listed = (await call('list', { token })).body.assessments.find(a => a.id === assessment.id);
+  assert.equal(listed.submission_count, 1);
+  assert.equal(listed.flagged_count, 2);
+
+  const results = await call('results', { token, query: { id: assessment.id } });
+  assert.equal(results.status, 200);
+  const sub = results.body.submissions[0];
+  assert.equal(sub.student_name, 'Sam Learner');
+  assert.equal(sub.access_token_hash, undefined);
+  assert.equal(results.body.stats.awaiting_review, 2);
+  const byQ = Object.fromEntries(sub.answers.map(a => [a.question_id, a]));
+  assert.deepEqual([q[1], q[2], q[3], q[4]].map(id => byQ[id].flag_status), ['green', 'green', 'amber', 'amber']);
+
+  // Green answers are locked until unlocked; amber answers can be accepted or changed.
+  assert.equal((await call('mark', { method: 'POST', token, body: { answer_id: byQ[q[1]].id, decision: 'set', mark: 0 } })).status, 409);
+  const unlocked = await call("mark", { method: "POST", token, body: { answer_id: byQ[q[1]].id, decision: "set", mark: 0, unlocked: true } });
+  assert.equal(unlocked.body?.summary?.total, 5, JSON.stringify(unlocked.body));
+  assert.equal((await call('mark', { method: 'POST', token, body: { answer_id: byQ[q[3]].id, decision: 'accept' } })).body.summary.flagged, 1);
+  assert.equal((await call('mark', { method: 'POST', token, body: { answer_id: byQ[q[4]].id, decision: 'set', mark: 9 } })).status, 400);
+  const final = await call('mark', { method: 'POST', token, body: { answer_id: byQ[q[4]].id, decision: 'set', mark: 3, note: 'Good use of terms' } });
+  assert.deepEqual({ ...final.body.summary }, { total: 6, available: 9, percentage: 66.7, grade: '7', flagged: 0 });
+  assert.equal((await call('mark', { method: 'POST', token: other, body: { answer_id: byQ[q[4]].id, decision: 'accept' } })).status, 404);
+
+  // Teacher-controlled release hides results until released.
+  await call('update', { method: 'POST', token, body: { id: assessment.id, results_release: 'teacher' } });
+  assert.equal((await call('sit', { query: { s, t } })).body.result, null);
+  await call('release', { method: 'POST', token, body: { id: assessment.id, released: true } });
+  assert.equal((await call('sit', { query: { s, t } })).body.result.total, 6);
+
+  // Questions cannot be added once learners have started; answers can still be corrected.
+  const current = (await call('get', { token, query: { id: assessment.id } })).body.questions;
+  assert.equal((await call('update', { method: 'POST', token, body: { id: assessment.id, questions: [...current, { question_type: 'short', marks_available: 1 }] } })).status, 409);
+  const edited = current.map(x => (x.question_number === '1' ? { ...x, expected_answer: 'D' } : x));
+  assert.equal((await call('update', { method: 'POST', token, body: { id: assessment.id, questions: edited } })).status, 200);
+
+  assert.equal((await call('delete', { method: 'POST', token, body: { id: assessment.id } })).status, 200);
+  assert.equal((await call('sit', { query: { s, t } })).status, 401);
+});
+
+test('time limit: overdue work is auto-submitted on the next request', async () => {
+  const { token } = (await call('signup', { method: 'POST', body: { email: 'timer@example.com', password: 'longpassword', name: 'Timer' } })).body;
+  const created = await call('create', { method: 'POST', token, body: {
+    title: 'Plenary', type: 'plenary', results_release: 'after_deadline', start_time: iso(-60000), end_time: iso(3600000), duration_minutes: 1,
+    questions: [{ question_type: 'mcq', expected_answer: 'A', marks_available: 1 }],
+  } });
+  const { submission_id: s, token: t } = (await call('join', { method: 'POST', body: { code: created.body.assessment.access_code, name: 'Alex', agreed: true } })).body;
+  const qid = (await call('sit', { query: { s, t } })).body.questions[0].id;
+  await call('save', { method: 'POST', body: { s, t, answers: { [qid]: 'A' } } });
+  // Move the learner's start time back so the one-minute limit (plus grace) has passed.
+  const dbFile = path.join(dir, 'db.json');
+  const db = JSON.parse(fs.readFileSync(dbFile, 'utf8'));
+  db.submissions.find(x => x.id === s).started_at = iso(-10 * 60000);
+  fs.writeFileSync(dbFile, JSON.stringify(db));
+  const late = await call('save', { method: 'POST', body: { s, t, answers: { [qid]: 'B' } } });
+  assert.equal(late.body.status, 'auto_submitted');
+  const state = await call('sit', { query: { s, t } });
+  assert.equal(state.body.answers[qid], 'A', 'late changes are not accepted');
+  assert.equal(state.body.result, null);
+  assert.match(state.body.results_message, /after the assessment closes/);
+});

@@ -1,0 +1,343 @@
+// Storage for the multi-institution Assessment Centre.
+//
+// * "supabase": production. Tables from supabase/migrations/20261217_assessment_centre.sql, Supabase Auth
+//   for teachers, Cloudflare R2 for papers and mark schemes (bucket jdscience-resources, prefix assessments/).
+// * "preview": only on non-production Vercel deployments when Supabase is unreachable (for example the
+//   project is restricted) or the migration has not been applied. Same tables kept as one JSON document in
+//   R2, with simple email/password teacher accounts. Test data only; it is never migrated.
+// * "local": `vite dev` on a developer machine. JSON document and files on disk in .assessment-centre-local/.
+import { createHash, createHmac, randomBytes, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { AwsClient } from 'aws4fetch';
+import { createClient } from '@supabase/supabase-js';
+
+export const clean = value => String(value || '').trim().replace(/^["']|["']$/g, '').trim();
+export const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export class StoreError extends Error {
+  constructor(message, status = 500, code) { super(message); this.status = status; this.code = code; }
+}
+
+export const supabaseUrl = env => clean(env.SUPABASE_URL || env.VITE_SUPABASE_URL || env.NEXT_PUBLIC_SUPABASE_URL) || 'https://xugsznxfvpbifpzpuoek.supabase.co';
+export const supabaseAnonKey = env => clean(env.SUPABASE_ANON_KEY || env.VITE_SUPABASE_ANON_KEY || env.NEXT_PUBLIC_SUPABASE_ANON_KEY) || 'sb_publishable_hPyUFmC3SzL4kcdpzzVdMA_UDlx6_PC';
+
+export function r2Config(env = process.env) {
+  const account = clean(env.R2_ACCOUNT_ID), accessKeyId = clean(env.R2_ACCESS_KEY_ID), secretAccessKey = clean(env.R2_SECRET_ACCESS_KEY);
+  if (!/^[0-9a-f]{32}$/.test(account) || !accessKeyId || !secretAccessKey) return null;
+  return { account, accessKeyId, secretAccessKey, bucket: clean(env.R2_BUCKET_NAME) || 'jdscience-resources' };
+}
+
+const QUOTA_MESSAGE = 'The JD Science database is temporarily unavailable (the Supabase project is restricted because its storage quota has been exceeded).';
+
+// ------------------------------------------------------------------ table drivers
+function supabaseTables(client) {
+  const check = ({ data, error, status }) => {
+    if (error) {
+      if (error.code === '23505') throw new StoreError('Duplicate value', 409, 'duplicate');
+      if (status === 402 || /quota|restricted/i.test(error.message || '')) throw new StoreError(QUOTA_MESSAGE, 503, 'unavailable');
+      throw new StoreError(error.message || 'Database error', 500);
+    }
+    return data || [];
+  };
+  return {
+    async select(table, match = {}, opts = {}) {
+      if (opts.in && !opts.in[1].length) return [];
+      let q = client.from(table).select(opts.columns || '*').match(match);
+      if (opts.in) q = q.in(opts.in[0], opts.in[1]);
+      if (opts.order) q = q.order(opts.order[0], { ascending: opts.order[1] !== 'desc' });
+      return check(await q);
+    },
+    async insert(table, rows) { return check(await client.from(table).insert(rows).select()); },
+    async upsert(table, rows, conflict) { return rows.length ? check(await client.from(table).upsert(rows, { onConflict: conflict }).select()) : []; },
+    async update(table, match, patch) { return check(await client.from(table).update(patch).match(match).select()); },
+    async remove(table, match) { check(await client.from(table).delete().match(match)); },
+  };
+}
+
+const DEFAULTS = {
+  assessments: () => ({ status: 'active', results_released: false, question_count: 0, total_marks: 0, created_at: now(), updated_at: now() }),
+  assessment_questions: () => ({ tolerance: 0, question_type: 'short', marks_available: 1 }),
+  submissions: () => ({ started_at: now(), status: 'in_progress', flagged_count: 0 }),
+  submission_answers: () => ({ student_answer: '', teacher_reviewed: false, updated_at: now() }),
+  teachers: () => ({ created_at: now() }),
+};
+const UNIQUE = {
+  assessments: [['access_code']],
+  assessment_questions: [['assessment_id', 'position']],
+  submission_answers: [['submission_id', 'question_id']],
+  teachers: [['email']],
+};
+const now = () => new Date().toISOString();
+const matches = (row, match) => Object.entries(match).every(([k, v]) => row[k] === v);
+const copy = value => JSON.parse(JSON.stringify(value));
+
+function documentTables(backend) {
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  async function mutate(fn) {
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const { doc, etag } = await backend.read();
+      const out = fn(doc);
+      if (await backend.write(doc, etag)) return copy(out);
+      await sleep(40 * 2 ** attempt + Math.random() * 60);
+    }
+    throw new StoreError('The service is busy. Please try again.', 503);
+  }
+  const tableOf = (doc, name) => (doc[name] ||= []);
+  const assertUnique = (rows, row, table, self = row) => {
+    for (const keys of UNIQUE[table] || []) {
+      if (rows.some(r => r !== self && keys.every(k => r[k] === row[k]))) throw new StoreError('Duplicate value', 409, 'duplicate');
+    }
+  };
+  function cascade(doc, table, removed) {
+    const ids = new Set(removed.map(r => r.id));
+    const drop = (name, field) => {
+      const rows = tableOf(doc, name), gone = rows.filter(r => ids.has(r[field]));
+      doc[name] = rows.filter(r => !ids.has(r[field]));
+      return gone;
+    };
+    if (table === 'assessments') { drop('assessment_questions', 'assessment_id'); cascade(doc, 'submissions', drop('submissions', 'assessment_id')); }
+    if (table === 'submissions') drop('submission_answers', 'submission_id');
+    if (table === 'assessment_questions') drop('submission_answers', 'question_id');
+  }
+  return {
+    async select(table, match = {}, opts = {}) {
+      const { doc } = await backend.read();
+      let rows = tableOf(doc, table).filter(r => matches(r, match));
+      if (opts.in) { const set = new Set(opts.in[1]); rows = rows.filter(r => set.has(r[opts.in[0]])); }
+      if (opts.order) {
+        const [field, dir] = opts.order;
+        rows.sort((a, b) => (a[field] > b[field] ? 1 : a[field] < b[field] ? -1 : 0) * (dir === 'desc' ? -1 : 1));
+      }
+      return copy(rows);
+    },
+    insert(table, input) {
+      return mutate(doc => {
+        const rows = tableOf(doc, table);
+        return [].concat(input).map(values => {
+          const row = { id: randomUUID(), ...(DEFAULTS[table]?.() || {}), ...values };
+          assertUnique(rows, row, table);
+          rows.push(row);
+          return row;
+        });
+      });
+    },
+    upsert(table, input, conflict) {
+      const keys = conflict.split(',');
+      return mutate(doc => {
+        const rows = tableOf(doc, table);
+        return [].concat(input).map(values => {
+          const existing = rows.find(r => keys.every(k => r[k] === values[k]));
+          if (existing) return Object.assign(existing, values);
+          const row = { id: randomUUID(), ...(DEFAULTS[table]?.() || {}), ...values };
+          rows.push(row);
+          return row;
+        });
+      });
+    },
+    update(table, match, patch) {
+      return mutate(doc => {
+        const rows = tableOf(doc, table);
+        const hit = rows.filter(r => matches(r, match));
+        for (const row of hit) { assertUnique(rows, { ...row, ...patch }, table, row); Object.assign(row, patch); }
+        return hit;
+      });
+    },
+    remove(table, match) {
+      return mutate(doc => {
+        const rows = tableOf(doc, table), removed = rows.filter(r => matches(r, match));
+        doc[table] = rows.filter(r => !matches(r, match));
+        cascade(doc, table, removed);
+        return removed.length;
+      });
+    },
+  };
+}
+
+function fileDocument(file) {
+  const read = async () => {
+    try {
+      const text = fs.readFileSync(file, 'utf8');
+      return { doc: JSON.parse(text), etag: createHash('sha256').update(text).digest('hex') };
+    } catch { return { doc: {}, etag: null }; }
+  };
+  return {
+    read,
+    async write(doc, etag) {
+      if ((await read()).etag !== etag) return false;
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file + '.tmp', JSON.stringify(doc));
+      fs.renameSync(file + '.tmp', file);
+      return true;
+    },
+  };
+}
+
+function r2Client(cfg) {
+  const client = new AwsClient({ accessKeyId: cfg.accessKeyId, secretAccessKey: cfg.secretAccessKey, service: 's3', region: 'auto', retries: 1 });
+  const url = key => `https://${cfg.account}.r2.cloudflarestorage.com/${cfg.bucket}/${key.split('/').map(encodeURIComponent).join('/')}`;
+  return { client, url };
+}
+
+function r2Document(cfg, key) {
+  const { client, url } = r2Client(cfg);
+  return {
+    async read() {
+      const r = await client.fetch(url(key), { method: 'GET', signal: AbortSignal.timeout(12000) });
+      if (r.status === 404) return { doc: {}, etag: null };
+      if (!r.ok) throw new StoreError('Preview storage could not be read.', 503);
+      return { doc: await r.json(), etag: r.headers.get('etag') };
+    },
+    async write(doc, etag) {
+      const headers = { 'Content-Type': 'application/json', ...(etag ? { 'If-Match': etag } : { 'If-None-Match': '*' }) };
+      const r = await client.fetch(url(key), { method: 'PUT', body: JSON.stringify(doc), headers, signal: AbortSignal.timeout(12000) });
+      if (r.status === 412 || r.status === 409) return false;
+      if (!r.ok) throw new StoreError('Preview storage could not be saved.', 503);
+      return true;
+    },
+  };
+}
+
+// ------------------------------------------------------------------ file (blob) storage
+const disposition = (kind, name) => `${kind}; filename="${String(name || 'file').replace(/[^\w. ()-]+/g, '_').slice(0, 150)}"`;
+
+function r2Blobs(cfg) {
+  const { client, url } = r2Client(cfg);
+  const signed = async (method, key, seconds, params = {}) => {
+    const u = new URL(url(key));
+    u.searchParams.set('X-Amz-Expires', String(seconds));
+    for (const [k, v] of Object.entries(params)) u.searchParams.set(k, v);
+    return (await client.sign(u.toString(), { method, aws: { signQuery: true } })).url;
+  };
+  return {
+    prefix: 'r2:',
+    async put(key, body, type) {
+      const r = await client.fetch(url(key), { method: 'PUT', body, headers: { 'Content-Type': type || 'application/octet-stream' }, signal: AbortSignal.timeout(30000) });
+      if (!r.ok) throw new StoreError('The file could not be stored. Please try again.', 502);
+    },
+    presignPut: key => signed('PUT', key, 900),
+    getUrl: (key, { type, name, seconds = 7200 } = {}) => signed('GET', key, seconds, {
+      ...(type ? { 'response-content-type': type } : {}), 'response-content-disposition': disposition('inline', name),
+    }),
+    async size(key) {
+      const r = await client.fetch(url(key), { method: 'HEAD', signal: AbortSignal.timeout(12000) });
+      return r.ok ? Number(r.headers.get('content-length')) : null;
+    },
+    async remove(key) { await client.fetch(url(key), { method: 'DELETE', signal: AbortSignal.timeout(12000) }).catch(() => {}); },
+  };
+}
+
+function localBlobs(root, secret) {
+  const file = key => {
+    const full = path.resolve(root, key);
+    if (!full.startsWith(path.resolve(root) + path.sep)) throw new StoreError('Invalid file', 400);
+    return full;
+  };
+  return {
+    prefix: 'local:',
+    async put(key, body, type) {
+      fs.mkdirSync(path.dirname(file(key)), { recursive: true });
+      fs.writeFileSync(file(key), body);
+      fs.writeFileSync(file(key) + '.type', type || 'application/octet-stream');
+    },
+    presignPut: async () => null, // browser uploads go through the API locally
+    async getUrl(key, { type, name, seconds = 7200 } = {}) {
+      const exp = String(Date.now() + seconds * 1000);
+      const sig = createHmac('sha256', secret).update(`${key}|${exp}`).digest('base64url');
+      return `/api/assessment-centre?${new URLSearchParams({ action: 'blob', key, exp, sig, name: name || '', type: type || '' })}`;
+    },
+    verify(key, exp, sig) {
+      const want = createHmac('sha256', secret).update(`${key}|${exp}`).digest();
+      const got = Buffer.from(String(sig || ''), 'base64url');
+      return Number(exp) > Date.now() && got.length === want.length && timingSafeEqual(got, want);
+    },
+    read(key) { return fs.readFileSync(file(key)); },
+    async size(key) { try { return fs.statSync(file(key)).size; } catch { return null; } },
+    async remove(key) { try { fs.rmSync(file(key)); fs.rmSync(file(key) + '.type'); } catch { /* already gone */ } },
+  };
+}
+
+// ------------------------------------------------------------------ teacher accounts for preview/local modes
+export function hashPassword(password, salt = randomBytes(16).toString('hex')) {
+  return { salt, hash: scryptSync(String(password), salt, 32).toString('hex') };
+}
+export function checkPassword(password, salt, hash) {
+  const got = scryptSync(String(password), salt, 32), want = Buffer.from(hash, 'hex');
+  return got.length === want.length && timingSafeEqual(got, want);
+}
+export function issueToken(secret, teacher, days = 30) {
+  const body = Buffer.from(JSON.stringify({ sub: teacher.id, email: teacher.email, name: teacher.name, exp: Date.now() + days * 86400000 })).toString('base64url');
+  return `${body}.${createHmac('sha256', secret).update(body).digest('base64url')}`;
+}
+export function readToken(secret, token) {
+  const [body, sig] = String(token || '').split('.');
+  if (!body || !sig) return null;
+  const want = createHmac('sha256', secret).update(body).digest(), got = Buffer.from(sig, 'base64url');
+  if (got.length !== want.length || !timingSafeEqual(got, want)) return null;
+  try {
+    const data = JSON.parse(Buffer.from(body, 'base64url').toString());
+    return data.exp > Date.now() && uuidPattern.test(data.sub) ? { id: data.sub, email: data.email, name: data.name } : null;
+  } catch { return null; }
+}
+
+// ------------------------------------------------------------------ choosing a store
+async function probeSupabase(env) {
+  const key = clean(env.SUPABASE_SERVICE_ROLE_KEY);
+  if (!key) return { ok: false, reason: 'The server has no Supabase service key configured.' };
+  try {
+    const r = await fetch(`${supabaseUrl(env)}/rest/v1/assessment_questions?select=id&limit=1`, {
+      headers: { apikey: key, Authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(6000),
+    });
+    if (r.ok) return { ok: true };
+    if (r.status === 402) return { ok: false, reason: QUOTA_MESSAGE };
+    if (r.status === 404) return { ok: false, reason: 'The Assessment Centre database tables have not been created yet (migration 20261217_assessment_centre.sql).' };
+    return { ok: false, reason: `The database returned an error (${r.status}).` };
+  } catch {
+    return { ok: false, reason: 'The database could not be reached.' };
+  }
+}
+
+export function localStore(env = process.env, root = path.resolve(clean(env.ASSESSMENT_CENTRE_LOCAL_DIR) || '.assessment-centre-local')) {
+  const secret = clean(env.ASSESSMENT_CENTRE_SECRET) || 'local-development-only';
+  return {
+    mode: 'local', auth: 'local', secret,
+    notice: 'Local development mode: data is stored on this computer only.',
+    db: documentTables(fileDocument(path.join(root, 'db.json'))),
+    blobs: localBlobs(path.join(root, 'files'), secret),
+  };
+}
+
+function previewStore(env, cfg, reason) {
+  const secret = clean(env.ASSESSMENT_CENTRE_SECRET) || createHmac('sha256', cfg.secretAccessKey).update('jd-assessment-centre-preview').digest('hex');
+  return {
+    mode: 'preview', auth: 'local', secret,
+    notice: `Preview test mode: ${reason} Accounts and results created here are for testing only and will not carry over.`,
+    db: documentTables(r2Document(cfg, 'assessments/preview-data/centre.json')),
+    blobs: r2Blobs(cfg),
+  };
+}
+
+function supabaseStore(env, cfg) {
+  const client = createClient(supabaseUrl(env), clean(env.SUPABASE_SERVICE_ROLE_KEY), { auth: { persistSession: false, autoRefreshToken: false } });
+  return { mode: 'supabase', auth: 'supabase', notice: '', db: supabaseTables(client), blobs: cfg ? r2Blobs(cfg) : null };
+}
+
+let cached = null;
+export async function getStore(env = process.env) {
+  if (cached && cached.until > Date.now()) return cached.store;
+  const forced = clean(env.ASSESSMENT_CENTRE_STORE).toLowerCase();
+  const cfg = r2Config(env);
+  let store;
+  if (forced === 'local' || (!forced && !env.VERCEL)) store = localStore(env);
+  else if (forced === 'preview') store = cfg ? previewStore(env, cfg, 'preview storage was requested.') : null;
+  else {
+    const probe = await probeSupabase(env);
+    if (probe.ok) store = supabaseStore(env, cfg);
+    else if (forced !== 'supabase' && env.VERCEL_ENV !== 'production' && cfg) store = previewStore(env, cfg, probe.reason);
+    else store = { mode: 'unavailable', notice: `${probe.reason} Please try again later.` };
+  }
+  store ||= { mode: 'unavailable', notice: 'File storage is not configured on this deployment.' };
+  cached = { store, until: Date.now() + (store.mode === 'unavailable' ? 15000 : 120000) };
+  return store;
+}
+export const resetStoreCache = () => { cached = null; };
