@@ -4,7 +4,7 @@ import {
 } from 'lucide-react';
 import { call, formatDateTime } from './api.js';
 import { Link, Notice, SharePanel, StatusBadge, TopBar, useCentre } from './AssessmentCentre.jsx';
-import { markOf, needsReview, releaseLabel, typeLabel } from './marking.js';
+import { coaching, markOf, needsReview, releaseLabel, typeLabel } from './marking.js';
 
 const FLAG_LABEL = { green: 'Correct', amber: 'Check', red: 'Incorrect' };
 export const Flag = ({ value, reviewed }) => (
@@ -25,6 +25,7 @@ function AnswerReview({ question, answer, onSaved }) {
   if (!answer) return <div className="acc-review acc-muted">No answer recorded yet.</div>;
   const locked = answer.flag_status !== 'amber' && !answer.teacher_reviewed && !unlocked;
   const awaiting = needsReview(answer);
+  const advice = answer.flag_status ? coaching(question, answer, true) : "";
   async function send(body) {
     setBusy(true); setError('');
     try { onSaved(await call('mark', { method: 'POST', teacher: true, body: { answer_id: answer.id, unlocked, ...body } })); }
@@ -43,6 +44,7 @@ function AnswerReview({ question, answer, onSaved }) {
         <div><small className="acc-eyebrow">Mark scheme</small><blockquote className="acc-scheme">{question.expected_answer || <i className="acc-muted">No expected answer entered</i>}</blockquote></div>
       </div>
       {answer.ai_reasoning && <p className="acc-reason">{answer.ai_reasoning}</p>}
+      {advice && <p className="acc-small"><strong>Next step</strong> {advice}</p>}
       <div className="acc-review-actions no-print">
         {locked ? (
           <>
@@ -249,3 +251,4 @@ export default function Results({ id }) {
     </div>
   );
 }
+

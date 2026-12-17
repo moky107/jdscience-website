@@ -5,7 +5,7 @@ import {
 } from './assessmentCentreStore.js';
 import {
   ASSESSMENT_TYPES, RELEASE_OPTIONS, QUESTION_TYPES, ACCEPTED_EXTENSIONS, accessCode, normaliseCode, markAnswer,
-  summarise, defaultBoundaries, availability, deadlineFor, resultsVisible, markOf,
+  summarise, defaultBoundaries, availability, deadlineFor, resultsVisible, markOf, coaching,
 } from '../../src/assessment-centre/marking.js';
 
 const GRACE_MS = 90_000; // allowance for slow connections when time runs out
@@ -431,6 +431,8 @@ async function learner(store, id, token) {
 async function learnerState(store, assessment, questions, submission) {
   const answers = await store.db.select('submission_answers', { submission_id: submission.id });
   const visible = submission.status !== 'in_progress' && resultsVisible(assessment);
+  const lookup = new Map(questions.map(q => [q.id, q]));
+  const closed = Date.now() > Date.parse(assessment.end_time);
   const qs = questions.map(q => pick(q, ['id', 'position', 'question_number', 'question_type', 'marks_available']));
   return {
     assessment: pick(assessment, PUBLIC_FIELDS),
@@ -444,7 +446,7 @@ async function learnerState(store, assessment, questions, submission) {
     result: visible ? {
       total: submission.total_mark, available: assessment.total_marks, percentage: submission.percentage, grade: submission.grade,
       provisional: (submission.flagged_count || 0) > 0,
-      marks: Object.fromEntries(answers.map(a => [a.question_id, { mark: markOf(a), flag: a.flag_status, reviewed: a.teacher_reviewed, note: a.teacher_note || null }])),
+      marks: Object.fromEntries(answers.map(a => [a.question_id, { mark: markOf(a), flag: a.flag_status, reviewed: a.teacher_reviewed, note: a.teacher_note || null, feedback: coaching(lookup.get(a.question_id), a, closed) }])),
     } : null,
     results_message: submission.status === 'in_progress' ? null : visible ? null
       : assessment.results_release === 'after_deadline' ? 'Your results will be available after the assessment closes.' : 'Your teacher will release your results.',
@@ -551,3 +553,4 @@ export default async function assessmentCentre(req, res) {
     if (!res.headersSent) send(res, status, { error: status === 500 ? 'Something went wrong. Please try again.' : error.message });
   }
 }
+

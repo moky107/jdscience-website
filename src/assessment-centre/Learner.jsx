@@ -218,7 +218,7 @@ function Finished({ state, onRefresh, refreshing }) {
                     <tr key={q.id}>
                       <td>Q{q.question_number}</td>
                       <td>{m ? `${fmt(m.mark)} / ${fmt(q.marks_available)}` : `– / ${fmt(q.marks_available)}`}</td>
-                      <td><span className={`acc-flag acc-flag-${flag}`}><i aria-hidden="true" />{FLAG_TEXT[flag] || FLAG_TEXT.none}</span>{m?.note && <div className="acc-small">Feedback: {m.note}</div>}</td>
+                      <td><span className={`acc-flag acc-flag-${flag}`}><i aria-hidden="true" />{FLAG_TEXT[flag] || FLAG_TEXT.none}</span>{m?.note && <div className="acc-small"><strong>Teacher feedback</strong> {m.note}</div>}{m?.feedback && <div className="acc-small"><strong>Next step</strong> {m.feedback}</div>}</td>
                     </tr>
                   );
                 })}
@@ -448,3 +448,4 @@ export function Sit({ id }) {
     </div>
   );
 }
+

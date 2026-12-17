@@ -244,3 +244,39 @@ export function parseAnswerList(text) {
     return { question_number: number, expected_answer: answer, question_type: type, marks_available: marks ?? (type === 'extended' ? 6 : 1), tolerance: 0 };
   });
 }
+
+
+// Generate coaching from the saved mark. Never change the grade or send a private scheme.
+export function coaching(q, a, closed = false) {
+  if (!q || !a || a.teacher_note?.trim()) return '';
+  const response = String(a.student_answer || '').trim();
+  const full = Number(markOf(a)) >= Number(q.marks_available);
+  const pending = needsReview(a);
+  if (!response) return 'No answer was recorded. On your next attempt, underline the command word and write down one relevant fact or equation first.';
+  if (a.teacher_reviewed) return full ? 'Your teacher awarded full marks. Try explaining the same idea without your notes.' : 'Your teacher checked this mark. Rewrite your answer and ask which part still needs more detail.';
+  if (!q.expected_answer?.trim()) return 'Your teacher needs to check this answer before specific feedback is available.';
+  if (q.question_type === 'mcq') {
+    if (full) return 'Correct choice. Explain why the closest alternative is wrong.';
+    const option = mcqLetters(q.expected_answer);
+    return (closed && option ? 'The expected option was ' + option + '. ' : '') + 'Compare your choice with the wording of the question. Which fact rules out your option?';
+  }
+  if (q.question_type === 'numerical') {
+    if (pending) return 'Your calculation needs checking. Show the equation and substitutions, then put the final value and unit on a separate line.';
+    if (full) return 'Your numerical value matches the accepted answer. Check that the unit and rounding meet the question requirements.';
+    const n = parseNumber(response), target = expectedNumber(q.expected_answer, q.tolerance).value;
+    const hint = closed && target != null ? 'The target value was ' + target + '. ' : '';
+    if (closed && n && target && n === -target) return hint + 'Check the sign. Did you subtract the starting value from the final value?';
+    if (closed && n && target && [0.001,0.01,0.1,10,100,1000].some(f => Math.abs(n/target-f)<1e-8))
+      return hint + 'Your value differs by a power of ten. Check the decimal point and convert units before substituting.';
+    return hint + 'Write the equation, substitute each value with its unit and round only at the end.';
+  }
+  const p = pointsMark(q, response);
+  const extended = q.question_type === 'extended';
+  const link = 'Link a cause to its effect using “because” and “therefore”, then relate the effect to the question.';
+  const intro = pending ? 'Provisional mark. Your teacher will check the meaning. ' : '';
+  if (!closed) return intro + (extended ? link : full ? 'You covered the required points. Try applying the idea to another example.' : 'Check the command word and make each point explicit. Review the key ideas after the assessment closes.');
+  const found = p.matched.length ? 'Your answer mentions ' + p.matched.slice(0,3).join(', ') + '. ' : '';
+  if (full) return intro + found + (extended ? link : 'Try applying the idea to a different example.');
+  const next = p.missing.length ? 'One idea to revisit is “' + p.missing[0] + '”. ' : '';
+  return intro + found + next + (extended ? link : 'Rewrite your answer in one precise sentence using the idea in context.');
+}
