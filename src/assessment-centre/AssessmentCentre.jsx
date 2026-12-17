@@ -1,3 +1,4 @@
+import Scanner from './Scanner.jsx';
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import {
@@ -138,6 +139,7 @@ function LearnerCodeBox() {
       <div className="acc-card-head"><i className="acc-learner"><KeyRound size={22} /></i><div><h2>Learners</h2><span>Join with the code from your teacher</span></div></div>
       <label>Access code<input className="acc-code-input" value={code} onChange={e => setCode(normaliseCode(e.target.value))} placeholder="e.g. K7Q4PX" autoCapitalize="characters" autoComplete="off" spellCheck="false" /></label>
       <button className="primary acc-wide-btn" disabled={code.length !== 6}>Join assessment <ArrowRight size={16} /></button>
+      <Scanner onCode={value => go(`/assessment-centre/join?code=${value}`)} />
       <p className="acc-muted acc-small">No account needed. You will enter your name on the next screen.</p>
     </form>
   );
@@ -188,6 +190,7 @@ function Dashboard({ teacher, onSignOut }) {
   return (
     <div className="assess acc">
       <TopBar>
+        <Link className="acc-button" to="/assessment-centre/join"><QrCode size={18} />Learner join page</Link>
         <span className="acc-muted">{teacher.name || teacher.email}</span>
         <button className="acc-link-btn" onClick={onSignOut}><LogOut size={16} />Sign out</button>
       </TopBar>
@@ -215,7 +218,7 @@ function Dashboard({ teacher, onSignOut }) {
                 <tr key={a.id}>
                   <td><Link to={`/assessment-centre/results/${a.id}`} className="acc-title">{a.title}</Link><div className="acc-muted acc-small">{[a.subject, a.qualification, a.exam_board].filter(Boolean).join(' · ')}</div><div className="acc-muted acc-small">{formatDateTime(a.start_time)} – {formatDateTime(a.end_time)}</div></td>
                   <td>{typeLabel(a.type)}</td>
-                  <td><button className="acc-code-chip" onClick={() => setSharing(a)} title="Show code and QR code"><QrCode size={15} />{a.access_code}</button></td>
+                  <td><button className="acc-code-chip" onClick={() => setSharing(a)} title="Show code and QR code"><QrCode size={15} />{a.access_code} · Show QR</button></td>
                   <td><b>{a.submitted_count}</b> submitted{a.submission_count > a.submitted_count && <div className="acc-muted acc-small">{a.submission_count - a.submitted_count} in progress</div>}{a.flagged_count > 0 && <div className="acc-flag-note"><TriangleAlert size={13} />{a.flagged_count} to review</div>}</td>
                   <td><StatusBadge value={a.availability} /></td>
                   <td className="acc-row-actions">
@@ -264,7 +267,7 @@ export default function AssessmentCentre() {
   const params = new URLSearchParams(location_.search);
   let page;
   let m;
-  if (path === '/assessment-centre/join') page = <Join initialCode={params.get('code') || ''} />;
+  if (path === '/assessment-centre/join') page = <Join key={location_.search} initialCode={params.get('code') || ''} />;
   else if ((m = path.match(/^\/assessment-centre\/sit\/([0-9a-f-]{36})$/))) page = <Sit id={m[1]} />;
   else if (!teacher) page = <Home onSignedIn={t => { setTeacher(t); go('/assessment-centre'); }} />;
   else if (path === '/assessment-centre/new') page = <CreateAssessment teacher={teacher} />;

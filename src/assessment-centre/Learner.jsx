@@ -1,3 +1,4 @@
+import Scanner from './Scanner.jsx';
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowRight, CircleCheck, Clock, ExternalLink, FileText, KeyRound, RefreshCw, Save, Send, Timer, TriangleAlert } from 'lucide-react';
 import { Link, Notice, TopBar, useCentre } from './AssessmentCentre.jsx';
@@ -72,10 +73,12 @@ export function Join({ initialCode }) {
         <form className="acc-card" onSubmit={e => { e.preventDefault(); find(); }}>
           <div className="acc-card-head"><i className="acc-learner"><KeyRound size={22} /></i><div><h1>Join an assessment</h1><span>Enter the six-character code from your teacher</span></div></div>
           <label>Access code
-            <input className="acc-code-input" value={code} onChange={e => setCode(normaliseCode(e.target.value))} placeholder="e.g. K7Q4PX" autoFocus autoCapitalize="characters" autoComplete="off" spellCheck="false" inputMode="text" />
+            <input className="acc-code-input" value={code} onChange={e => setCode(normaliseCode(e.target.value))} placeholder="e.g. K7Q4PX" disabled={busy} autoCapitalize="characters" autoComplete="off" spellCheck="false" inputMode="text" />
           </label>
           <Notice tone="error">{error}</Notice>
-          <button className="primary acc-wide-btn" disabled={busy || code.length !== 6}>{busy ? 'Checking…' : <>Continue <ArrowRight size={16} /></>}</button>
+          <button className="primary acc-wide-btn" disabled={busy || code.length !== 6}>{busy ? 'Checking…' : <>Join assessment <ArrowRight size={16} /></>}</button>
+          <Scanner disabled={busy} onCode={value => { setCode(value); find(value); }} />
+          <p className="acc-muted acc-small">No sign-in needed. You’ll enter your name next.</p>
         </form>
       ) : (
         <form className="acc-card" onSubmit={start}>
@@ -108,7 +111,10 @@ export function Join({ initialCode }) {
           </>}
           <Notice tone="error">{error}</Notice>
           <div className="acc-actions">
-            <button type="button" onClick={() => { setInfo(null); setError(''); }}>Use a different code</button>
+            <button type="button" disabled={busy} onClick={() => {
+              setInfo(null); setCode(''); setName(''); setAgreed(false); setError('');
+              if (initialCode) go('/assessment-centre/join');
+            }}>Enter or scan another code</button>
             {open && <button className="primary acc-big" disabled={busy || name.trim().length < 2 || !agreed}>{busy ? 'Starting…' : <>Start <ArrowRight size={18} /></>}</button>}
           </div>
         </form>
@@ -189,7 +195,7 @@ function Finished({ state, onRefresh, refreshing }) {
   const FLAG_TEXT = { green: 'Correct', red: 'Incorrect', amber: 'Being checked', none: 'Not marked' };
   return (
     <div className="assess acc acc-finished">
-      <TopBar />
+      <TopBar><Link to="/assessment-centre/join">Join another assessment</Link></TopBar>
       <div className="acc-card acc-done">
         <CircleCheck size={44} className="acc-ok" />
         <h1>Your answers have been submitted</h1>
