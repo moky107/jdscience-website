@@ -20,14 +20,15 @@ Every answer receives a suggested mark. Multiple choice is green or red; numeric
 
 ### Storage modes
 
-The API checks Supabase when it starts (GET /api/assessment-centre?action=config shows the mode):
+GET /api/assessment-centre?action=config shows the mode in use:
 
-- **supabase**: the migration is applied and the service key works. This is the normal mode.
-- **preview**: on preview deployments only, when Supabase cannot be used (for example the project is over its quota or the migration has not been applied), data is kept in a single test file in R2 (assessments/preview-data/centre.json) with separate test teacher accounts. A banner explains this. Nothing carries over to the real database.
+- **r2**: the production default while the Supabase project is restricted (December 2026). Teacher accounts, assessments and submissions are kept in one JSON file in R2 (assessments/centre-data/centre.json), and papers and mark schemes sit under assessments/ as usual. Teachers sign up with an email address and password, stored as a salted scrypt hash. Writes use ETag checks with retries, so several learners can save at the same time. There is no password-reset email in this mode.
+- **supabase**: Supabase Auth plus the tables from the migration. Production only uses it when ASSESSMENT_CENTRE_STORE=supabase (or auto) is set in Vercel. Data in the r2 file is not copied into Supabase automatically, so plan that move before switching.
+- **preview**: on preview deployments, when Supabase cannot be used, data is kept in a separate test file in R2 (assessments/preview-data/centre.json) with test teacher accounts. A banner explains this. Nothing in it reaches production.
 - **local**: on a developer’s computer (npm run dev), data is kept in .assessment-centre-local/, which is ignored by git.
-- **unavailable**: production without a working database shows a clear message instead of failing silently.
+- **unavailable**: a clear message is shown when the required storage (R2, or Supabase when forced) is not configured.
 
-Optional variables: ASSESSMENT_CENTRE_STORE (local, preview or supabase) forces a mode, ASSESSMENT_CENTRE_SECRET sets the signing secret for test accounts, and ASSESSMENT_CENTRE_LOCAL_DIR changes the local data folder.
+Optional variables: ASSESSMENT_CENTRE_STORE (or ASSESSMENT_CENTRE_BACKEND) forces a mode: local, r2, preview, supabase, or auto (Supabase when reachable, otherwise R2). ASSESSMENT_CENTRE_SECRET sets the signing secret for teacher sessions in r2, preview and local modes. By default the secret is derived from the R2 secret key, so rotating that key signs everyone out. ASSESSMENT_CENTRE_LOCAL_DIR changes the local data folder.
 
 ### Not yet included
 
