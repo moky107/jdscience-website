@@ -7,7 +7,7 @@ import {
 import '../assessment/assessment.css';
 import './centre.css';
 import { call, currentTeacher, getConfig, onTeacherChange, signIn, signOut, signUp, formatDateTime } from './api.js';
-import { normaliseCode, typeLabel } from './marking.js';
+import { availability, normaliseCode, typeLabel } from './marking.js';
 import CreateAssessment from './CreateAssessment.jsx';
 import Results from './Results.jsx';
 import { Join, Sit } from './Learner.jsx';
@@ -44,6 +44,12 @@ export function SharePanel({ assessment, onClose }) {
   const [qr, setQr] = useState('');
   const [copied, setCopied] = useState('');
   const [big, setBig] = useState(false);
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  const status = availability(assessment, now);
   const link = joinLink(assessment.access_code);
   useEffect(() => { QRCode.toDataURL(link, { width: 480, margin: 1, color: { dark: '#0b3d3a', light: '#ffffff' } }).then(setQr); }, [link]);
   const copy = (value, what) => navigator.clipboard?.writeText(value).then(() => { setCopied(what); setTimeout(() => setCopied(''), 1800); });
@@ -51,6 +57,14 @@ export function SharePanel({ assessment, onClose }) {
     <div className="acc-share">
       {onClose && <button className="acc-icon acc-close" onClick={onClose} aria-label="Close"><X size={18} /></button>}
       <div>
+        <p role="status">
+          <strong>{STATUS_LABEL[status]}</strong>{' '}
+          {status === 'scheduled' && <> · Opens {formatDateTime(assessment.start_time)}</>}
+          {status === 'open' && <> · Closes {formatDateTime(assessment.end_time)}</>}
+          {status === 'closed' && <> · Closed {formatDateTime(assessment.end_time)}</>}
+          {status === 'archived' ? ' · Restore this assessment before sharing.' :
+            <> · <Link to={`/assessment-centre/edit/${assessment.id}`}>Edit times</Link></>}
+        </p>
         <small className="acc-eyebrow">Access code</small>
         <div className="acc-code" aria-label={`Access code ${assessment.access_code.split('').join(' ')}`}>{assessment.access_code}</div>
         <p>Learners go to <b>{location.host}/assessment-centre/join</b> and enter this code, or scan the QR code.</p>

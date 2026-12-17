@@ -119,6 +119,7 @@ export default function CreateAssessment({ id }) {
     if (!id && !paper) return setError('Please upload the question paper.');
     const startMs = Date.parse(form.start), endMs = Date.parse(form.end);
     if (!(endMs > startMs)) return setError('The finish time must be after the start time.');
+    if (!id && endMs <= Date.now()) return setError('Choose a finish time in the future so learners can join.');
     const parsedBoundaries = parseBoundaries(boundaries);
     const body = {
       title: form.title, type: form.type, subject: form.subject, qualification: form.qualification,
@@ -144,7 +145,7 @@ export default function CreateAssessment({ id }) {
         <TopBar />
         <div className="acc-card acc-created">
           <h1><CircleCheck className="acc-ok" size={28} /> Assessment created</h1>
-          <p><b>{created.title}</b> is ready. Share the code or QR code with your learners.</p>
+          <p><b>{created.title}</b> has been saved.</p>
           <SharePanel assessment={created} />
           <div className="acc-actions">
             <button className="primary" onClick={() => go('/assessment-centre')}>Go to My Assessments</button>

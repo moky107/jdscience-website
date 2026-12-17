@@ -220,6 +220,7 @@ async function list({ store, teacher }) {
 
 async function create({ store, teacher, body }) {
   const fields = await checkFiles(store, assessmentFields(body, teacher));
+  if (Date.parse(fields.end_time) <= Date.now()) fail('Choose a finish time in the future so learners can join.');
   if (Date.parse(fields.end_time) <= Date.parse(fields.start_time)) fail('The finish time must be after the start time.');
   const questions = questionRows(body.questions);
   let assessment;

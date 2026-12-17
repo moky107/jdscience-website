@@ -42,6 +42,9 @@ test('teacher to learner to results, end to end (local store)', async () => {
   ];
   const base = { title: 'Photosynthesis quiz', type: 'end_of_topic', subject: 'Biology', qualification: 'GCSE', exam_board: 'AQA', results_release: 'immediately', questions };
   assert.equal((await call('create', { method: 'POST', token, body: { ...base, start_time: iso(-60000), end_time: iso(-120000) } })).status, 400);
+  const expired = await call('create', { method: 'POST', token, body: { ...base, start_time: iso(-120000), end_time: iso(-60000) } });
+  assert.equal(expired.status, 400);
+  assert.match(expired.body.error, /future/);
   const created = await call('create', { method: 'POST', token, body: { ...base, start_time: iso(-60000), end_time: iso(3600000), duration_minutes: 30, paper: { key: up.body.key, name: 'paper.pdf', type: 'application/pdf' } } });
   assert.equal(created.status, 200, JSON.stringify(created.body));
   const { assessment } = created.body;
