@@ -1,3 +1,4 @@
+import {AssignmentResults} from './Assignment.jsx';
 import Paper from './Paper.jsx';
 import {unpack} from './response.js';
 import React, { useEffect, useMemo, useState } from 'react';
@@ -196,6 +197,7 @@ export default function Results({ id }) {
 
   if (!data) return <div className="assess acc"><TopBar /><Link to="/assessment-centre" className="acc-back"><ArrowLeft size={16} />My Assessments</Link><Notice tone="error">{error}</Notice>{!error && <p className="acc-muted">Loading results…</p>}</div>;
   const { assessment: a, stats } = data;
+  if(a.type==='assignment')return <AssignmentResults data={data} refresh={load} openFile={openFile} select={setSelected} current={current} error={error}/>;
   const releasedNow = a.results_release === 'immediately' || (a.results_release === 'after_deadline' && a.availability === 'closed') || a.results_released;
 
   return (

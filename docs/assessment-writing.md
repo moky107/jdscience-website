@@ -27,3 +27,11 @@ Review each proposed score, evidence and feedback. Applying an AI suggestion sav
 Run `node tests/assessment-biology.test.js` for an isolated test using the repository's Pearson June 2023 BTEC Unit 1 biology paper and scheme. The default run simulates the provider. It verifies uploading, saving, submitting, missing-key handling, teacher approval, release and feedback. The expected marks for question 1 are 2, 2 and 0. The simulated total of 4/5 tests the application only.
 
 With an authorised server key in the environment and permission to process these materials, run `JD_LIVE_BIOLOGY=1 node tests/assessment-biology.test.js` to send the two documents with synthetic responses to OpenAI directly or via Vercel AI Gateway. This uses billable API access. The live run checks the returned marks against the same reference and fails on discrepancies. It does not modify the production database. Check feedback quality and use additional papers before relying on it.
+
+## General assignments
+
+Choose General assignment, upload the learner-facing brief and criteria separately (PDF or DOCX), enter the instructions and set a deadline. Share the join code. Students submit one final PDF or DOCX up to 4 MB. They should bookmark the submission page and use the same browser to check feedback.
+
+Open View results, select the learner and open their work. Choose Generate developmental feedback and confirm permission to process the three files. Check the suggested evidence, edit the draft and choose Release feedback for this learner. A saved draft never replaces released feedback until explicitly released. Use Withdraw feedback to hide the published version. This workflow does not calculate an exam grade.
+
+R2 requires no schema change. For Supabase apply 20261219_assignment_feedback.sql after the answer booklet migration. Run node tests/assessment-assignment.test.js for an isolated mock test. JD_LIVE_ASSIGNMENT=1 enables a billable test with synthetic documents.

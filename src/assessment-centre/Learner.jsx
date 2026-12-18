@@ -1,3 +1,4 @@
+import {AssignmentUpload} from './Assignment.jsx';
 import WordPaper from './WordPaper.jsx';
 import Paper from './Paper.jsx';
 import {hasWork,pack,unpack} from './response.js';
@@ -26,7 +27,7 @@ function AssessmentFacts({ a }) {
       <li><FileText size={15} />{typeLabel(a.type)}{a.subject ? ` · ${a.subject}` : ''}{a.qualification ? ` · ${a.qualification}` : ''}</li>
       <li><Clock size={15} />Open {formatDateTime(a.start_time)} – {formatDateTime(a.end_time)}</li>
       {a.duration_minutes ? <li><Timer size={15} />{plural(a.duration_minutes, 'minute')} once you start</li> : null}
-      <li><CircleCheck size={15} />{plural(a.question_count || 0, 'question')} · {plural(Number(a.total_marks) || 0, 'mark')}</li>
+      <li><CircleCheck size={15} />{a.type==='assignment'?'One file · Written feedback':<>{plural(a.question_count || 0, 'question')} · {plural(Number(a.total_marks) || 0, 'mark')}</>}</li>
     </ul>
   );
 }
@@ -106,7 +107,7 @@ export function Join({ initialCode }) {
             {a.exam_mode && <Notice>Supervised exam. Paste and drop are disabled. Your teacher can see how often you hide this tab. Tell your teacher about accidental interruptions.</Notice>}
             <div className="acc-terms">
               <h2>Assessment terms</h2>
-              <ul>{TERMS.map(t => <li key={t}>{t}</li>)}</ul>
+              <ul>{(a.type==='assignment'?[TERMS[0],'I will follow the brief and submit my own PDF or DOCX. My teacher may use AI to review my work and will approve feedback before release.']:TERMS).map(t => <li key={t}>{t}</li>)}</ul>
               <label className="acc-check"><input type="checkbox" checked={agreed} onChange={e => setAgreed(e.target.checked)} /> I have read and accept these terms</label>
             </div>
             {a.duration_minutes ? <p className="acc-muted acc-small">Your {plural(a.duration_minutes, 'minute')} start as soon as you press Start.</p> : null}
@@ -363,7 +364,7 @@ export function Sit({ id }) {
   const submitRef = useRef(submit);
   submitRef.current = submit;
 
-  const inProgress = state?.submission.status === 'in_progress';
+  const inProgress = state?.assessment.type!=='assignment' && state?.submission.status === 'in_progress';
   const deadline = state ? Date.parse(state.submission.deadline) : 0;
   const remaining = deadline - (now + offset.current);
 
@@ -410,6 +411,7 @@ export function Sit({ id }) {
     );
   }
   if (!state) return <div className="assess acc"><TopBar /><p className="acc-muted">Loading your assessment…</p></div>;
+  if(state.assessment.type==='assignment')return <AssignmentUpload state={state} token={token} paper={paper} refresh={load} apply={apply}/>;
   if (!inProgress) return <Finished state={state} refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await load(); setRefreshing(false); }} />;
 
   const { assessment, questions, submission } = state;

@@ -10,6 +10,7 @@ import {
 } from './marking.js';
 
 const TYPE_HINTS = {
+  assignment: 'Learners upload work for written feedback against your criteria',
   exam: 'Timed, formal conditions', homework: 'Completed at home by a deadline', end_of_topic: 'Check learning at the end of a unit',
   plenary: 'Quick check at the end of a lesson', afl: 'Assessment for learning during teaching', worksheet: 'Practice questions and tasks',
 };
@@ -81,12 +82,15 @@ export default function CreateAssessment({ id }) {
   const [error, setError] = useState('');
   const [created, setCreated] = useState(null);
   const [loading, setLoading] = useState(!!id);
+  const assignment=form.type==='assignment';
+  const [instructions,setInstructions]=useState('');
   const set = key => e => setForm(f => ({ ...f, [key]: e.target.value }));
 
   useEffect(() => {
     if (!id) return;
     call('get', { teacher: true, query: { id } }).then(({ assessment: a, questions: qs, started }) => {
       setStarted(!!started);
+      if(a.type==='assignment')setInstructions(qs[0]?.prompt || '');
       const known = EXAM_BOARDS.includes(a.exam_board || '');
       setForm({
         exam_mode: !!a.exam_mode, type: a.type, title: a.title, subject: a.subject || '', qualification: a.qualification || '', exam_board: known ? a.exam_board : (a.exam_board ? 'Other' : ''),
@@ -126,7 +130,8 @@ export default function CreateAssessment({ id }) {
   async function submit(e) {
     e.preventDefault();
     setError('');
-    if (pending) return setError('Review the answer booklet draft in section 3 first.');
+    if(assignment && (![paper,scheme].every(f=>/\.(pdf|docx)$/i.test(f?.name)) || !instructions.trim()))return setError('Enter instructions and upload both the brief and criteria as PDF or DOCX.');
+    if (!assignment && pending) return setError('Review the answer booklet draft in section 3 first.');
     if (!id && !paper) return setError('Please upload the question paper.');
     const startMs = Date.parse(form.start), endMs = Date.parse(form.end);
     if (!(endMs > startMs)) return setError('The finish time must be after the start time.');
@@ -138,6 +143,8 @@ export default function CreateAssessment({ id }) {
       duration_minutes: form.duration === '' ? null : Number(form.duration), results_release: form.results_release,
       grade_boundaries: parsedBoundaries, questions: questions.map(q => ({ ...q, marks_available: Number(q.marks_available), tolerance: Number(q.tolerance) || 0 })),
     };
+    if(assignment)Object.assign(body,{duration_minutes:null,results_release:'teacher',grade_boundaries:null,exam_mode:false,
+      questions:[{id:questions[0]?.id,question_number:'1',question_type:'extended',marks_available:0,prompt:instructions}]});
     if (paper && !paper.existing) body.paper = paper;
     if (scheme === null && id) body.mark_scheme = null;
     else if (scheme && !scheme.existing) body.mark_scheme = scheme;
@@ -178,7 +185,7 @@ export default function CreateAssessment({ id }) {
             <div className="acc-types" role="radiogroup" aria-label="Type of assessment">
               {ASSESSMENT_TYPES.map(([value, label]) => (
                 <label key={value} className={`acc-type${form.type === value ? ' acc-selected' : ''}`}>
-                  <input type="radio" name="type" value={value} checked={form.type === value} onChange={set('type')} />
+                  <input type="radio" name="type" disabled={!!id && (assignment || value==="assignment")} value={value} checked={form.type === value} onChange={set('type')} />
                   <b>{label}</b><span>{TYPE_HINTS[value]}</span>
                 </label>
               ))}
@@ -201,6 +208,20 @@ export default function CreateAssessment({ id }) {
             <datalist id="acc-subjects">{['Biology', 'Chemistry', 'Physics', 'Combined Science', 'Applied Science', 'Mathematics', 'English Language', 'English Literature', 'History', 'Geography', 'Psychology', 'Sociology', 'Computer Science', 'Business', 'Health and Social Care', 'Religious Studies', 'Modern Foreign Languages'].map(s => <option key={s} value={s} />)}</datalist>
           </div>
 
+          {assignment ? <section className="acc-card">
+            <h2>3. Assignment and assessment criteria</h2>
+            <p>Both documents are visible to students. Use PDF or DOCX. Keep confidential marking notes out of these files.</p>
+            {started?<p>Brief and criteria locked after the first learner joined.</p>:<div className="acc-grid2">
+              <DropZone label="Assignment brief" required hint="What students must produce" value={paper} onChange={setPaper}/>
+              <DropZone label="Assessment criteria" required hint="Include criterion codes and descriptors" value={scheme} onChange={setScheme}/>
+            </div>}
+            <label>Teacher instructions (visible to learners)<textarea required disabled={started} rows={5} value={instructions} maxLength={5000} onChange={e=>setInstructions(e.target.value)} placeholder="Describe the task, evidence required and any particular focus for feedback."/></label>
+            <div className="acc-grid2">
+              <label>Available from<input required type="datetime-local" value={form.start} onChange={set('start')}/></label>
+              <label>Submission deadline<input required type="datetime-local" value={form.end} onChange={set('end')}/></label>
+            </div>
+            <p>Each learner submits a single PDF or DOCX up to 4 MB. In Results, select the learner to generate, edit and release developmental feedback.</p>
+          </section> : <>
           <div className="acc-card">
             <h2>3. Question paper and mark scheme</h2>
             <p className="acc-muted">PDF works best. Word documents (DOC, DOCX) and images (PNG, JPG) are also accepted, up to 30 MB.</p>
@@ -292,9 +313,10 @@ export default function CreateAssessment({ id }) {
             <textarea rows={2} value={boundaries} onChange={e => { setBoundaries(e.target.value); setBoundariesEdited(true); }} />
           </details>
 
+          </>}
           <Notice tone="error">{error}</Notice>
           <div className="acc-submit">
-            <button className="primary acc-big" disabled={busy || pending}><FileText size={18} />{busy ? 'Saving…' : id ? 'Save changes' : 'Create assessment'}</button>
+            <button className="primary acc-big" disabled={busy || (!assignment && pending)}><FileText size={18} />{busy ? 'Saving…' : id ? 'Save changes' : 'Create assessment'}</button>
             <span className="acc-muted acc-small">{id ? 'Unreviewed answers are re-marked with your changes.' : 'A six-character access code and QR code will be created.'}</span>
           </div>
         </form>

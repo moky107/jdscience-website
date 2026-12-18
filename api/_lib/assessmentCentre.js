@@ -129,7 +129,7 @@ async function finalise(store, assessment, questions, submission, auto, atTime =
   return row || (await store.db.select('submissions', { id: submission.id }))[0];
 }
 
-const overdue = (assessment, submission, at = Date.now()) => submission.status === 'in_progress' && at > deadlineFor(assessment, submission.started_at) + GRACE_MS;
+const overdue = (assessment, submission, at = Date.now()) => assessment.type!=='assignment' && submission.status === 'in_progress' && at > deadlineFor(assessment, submission.started_at) + GRACE_MS;
 
 // ------------------------------------------------------------------ validation
 function assessmentFields(body, teacher, partial = false) {
@@ -239,10 +239,58 @@ async function list({ store, teacher }) {
   };
 }
 
+function checkAssignment(a,questions) {
+  if(a.type!=='assignment')return;
+  for(const kind of ['paper','mark_scheme']){
+    if(!a[kind+'_url'] || !/\.(pdf|docx)$/i.test(a[kind+'_url']))fail('Upload the brief and criteria as PDF or DOCX.');
+  }
+  if(questions.length!==1 || !questions[0].prompt)fail('Enter the assignment instructions.');
+  if(a.exam_mode || a.duration_minutes || a.results_release!=='teacher')fail('Assignments use a deadline and teacher approval.');
+}
+
+async function submitWork({store,req,query}) {
+  const token=String(req.headers.authorization || '').replace(/^Bearer /i,'');
+  const {assessment,submission,questions}=await learner(store,query.s,token);
+  if(assessment.type!=='assignment' || submission.status!=='in_progress' || availability(assessment)!=='open')
+    fail('This assignment is no longer accepting work.',409);
+  const bytes=await rawBody(req,4000000);
+  const ext=String(query.ext);
+  if(!bytes.length || bytes.length>4000000)fail('Choose a non-empty file up to 4 MB.');
+  if(ext==='docx'){
+    const {unzipSync}=await import('fflate');
+    let valid=false;
+    try {
+      valid=!!unzipSync(bytes,{filter:f=>f.name==='word/document.xml' && f.originalSize<10000000})['word/document.xml']?.length;
+    } catch { /* reject malformed documents */ }
+    if(!valid)fail('Choose a valid DOCX document or save it as PDF.');
+  }else if(ext!=='pdf' || bytes.subarray(0,5).toString()!=='%PDF-')fail('Upload a PDF or DOCX file.');
+  const key='assessments/work/'+submission.id+'/'+randomUUID()+'.'+ext;
+  await store.blobs.put(key,bytes,'application/octet-stream');
+  const [saved]=await store.db.update('submissions',{id:submission.id,status:'in_progress'},{
+    work_key:key,status:'submitted',submitted_at:new Date().toISOString()
+  });
+  if(!saved){await store.blobs.remove(key);fail('Your work has already been submitted.',409)}
+  return learnerState(store,assessment,questions,saved);
+}
+
+async function assignmentReview({store,teacher,body}){
+  const a=await owned(store,teacher,body.id);
+  if(a.type!=='assignment' || !uuidPattern.test(String(body.submission_id)))fail('Invalid assignment.');
+  const [s]=await store.db.select('submissions',{id:body.submission_id,assessment_id:a.id});
+  if(!s?.work_key)fail('No work submitted.',404);
+  if(body.operation==='open')return {url:await store.blobs.getUrl(s.work_key,{name:'submission.'+s.work_key.split('.').pop(),seconds:600})};
+  const feedback=text(body.feedback,3000,'feedback',body.operation!=='withdraw');
+  const patch=body.operation==='withdraw'?{released_feedback:null}:body.operation==='publish'?
+    {released_feedback:feedback,feedback_draft:feedback}:{feedback_draft:feedback};
+  await store.db.update('submissions',{id:s.id},patch);
+  return patch;
+}
+
 async function create({ store, teacher, body }) {
   const fields = await checkFiles(store, assessmentFields(body, teacher));
   if (Date.parse(fields.end_time) <= Date.parse(fields.start_time)) fail('The finish time must be after the start time.');
   const questions = questionRows(body.questions);
+  checkAssignment(fields,questions);
   let assessment;
   for (let attempt = 0; !assessment; attempt++) {
     try {
@@ -271,6 +319,11 @@ async function update({ store, teacher, body }) {
   if (Date.parse(end) <= Date.parse(start)) fail('The finish time must be after the start time.');
   let questions = await questionsOf(store, assessment.id);
   const started = (await store.db.select('submissions', { assessment_id: assessment.id }, { columns: 'id' })).length > 0;
+  if(fields.type && (fields.type==='assignment')!==(assessment.type==='assignment'))fail('Create a new assessment to switch assignment mode.');
+  if(assessment.type==='assignment'){
+    checkAssignment({...assessment,...fields},body.questions?questionRows(body.questions):questions);
+    if(started && fields.mark_scheme_url!==undefined && fields.mark_scheme_url!==assessment.mark_scheme_url)fail('Criteria are locked after learners join.',409);
+  }
   if (started && fields.paper_url !== undefined && fields.paper_url !== assessment.paper_url) fail('The original paper is locked after a learner starts.', 409);
   if (started && fields.exam_mode !== undefined && fields.exam_mode !== !!assessment.exam_mode) fail('Exam mode cannot change after a learner starts.', 409);
   if (body.questions !== undefined) {
@@ -297,6 +350,7 @@ async function update({ store, teacher, body }) {
 
 /** Re-marks answers the teacher has not reviewed, then refreshes every learner's totals. */
 async function remarkAll(store, assessment, questions) {
+  if(assessment.type==='assignment')return;
   const subs = await store.db.select('submissions', { assessment_id: assessment.id });
   const answers = await store.db.select('submission_answers', {}, { in: ['submission_id', subs.map(s => s.id)] });
   const byId = new Map(questions.map(q => [q.id, q]));
@@ -308,7 +362,9 @@ async function remarkAll(store, assessment, questions) {
 
 async function remove({ store, teacher, body }) {
   const assessment = await owned(store, teacher, body.id);
+  const work=assessment.type==='assignment'?await store.db.select('submissions',{assessment_id:assessment.id}):[];
   await store.db.remove('assessments', { id: assessment.id, teacher_id: teacher.id });
+  for(const s of work)if(s.work_key)await store.blobs.remove(s.work_key);
   for (const key of [assessment.paper_url, assessment.mark_scheme_url]) if (key) await store.blobs?.remove(blobKey(key));
   return { ok: true };
 }
@@ -356,6 +412,19 @@ async function suggestMarks({store,teacher,body}) {
     return {bytes,name:assessment[kind+'_name']};
   }
   const questions=await questionsOf(store,assessment.id);
+  if(assessment.type==='assignment'){
+    if(!submission.work_key)fail('No assignment uploaded.');
+    const {develop}=await import('./schemeGrader.js');
+    const work={name:'submission.'+submission.work_key.split('.').pop()};
+    const source=store.blobs.open?await store.blobs.open(submission.work_key):null;
+    if(source && !source.ok)fail('Unable to read submitted work.',502);
+    work.bytes=source?Buffer.from(await source.arrayBuffer()):store.blobs.read(submission.work_key);
+    const brief=await read('paper'), criteria=await read('mark_scheme');
+    if(brief.bytes.length+criteria.bytes.length+work.bytes.length>45000000)fail('Combined files exceed 45 MB.');
+    const feedback_draft=await develop({brief,criteria,work,instructions:questions[0].prompt,...provider});
+    await store.db.update('submissions',{id:submission.id},{feedback_draft});
+    return {feedback_draft};
+  }
   const answers=await store.db.select('submission_answers',{submission_id:submission.id});
   const {grade}=await import('./schemeGrader.js');
   return {suggestions:await grade({paper:await read('paper'),scheme:await read('mark_scheme'),questions,answers,...provider})};
@@ -491,7 +560,8 @@ async function learnerState(store, assessment, questions, submission) {
       submitted_at: submission.submitted_at, last_saved_at: submission.last_saved_at, deadline: new Date(deadlineFor(assessment, submission.started_at)).toISOString(),
     },
     server_time: new Date().toISOString(),
-    result: visible ? {
+    ...(assessment.type==='assignment'?{feedback:submission.released_feedback || null}:{}),
+    result: visible && assessment.type!=='assignment' ? {
       total: submission.total_mark, available: assessment.total_marks, percentage: submission.percentage, grade: submission.grade,
       provisional: (submission.flagged_count || 0) > 0,
       marks: Object.fromEntries(answers.map(a => [a.question_id, { mark: markOf(a), flag: a.flag_status, reviewed: a.teacher_reviewed, note: a.teacher_note || null }])),
@@ -525,6 +595,7 @@ function activity(assessment, submission, body) {
 
 async function save({ store, body }) {
   let { submission, assessment, questions } = await learner(store, body.s, body.t);
+  if(assessment.type==='assignment')fail('Upload your assignment file instead.');
   if (submission.status !== 'in_progress') return { status: submission.status };
   if (overdue(assessment, submission)) {
     submission = await finalise(store, assessment, questions, submission, true);
@@ -538,6 +609,7 @@ async function save({ store, body }) {
 
 async function submit({ store, body }) {
   let { submission, assessment, questions } = await learner(store, body.s, body.t);
+  if(assessment.type==='assignment')fail('Upload your assignment file instead.');
   if (submission.status === 'in_progress') {
     const counts = activity(assessment, submission, body);
     if (counts.tab_exits > (submission.tab_exits || 0)) await store.db.update('submissions', { id: submission.id }, counts);
@@ -575,10 +647,12 @@ export async function blob({ store, query, req, res }) {
 
 async function paper({ store, query }) {
   const { assessment } = await learner(store, query.s, query.t);
-  return fileLink(store, assessment, 'paper');
+  return fileLink(store, assessment, assessment.type==='assignment' && query.criteria==='1'?'mark_scheme':'paper');
 }
 
 const ACTIONS = {
+  'submit-work': {method:'POST',raw:true,run:submitWork},
+  'assignment-review': {method:'POST',teacher:true,run:assignmentReview},
   'suggest-marks': { method: 'POST', teacher: true, run: suggestMarks },
   signup: { method: 'POST', run: signup },
   signin: { method: 'POST', run: signin },

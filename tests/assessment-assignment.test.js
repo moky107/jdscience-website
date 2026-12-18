@@ -1,0 +1,96 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+const dir = fs.mkdtempSync(path.join(process.env.TMPDIR || os.tmpdir(), 'ac-api-'));
+process.env.ASSESSMENT_CENTRE_STORE = 'local';
+process.env.ASSESSMENT_CENTRE_LOCAL_DIR = dir;
+const { default: handler } = await import('../api/_lib/assessmentCentre.js');
+
+async function call(action, { method = 'GET', query = {}, body, token, raw } = {}) {
+  const req = { method, query: { action, ...query }, headers: token ? { authorization: `Bearer ${token}` } : {}, body: raw ?? body };
+  const res = { statusCode: 0, headers: {}, setHeader(k, v) { this.headers[k] = v; }, end(v) { this.raw = v; } };
+  await handler(req, res);
+  let json = null;
+  try { json = JSON.parse(res.raw); } catch { /* binary */ }
+  return { status: res.statusCode, body: json, res };
+}
+
+const iso = ms => new Date(Date.now() + ms).toISOString();
+import {PDFDocument} from 'pdf-lib';
+async function pdf(lines){
+  const doc=await PDFDocument.create(),page=doc.addPage();
+  lines.forEach((line,i)=>page.drawText(line,{x:30,y:750-i*20,size:12}));
+  return Buffer.from(await doc.save());
+}
+test('assignment upload, teacher-only feedback and individual release',async ctx=>{
+  const live=process.env.JD_LIVE_ASSIGNMENT==='1';
+  const key=process.env.OPENAI_API_KEY;
+  ctx.after(()=>{
+    if(key)process.env.OPENAI_API_KEY=key;else delete process.env.OPENAI_API_KEY;
+    fs.rmSync(dir,{recursive:true,force:true});
+  });
+  const account=async email=>(await call('signup',{method:'POST',body:{email,name:'Demo teacher',password:'example-only-password'}})).body.token;
+  const token=await account('course@example.org'),other=await account('other@example.org');
+  async function upload(name,lines){
+    const query={name,type:'application/pdf'};
+    const r=await call('upload',{method:'POST',token,query,raw:await pdf(lines)});
+    assert.equal(r.status,200);
+    return {...query,key:r.body.key};
+  }
+  const paper=await upload('brief.pdf',['Describe how temperature affects enzymes and explain the results of the investigation.']);
+  const mark_scheme=await upload('criteria.pdf',['P1 Describe a pattern using at least two measurements.','M1 Explain the fall in activity above the optimum in terms of active site shape.']);
+  const body={title:'Enzyme investigation',start_time:iso(-60000),end_time:iso(3600000),type:'assignment',results_release:'teacher',paper,mark_scheme,
+    questions:[{question_type:'extended',question_number:'1',marks_available:0,prompt:'Use the criterion codes. Focus on the difference between describing and explaining.'}]};
+  const post=(action,body,auth=token)=>call(action,{method:'POST',token:auth,body});
+  assert.equal((await post('create',{...body,mark_scheme:null})).status,400);
+  const created=await post('create',body);
+  assert.equal(created.status,200,JSON.stringify(created.body));
+  const {id,access_code:code}=created.body.assessment;
+  const {submission_id:s,token:t}=(await post('join',{code,name:'Synthetic learner',agreed:true},null)).body;
+  const sit=async()=> (await call('sit',{query:{s,t}})).body;
+  const work=await pdf(['At 20 C the enzyme produced 3 ml of gas per minute. At 37 C it produced 8 ml.','At 65 C it produced 1 ml. The rate rose to 37 C, then fell.']);
+  const send=(raw,auth=t)=>call('submit-work',{method:'POST',token:auth,raw,query:{s,ext:'pdf'}});
+  assert.equal((await send(work,'wrong')).status,401);
+  assert.equal((await send(Buffer.from('not pdf'))).status,400);
+  assert.equal((await post('submit',{s,t},null)).status,400);
+  const sent=await send(work);
+  assert.equal(sent.status,200,JSON.stringify(sent.body));
+  assert.equal(sent.body.submission.status,'submitted');
+  assert.equal((await send(work)).status,409);
+  const req={id,submission_id:s,consent:true};
+  assert.equal((await post('suggest-marks',req,other)).status,404);
+  assert.equal((await post('assignment-review',{...req,operation:'open'},other)).status,404);
+  const opened=await post('assignment-review',{...req,operation:'open'});
+  const query=Object.fromEntries(new URL(opened.body.url,'https://example.org').searchParams);
+  assert.deepEqual((await call('blob',{query})).res.raw,work);
+  if(!live){
+    process.env.OPENAI_API_KEY='mock-only';
+    ctx.mock.method(globalThis,'fetch',async(url,options)=>{
+      const input=JSON.parse(options.body).input[0].content;
+      assert.equal(input.filter(c=>c.type==='input_file').length,3);
+      assert.ok(!options.body.includes('Synthetic learner'));
+      assert.ok(input.at(-1).file_data.endsWith(work.toString('base64')));
+      assert.match(input[0].text,/describing and explaining/);
+      const paragraphs=['For P1 your 3 ml and 8 ml results show the rise clearly.','For M1 explain how temperature changes the active site.'];
+      return {ok:true,json:async()=>({status:'completed',output:[{content:[{type:'output_text',text:JSON.stringify({paragraphs})}]}]})};
+    });
+  }
+  const draft=await post('suggest-marks',req);
+  assert.equal(draft.status,200,JSON.stringify(draft.body));
+  const feedback=draft.body.feedback_draft;
+  assert.match(feedback,/P1/i);assert.match(feedback,/M1/i);
+  assert.ok(feedback.split('\n\n').length<=2);
+  if(live)ctx.diagnostic(feedback);
+  assert.equal((await sit()).feedback,null);
+  assert.equal((await sit()).result,null);
+  assert.equal((await post('assignment-review',{...req,operation:'publish',feedback},other)).status,404);
+  await post('assignment-review',{...req,operation:'publish',feedback});
+  assert.equal((await sit()).feedback,feedback);
+  await post('assignment-review',{...req,operation:'save',feedback:'Unapproved edit'});
+  assert.equal((await sit()).feedback,feedback);
+  await post('assignment-review',{...req,operation:'withdraw'});
+  assert.equal((await sit()).feedback,null);
+});
