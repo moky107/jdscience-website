@@ -319,3 +319,9 @@ h1 .acc-badge { font-size:13px; margin-left:6px; letter-spacing:0 }
 .acc-sheet span, .assess.acc .acc-sheet textarea { position:absolute; margin:0; padding:2px; min-height:0; box-sizing:border-box; resize:none; font:15px/1.25 sans-serif; background:#effffcde; border:1.5px solid #008673; color:#0c3340; border-radius:3px }
 .acc-sheet span { pointer-events:none; background:#abebdba8 }
 .acc-sheet span:last-child { border-style:dashed }
+.paper-tools { display:flex; gap:5px; align-items:center; flex-wrap:wrap; padding:7px; background:#eef6fa }
+.assess .paper-tools select { width:auto; max-width:155px }
+.assess .paper-tools button[aria-pressed=true] { background:#12505c; color:white }
+.paper-page { position:relative; container-type:inline-size }
+.assess .paper-page textarea { position:absolute; width:31%; height:3%; min-height:0; resize:none; padding:2px; font:2cqw/1.2 sans-serif; color:#0047b3; background:#ffffffe0; border:1px dashed #5582ae }
+.assess .paper-page textarea:focus { z-index:2; background:white }

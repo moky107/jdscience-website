@@ -1,0 +1,29 @@
+# JDScience Assessment Centre
+
+## Set up
+
+Apply the patch to the JDScience website at 41016c1. Install dependencies with npm install. For Supabase, apply supabase/migrations/20261218_answer_booklets.sql after the original Assessment Centre migration. The local and object stores use the existing answer records.
+
+Vercel previews use the deployment identity for AI Gateway. For production set ASSESSMENT_AI_GATEWAY=1 to use Vercel OIDC or set AI_GATEWAY_API_KEY on the server. A server-only OPENAI_API_KEY takes priority and calls OpenAI directly. Never set a VITE-prefixed key. The optional ASSESSMENT_MARKING_MODEL defaults to gpt-4.1 and needs Responses API file, vision and structured output support. Allow up to 50 seconds for the provider response. Check account limits, school permissions, server access controls and spend limits before use. No candidate data is needed for the automated tests.
+
+Run node --test tests/assessment*.test.js and npm run build. Before rollout try a synthetic PDF with a graph and known scores. Compare the AI suggestions with a teacher's marks and confirm the feedback visible after release. Use a PDF for schemes with diagrams because Word files may be processed as text only.
+
+## Create and sit
+
+Use one row per part with its exact question label and maximum mark. Choose teacher-controlled release to avoid showing provisional rule-based scores before review. Check sub-question labels manually. Keep the paper and labels unchanged after the first student starts.
+
+For PDFs select the question in the toolbar, then Type and tap a position, or Draw with a mouse, stylus or finger. Scroll mode lets you pan. Undo removes the last item for the selected question on this page. Work is saved against the question separately from the source PDF. Use the answer panel for long responses. Each part has a 20,000-character limit including drawing coordinates and a 500-item limit. Test long drawings before using this for extended handwriting.
+
+For DOCX start a paragraph with the full label followed by a space, such as 1(a)(ii) Explain the result. The text view places an answer space after the first matching paragraph. Automatic Word numbering, tables and diagrams may need the original view. The original Word viewer uses Microsoft Office Online. Older DOC files use the separate labelled answer panel.
+
+## Mark and release
+
+Open Results, choose a submitted learner and use View annotated paper to check the original work. With a scheme attached, choose Mark with AI using uploaded scheme. Confirm permission to send the documents and responses to OpenAI directly or via Vercel AI Gateway. The request omits the separate learner name and uses store=false. Remove identifying information inside documents and answers before processing. Provider retention policies still apply.
+
+Review each proposed score, evidence and feedback. Applying an AI suggestion saves the score and feedback via the teacher marking route, keeping any existing teacher note. You can edit a mark and feedback manually. Unapplied suggestions only last while the report is open. Missing or uncertain marks require a teacher decision. Release results once checked. AI failure leaves the existing scores intact.
+
+## Verify the integration
+
+Run `node tests/assessment-biology.test.js` for an isolated test using the repository's Pearson June 2023 BTEC Unit 1 biology paper and scheme. The default run simulates the provider. It verifies uploading, saving, submitting, missing-key handling, teacher approval, release and feedback. The expected marks for question 1 are 2, 2 and 0. The simulated total of 4/5 tests the application only.
+
+With an authorised server key in the environment and permission to process these materials, run `JD_LIVE_BIOLOGY=1 node tests/assessment-biology.test.js` to send the two documents with synthetic responses to OpenAI directly or via Vercel AI Gateway. This uses billable API access. The live run checks the returned marks against the same reference and fails on discrepancies. It does not modify the production database. Check feedback quality and use additional papers before relying on it.

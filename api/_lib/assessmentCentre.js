@@ -1,3 +1,4 @@
+import {markingProvider} from './markingProvider.js';
 import { pipeline } from 'node:stream/promises';
 import { Readable } from 'node:stream';
 // /api/assessment-centre?action=... (routed through api/education-posts.js to stay within the function limit)
@@ -337,6 +338,29 @@ async function fileLink(store, assessment, kind) {
   if (!stored || !store.blobs) fail('No file has been uploaded.', 404);
   return { url: await store.blobs.getUrl(blobKey(stored), { type: assessment[`${kind}_mime`], name: assessment[`${kind}_name`] }), name: assessment[`${kind}_name`], mime: assessment[`${kind}_mime`] };
 }
+// Teacher-only suggestions. Nothing is released until a teacher saves a decision.
+async function suggestMarks({store,teacher,body}) {
+  const assessment=await owned(store,teacher,body.id);
+  if(!uuidPattern.test(String(body.submission_id)))fail('Invalid submission.');
+  const [submission]=await store.db.select('submissions',{assessment_id:assessment.id,id:body.submission_id});
+  if(!submission || submission.status==='in_progress')fail('Choose a submitted paper.');
+  if(!assessment.mark_scheme_url || !assessment.paper_url)fail('Upload a question paper and marking scheme first.');
+  if(body.consent!==true)fail('Confirm permission to process this paper.');
+  const provider=markingProvider();
+  if(!provider)fail('AI marking needs a server credential.',503);
+  async function read(kind) {
+    const path=blobKey(assessment[kind+'_url']);
+    const source=store.blobs.open ? await store.blobs.open(path) : null;
+    if(source && !source.ok)fail('Could not retrieve the assessment file.',502);
+    const bytes=source ? Buffer.from(await source.arrayBuffer()) : store.blobs.read(path);
+    return {bytes,name:assessment[kind+'_name']};
+  }
+  const questions=await questionsOf(store,assessment.id);
+  const answers=await store.db.select('submission_answers',{submission_id:submission.id});
+  const {grade}=await import('./schemeGrader.js');
+  return {suggestions:await grade({paper:await read('paper'),scheme:await read('mark_scheme'),questions,answers,...provider})};
+}
+
 async function file({ store, teacher, query }) {
   const assessment = await owned(store, teacher, query.id);
   return fileLink(store, assessment, query.kind === 'mark_scheme' ? 'mark_scheme' : 'paper');
@@ -366,6 +390,8 @@ async function results({ store, teacher, query }) {
   return {
     assessment: { ...assessment, availability: availability(assessment), boundaries: boundariesOf(assessment) },
     questions,
+    markingKeyConfigured: Boolean(markingProvider()),
+    markingGateway: !!markingProvider()?.gateway,
     submissions: subs.map(s => ({ ...s, answers: answers.filter(a => a.submission_id === s.id) })),
     stats: {
       started: subs.length, submitted: done.length, in_progress: subs.length - done.length,
@@ -553,6 +579,7 @@ async function paper({ store, query }) {
 }
 
 const ACTIONS = {
+  'suggest-marks': { method: 'POST', teacher: true, run: suggestMarks },
   signup: { method: 'POST', run: signup },
   signin: { method: 'POST', run: signin },
   me: { method: 'GET', teacher: true, run: ({ teacher }) => ({ teacher }) },

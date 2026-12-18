@@ -34,6 +34,7 @@ test('teacher to learner to results, end to end (local store)', async () => {
   const up = await call('upload', { method: 'POST', token, query: { name: 'paper.pdf', type: 'application/pdf' }, raw: Buffer.from('%PDF-1.4 test') });
   assert.equal(up.status, 200, JSON.stringify(up.body));
 
+  const scheme = await call('upload', { method: 'POST', token, query: { name: 'scheme.pdf', type: 'application/pdf' }, raw: Buffer.from('%PDF private criteria') });
   const questions = [
     { question_number: '1', prompt: 'Choose the pigment', area: { page: 1, x: 0.1, y: 0.2, w: 0.5, h: 0.1 }, question_type: 'mcq', expected_answer: 'B', marks_available: 1 },
     { question_number: '2', question_type: 'numerical', expected_answer: '9.8', tolerance: 0.1, marks_available: 2 },
@@ -45,7 +46,7 @@ test('teacher to learner to results, end to end (local store)', async () => {
   const invalid = questions => call('create', { method: 'POST', token, body: { ...base, start_time: iso(-60000), end_time: iso(3600000), questions } });
   assert.equal((await invalid([questions[0], questions[0]])).status, 400);
   assert.equal((await invalid([{ ...questions[0], area: { ...questions[0].area, w: 2 } }])).status, 400);
-  const created = await call('create', { method: 'POST', token, body: { ...base, start_time: iso(-60000), end_time: iso(3600000), duration_minutes: 30, paper: { key: up.body.key, name: 'paper.pdf', type: 'application/pdf' } } });
+  const created = await call('create', { method: 'POST', token, body: { ...base, start_time: iso(-60000), end_time: iso(3600000), duration_minutes: 30, mark_scheme: { key: scheme.body.key, name:'scheme.pdf', type:'application/pdf' }, paper: { key: up.body.key, name: 'paper.pdf', type: 'application/pdf' } } });
   assert.equal(created.status, 200, JSON.stringify(created.body));
   const { assessment } = created.body;
   assert.match(assessment.access_code, /^[A-Z0-9]{6}$/);
@@ -108,6 +109,30 @@ test('teacher to learner to results, end to end (local store)', async () => {
   assert.equal(results.body.stats.awaiting_review, 2);
   const byQ = Object.fromEntries(sub.answers.map(a => [a.question_id, a]));
   assert.deepEqual([q[1], q[2], q[3], q[4]].map(id => byQ[id].flag_status), ['green', 'green', 'amber', 'amber']);
+
+  const aiBody = {id:assessment.id,submission_id:sub.id,consent:true};
+  assert.equal(state.body.assessment.mark_scheme_url,undefined);
+  assert.equal((await call('suggest-marks',{method:'POST',token:other,body:aiBody})).status,404);
+  assert.equal((await call('suggest-marks',{method:'POST',token,body:{...aiBody,consent:false}})).status,400);
+  const oldKey=process.env.OPENAI_API_KEY, oldFetch=globalThis.fetch;
+  try {
+    process.env.OPENAI_API_KEY='test-only';
+    globalThis.fetch=async(url,options)=>{
+      assert.equal(url,'https://api.openai.com/v1/responses');
+      assert.ok(options.body.includes(Buffer.from('%PDF private criteria').toString('base64')));
+      assert.ok(!options.body.includes('Sam Learner'));
+      const results=questions.map(x=>({label:x.question_number,mark:0,feedback:'Try again',evidence:'Missing detail'}));
+      return {ok:true,json:async()=>({status:'completed',output:[{content:[{type:'output_text',text:JSON.stringify({results})}]}]})};
+    };
+    const ai=await call('suggest-marks',{method:'POST',token,body:aiBody});
+    assert.equal(ai.status,200,JSON.stringify(ai.body));
+    assert.equal(ai.body.suggestions[1].id,q[2]);
+    assert.equal((await call('sit',{query:{s,t}})).body.result.total,6);
+  } finally {
+    globalThis.fetch=oldFetch;
+    if(oldKey===undefined)delete process.env.OPENAI_API_KEY;
+    else process.env.OPENAI_API_KEY=oldKey;
+  }
 
   // Green answers are locked until unlocked; amber answers can be accepted or changed.
   assert.equal((await call('mark', { method: 'POST', token, body: { answer_id: byQ[q[1]].id, decision: 'set', mark: 0 } })).status, 409);
