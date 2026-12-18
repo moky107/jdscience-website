@@ -62,6 +62,13 @@ export async function grade({paper,scheme,questions,answers,key,gateway=false,re
       text:{format:{type:'json_schema',name:'marking',strict:true,schema}}
     })
   });
+  if(!response.ok && gateway && response.status===403) {
+    const detail=await response.json().catch(()=>null);
+    const billing=/credit card|payment method/i.test(detail?.error?.message || '');
+    throw new StoreError(billing
+      ? 'Vercel requires a payment method to activate AI Gateway. Contact your site administrator or mark manually.'
+      : 'AI Gateway denied access. Ask your site administrator to check gateway access and billing. No marks changed.',503);
+  }
   if(!response.ok)throw new StoreError('AI marking failed ('+response.status+'). Check the model, billing and document formats.',502);
   const data=await response.json();
   const raw=data.output?.flatMap(o=>o.content || []).find(c=>c.type==='output_text')?.text;

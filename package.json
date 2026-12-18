@@ -2,7 +2,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 0.0.0.0",
-    "build": "vite build && if [ \"$VERCEL_ENV\" = preview ] && [ \"$VERCEL_GIT_COMMIT_REF\" = feature/jdscience-paper-marking ]; then JD_LIVE_BIOLOGY=1 node tests/assessment-biology.test.js; fi",
+    "build": "vite build",
     "preview": "vite preview --host 0.0.0.0",
     "generate:worksheets": "node scripts/worksheets/generate.mjs",
     "generate:11plus": "node scripts/eleven-plus/generate.mjs",

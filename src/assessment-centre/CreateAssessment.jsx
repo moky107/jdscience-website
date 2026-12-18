@@ -240,7 +240,7 @@ export default function CreateAssessment({ id }) {
 
           <div className="acc-card">
             <h2 id="edit-parts">6. Edit questions and marking criteria</h2>
-            <p className="acc-muted">Learners see the question text and marks. Expected answers stay private. Give every part a unique label.</p>
+            <p className="acc-muted">Learners see the question text and marks. Expected answers stay private. Give every part a unique label. For AI marking, attach a scheme and choose teacher release. Review suggestions in each submitted learner report before releasing results.</p>
             <div className="acc-inline">
               <label>Number of answer boxes<input disabled={started} type="number" min={1} max={300} value={count} onChange={e => setCount(e.target.value)} onBlur={e => resize(e.target.value)} /></label>
               <button type="button" disabled={started} onClick={() => resize(count)}>Update</button>

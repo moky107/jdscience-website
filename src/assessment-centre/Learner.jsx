@@ -15,7 +15,7 @@ const TERMS = [
   'I am the person named above and this work is entirely my own.',
   'I will not use notes, books, websites, AI tools or help from anyone else, unless my teacher has said I may.',
   'My teacher will see my name and my answers.',
-  'In supervised exam mode, paste and drop are disabled. The teacher can see how often this page was hidden.',
+  'Your teacher may use AI to suggest marks and feedback. Leave personal details out of your answers.',
   'My answers are saved automatically as I work and will be submitted automatically when the time runs out.',
   'I will not share the questions or answers with anyone who has not yet taken this assessment.',
 ];
@@ -103,6 +103,7 @@ export function Join({ initialCode }) {
             <label>Your full name
               <input required minLength={2} maxLength={120} autoComplete="name" value={name} onChange={e => setName(e.target.value)} placeholder="First name and surname" />
             </label>
+            {a.exam_mode && <Notice>Supervised exam. Paste and drop are disabled. Your teacher can see how often you hide this tab. Tell your teacher about accidental interruptions.</Notice>}
             <div className="acc-terms">
               <h2>Assessment terms</h2>
               <ul>{TERMS.map(t => <li key={t}>{t}</li>)}</ul>

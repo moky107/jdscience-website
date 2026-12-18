@@ -35,3 +35,22 @@ test('AI request embeds annotated paper, exact scheme and answer, validates retu
   r.mark=3; await assert.rejects(run,/Invalid AI/);
   r.mark=1; r.label='2'; await assert.rejects(run,/Invalid AI/);
 });
+
+import {markingProvider} from '../api/_lib/markingProvider.js';
+test('provider keys are scoped to the intended endpoint',()=>{
+  const oidc={VERCEL_OIDC_TOKEN:'temporary',VERCEL_ENV:'production'};
+  assert.equal(markingProvider(oidc),null);
+  assert.deepEqual(markingProvider({...oidc,VERCEL_ENV:'preview'}),{key:'temporary',gateway:true});
+  assert.deepEqual(markingProvider({...oidc,ASSESSMENT_AI_GATEWAY:'1'}),{key:'temporary',gateway:true});
+  assert.deepEqual(markingProvider({...oidc,OPENAI_API_KEY:'direct',AI_GATEWAY_API_KEY:'gateway'}),{key:'direct',gateway:false});
+});
+
+test('gateway activation errors preserve the manual workflow and do not expose provider data',async()=>{
+  const file={name:'fixture.pdf',bytes:Buffer.from('fixture')};
+  await assert.rejects(grade({paper:file,scheme:file,questions:[q],answers:[],key:'temporary',gateway:true,
+    request:async(url,opts)=>{
+      assert.equal(url,'https://ai-gateway.vercel.sh/v1/responses');
+      assert.match(JSON.parse(opts.body).model,/^openai\//);
+      return {ok:false,status:403,json:async()=>({error:{message:'add a credit card, private diagnostic'}})};
+    }}),e=>e.status===503 && /payment method/.test(e.message) && !e.message.includes('private diagnostic'));
+});
