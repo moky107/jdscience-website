@@ -1,0 +1,110 @@
+import React, {useEffect,useRef,useState} from 'react';
+import {getDocument,GlobalWorkerOptions} from 'pdfjs-dist';
+import worker from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+import {pack,unpack} from './response.js';
+GlobalWorkerOptions.workerSrc = worker;
+
+export default function PaperWriter({url,questions,answers,change,disabled,selected,onSelect,reload}) {
+  const [pdf,setPdf]=useState(null), [page,setPage]=useState(1), [zoom,setZoom]=useState(1);
+  const [mode,setMode]=useState('Scroll'), [error,setError]=useState(''), [ready,setReady]=useState(false);
+  const [draft,setDraft]=useState(null);
+  const canvas=useRef(), stroke=useRef();
+  const id=selected || questions[0]?.id;
+  const editable=change && !disabled;
+  useEffect(()=>{
+    const task=getDocument({url,isEvalSupported:false});
+    let live=true;
+    setError(''); setPdf(null);
+    task.promise.then(doc=>{if(live)setPdf(doc)}).catch(()=>{if(live)setError('Unable to open this PDF.')});
+    return ()=>{live=false; task.destroy()};
+  },[url]);
+  useEffect(()=>{
+    setReady(false);
+    if(!pdf)return;
+    let live=true, render;
+    pdf.getPage(page).then(sheet=>{
+      if(!live)return;
+      const view=sheet.getViewport({scale:1600/sheet.getViewport({scale:1}).width});
+      const c=canvas.current;
+      c.width=view.width; c.height=view.height;
+      render=sheet.render({canvasContext:c.getContext('2d'),viewport:view});
+      return render.promise;
+    }).then(()=>{if(live)setReady(true)}).catch(()=>{if(live)setError('Unable to display this page.')});
+    return ()=>{ live=false; render?.cancel() };
+  },[pdf,page]);
+  const {text,items}=unpack(answers[id]);
+  function save(next) {
+    if(!editable)return;
+    const value=pack(text,next);
+    if(value.length>20000 || next.length>500) return setError('Answer space full. Undo a stroke or shorten your answer.');
+    setError('');
+    change(id,value);
+  }
+  function point(e) {
+    const r=e.currentTarget.getBoundingClientRect();
+    const unit=n=>Math.max(0,Math.min(1000,Math.round(n*1000)));
+    return [unit((e.clientX-r.left)/r.width),unit((e.clientY-r.top)/r.height)];
+  }
+  function start(e) {
+    if(!editable || mode==='Scroll' || !e.isPrimary || e.button!==0)return;
+    const [x,y]=point(e);
+    if(mode==='Type')return save([...items,{p:page,x:Math.min(x,690),y:Math.min(y,910),t:''}]);
+    e.currentTarget.setPointerCapture(e.pointerId);
+    stroke.current=[x,y];
+  }
+  function move(e) {
+    const d=stroke.current;
+    if(!d || !e.isPrimary)return;
+    const [x,y]=point(e);
+    if(Math.hypot(x-d.at(-2),y-d.at(-1))<2)return;
+    d.push(x,y); setDraft([...d]);
+  }
+  function end(e) {
+    if(!stroke.current || !e.isPrimary)return;
+    const d=stroke.current;
+    if(d.length===2)d.push(...d);
+    save([...items,{p:page,d}]); stroke.current=null; setDraft(null);
+  }
+  const undo=items.findLastIndex(a=>a.p===page);
+  return <>
+    <div className="paper-tools">
+      <button disabled={page===1} onClick={()=>setPage(page-1)}>Previous</button>
+      {page} / {pdf?.numPages || '…'}
+      <button disabled={!pdf || page>=pdf.numPages} onClick={()=>setPage(page+1)}>Next</button>
+      <button onClick={()=>setZoom(zoom===2?1:zoom+0.5)}>{zoom*100}%</button>
+      {change && <>
+        <select aria-label="Answer for" value={id} onChange={e=>onSelect(e.target.value)}>
+          {questions.map(q=><option key={q.id} value={q.id}>Q{q.question_number}</option>)}
+        </select>
+        {['Scroll','Type','Draw'].map(m=><button key={m} aria-pressed={mode===m} onClick={()=>setMode(m)}>{m}</button>)}
+        <button disabled={undo<0 || disabled} onClick={()=>save(items.filter((_,i)=>i!==undo))}>Undo last item</button>
+      </>}
+    </div>
+    {error && <div role="alert">{error} {reload && <button onClick={reload}>Reload paper</button>}</div>}
+    {!ready && !error && <span>Opening paper…</span>}
+    <div style={{overflow:'auto',flex:1,minHeight:0}}>
+      <div className="paper-page" style={{width:zoom*100+'%',visibility:ready?'visible':'hidden'}}>
+        <canvas ref={canvas} style={{width:'100%',display:'block'}}/>
+        <svg style={{position:'absolute',inset:0,width:'100%',height:'100%',touchAction:mode==='Scroll'?'auto':'none',cursor:mode==='Scroll'?'auto':'crosshair'}}
+          viewBox="0 0 1000 1000" preserveAspectRatio="none" onPointerDown={start} onPointerMove={move} onPointerUp={end} onPointerCancel={end}>
+          {questions.map(q=>unpack(answers[q.id]).items.map((a,i)=>a.p===page && a.d &&
+            <polyline key={q.id+i} points={a.d.join(' ')} fill="none" stroke={q.id===id?'#0047b3':'#183658'} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>))}
+          {draft && <polyline points={draft.join(' ')} fill="none" stroke="#0047b3" strokeWidth="2"/>}
+        </svg>
+        {questions.filter(q=>q.area?.page===page).map(q=>{
+          const {x,y,w,h}=q.area;
+          const response=unpack(answers[q.id]);
+          return <textarea key={q.id} aria-label={'Answer '+q.question_number} placeholder={'Q'+q.question_number}
+            style={{left:x*100+'%',top:y*100+'%',width:w*100+'%',height:h*100+'%',pointerEvents:mode==='Draw'?'none':'auto'}}
+            value={response.text} readOnly={!editable} maxLength={20000}
+            onFocus={()=>onSelect?.(q.id)} onChange={e=>change(q.id,pack(e.target.value,response.items))}/>;
+        })}
+        {questions.map(q=>unpack(answers[q.id]).items.map((a,i)=>a.p===page && !a.d &&
+          <textarea key={q.id+i} aria-label={'Q'+q.question_number+' on paper'} placeholder={'Q'+q.question_number}
+            style={{left:a.x/10+'%',top:a.y/10+'%',pointerEvents:mode==='Draw'?'none':'auto'}}
+            readOnly={!editable || q.id!==id} value={a.t} onFocus={()=>onSelect?.(q.id)}
+            onChange={e=>save(items.map((b,j)=>j===i?{...b,t:e.target.value}:b))}/>))}
+      </div>
+    </div>
+  </>;
+}

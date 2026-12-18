@@ -73,3 +73,13 @@ Database and R2 operations are separate. Investigate cleanup warnings and reconc
 Choose Printable worksheet on the dashboard. Start blank or copy the current assessment questions, then edit the student copy independently. Marks are optional and each question supports 0–16 ruled lines. Check the preview for any answers typed into the question text itself. Download the A4 PDF or print it from the PDF viewer. Some browsers require allowing pop-ups or selecting Print in the viewer. Worksheet drafts are held in memory and cleared on sign-out or reload. Creating a PDF does not require AI, a marking scheme, or a storage upload.
 
 The public /assessment/worksheet route loads independently of Supabase and AI. Only the signed-in editor can import questions from a current assessment.
+
+## Editable booklets and supervised exams
+
+Upload a text PDF or DOCX in section 3. Check every suggested part against the question paper, especially numbering gaps, diagrams, page breaks, automatic Word numbering and multiple-choice options. If there is no usable text layer, paste numbered questions or add them manually. Only the paper is parsed. Expected answers remain private and must be set separately.
+
+Choose Use draft and edit. In section 6 check labels, marks, types, wording and expected answers. Use Insert part below or Remove part to correct the structure. For PDFs choose Place answer boxes on PDF. Select each part, navigate to the relevant page and drag a rectangle over its printed space. Each part supports one rectangle. Check that boxes do not overlap. Parts without rectangles remain in the booklet. Both views edit the same answer. After the first learner joins, create a separate assessment to change the layout.
+
+Supervised exam mode is optional in section 4. It blocks ordinary paste and drop into answer fields and records how often the browser reports the exam tab hidden. It never reads the clipboard, records other site addresses or changes grades. The count is best effort and can reflect system interruptions. Check accessibility needs and explain the rules before starting. For restricted internet access, use institution-managed kiosk devices and a network allowlist tested with the actual paper, including any external viewer dependencies. Use PDF for self-contained delivery. The website alone cannot enforce device lockdown.
+
+R2 needs no schema change. For Supabase, apply 20261218_answer_booklets.sql after the Assessment Centre tables exist and before switching backends.

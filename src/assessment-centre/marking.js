@@ -1,6 +1,8 @@
+import {unpack} from './response.js';
 // Shared by the browser and the serverless API. No DOM or Node-only APIs here.
 
 export const ASSESSMENT_TYPES = [
+  ['assignment', 'General assignment'],
   ['exam', 'Exam'],
   ['homework', 'Homework'],
   ['end_of_topic', 'End-of-topic test'],
@@ -124,7 +126,9 @@ function pointsMark(question, answer) {
 /** Suggests a mark and a traffic light for one answer. Every answer gets a suggestion. */
 export function markAnswer(question, rawAnswer) {
   const marks = Number(question.marks_available) || 0;
-  const answer = String(rawAnswer ?? '').trim();
+  const {text,items} = unpack(String(rawAnswer ?? ''));
+  if (items.some(a=>a.d)) return result(0,'amber','Drawing on paper. Review the page before awarding marks.');
+  const answer = [text,...items.map(a=>a.t)].join(' ').trim();
   const type = question.question_type || 'short';
   const expected = String(question.expected_answer ?? '').trim();
   if (!answer) return result(0, 'red', 'No answer given.');
@@ -231,7 +235,7 @@ export function resultsVisible(assessment, now = Date.now()) {
 /** Bulk-paste helper: "1 B", "2) 9.8 ± 0.1", "3. chlorophyll; light" (one question per line). */
 export function parseAnswerList(text) {
   return String(text || '').split(/\n+/).map(line => line.trim()).filter(Boolean).map((line, i) => {
-    const m = line.match(/^(?:q(?:uestion)?\s*)?(\d+[a-z]?(?:\s*\(?[ivx]+\)?)?)\s*[).:\-\s]\s*(.*)$/i);
+    const m = line.match(/^(?:q(?:uestion)?\s*)?(\d+(?:\.\d+)*[a-z]?(?:\s*\([a-z0-9]+\))*)\s*[).:\-\s]\s*(.*)$/i);
     const number = m ? m[1].replace(/\s+/g, '') : String(i + 1);
     let answer = (m ? m[2] : line).trim();
     const marksMatch = answer.match(/\s*\[(\d+(?:\.\d+)?)\s*(?:marks?)?\]\s*$/i);

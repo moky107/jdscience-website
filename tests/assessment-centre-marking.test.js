@@ -100,3 +100,8 @@ test('bulk answer list detects question types and marks', () => {
   assert.equal(rows[2].marks_available, 2);
   assert.equal(rows[2].expected_answer, 'chlorophyll; light');
 });
+
+test('nested subquestions retain labels and separate answers', () => {
+  const rows = parseAnswerList('1(a)(i) A\n1(a)(ii): B\n2.1 C');
+  assert.deepEqual(rows.map(q => [q.question_number, q.expected_answer]), [['1(a)(i)', 'A'], ['1(a)(ii)', 'B'], ['2.1', 'C']]);
+});
