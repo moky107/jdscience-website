@@ -3,6 +3,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  GCSE_CHEMISTRY_ATOMS_BONDING_VIDEOS,
   GCSE_CHEMISTRY_CALCULATION_VIDEOS,
   GCSE_CHEMISTRY_CHEMICAL_CHANGES_VIDEOS,
   GCSE_CHEMISTRY_FOUNDATION_VIDEOS,
@@ -41,6 +42,17 @@ function test(name, fn) {
   }
 }
 
+const ATOMS_BONDING_SLUGS = [
+  "the-atom",
+  "atomic-theory",
+  "elements-and-isotopes",
+  "the-periodic-table",
+  "ions-and-ionic-bonding",
+  "covalent-bonds",
+  "covalent-structures",
+  "metallic-bonding",
+];
+
 const CHEMICAL_CHANGES_SLUGS = [
   "acids-bases-alkalis",
   "indicators-and-ph",
@@ -56,12 +68,14 @@ const CHEMICAL_CHANGES_SLUGS = [
   "chemical-changes-exam-practice",
 ];
 
-test("catalog publishes six foundations lessons plus five calculation lessons and Key Concepts", () => {
+test("catalog publishes atoms-and-bonding, foundations, calculation lessons and Key Concepts", () => {
+  assert.equal(GCSE_CHEMISTRY_ATOMS_BONDING_VIDEOS.length, 8);
+  assert.deepEqual(GCSE_CHEMISTRY_ATOMS_BONDING_VIDEOS.map((item) => item.topicSlug), ATOMS_BONDING_SLUGS);
   assert.equal(GCSE_CHEMISTRY_FOUNDATION_VIDEOS.length, 6);
   assert.deepEqual(GCSE_CHEMISTRY_FOUNDATION_VIDEOS.map((item) => item.title), FOUNDATION_TITLES);
   assert.deepEqual(GCSE_CHEMISTRY_CALCULATION_VIDEOS.map((item) => item.topicSlug), CALC_SLUGS);
   assert.deepEqual(GCSE_CHEMISTRY_CHEMICAL_CHANGES_VIDEOS.map((item) => item.topicSlug), CHEMICAL_CHANGES_SLUGS);
-  assert.equal(GCSE_CHEMISTRY_LESSON_VIDEOS.length, 23);
+  assert.equal(GCSE_CHEMISTRY_LESSON_VIDEOS.length, 31);
   assert.equal(GCSE_CHEMISTRY_CHEMICAL_CHANGES_VIDEOS.every((item) => item.hosted && !item.awaiting_narration), true);
   assert.equal(GCSE_CHEMISTRY_VIDEOS.at(-1).title, GCSE_CHEMISTRY_KEY_CONCEPTS_VIDEO.title);
   for (const item of GCSE_CHEMISTRY_LESSON_VIDEOS) {
@@ -73,6 +87,31 @@ test("catalog publishes six foundations lessons plus five calculation lessons an
     assert.doesNotMatch(item.file_name, /60s-sample/);
     assert.ok(item.description);
     assert.equal(item.poster_url, `/resources/gcse/chemistry/videos/${item.topicSlug}/poster.jpg`);
+  }
+});
+
+test("atoms-and-bonding lessons use same-origin MP4s, captions and posters", () => {
+  for (const item of GCSE_CHEMISTRY_ATOMS_BONDING_VIDEOS) {
+    assert.equal(item.hosted, false);
+    assert.equal(item.source_path, null);
+    assert.equal(
+      item.file_url_override,
+      `/resources/gcse/chemistry/videos/${item.topicSlug}/${item.file_name}`,
+    );
+    assert.equal(item.caption_url, `/resources/gcse/chemistry/videos/${item.topicSlug}/captions.vtt`);
+    const vttPath = join(ROOT, "public", item.caption_url.replace(/^\//, ""));
+    const posterPath = join(ROOT, "public", item.poster_url.replace(/^\//, ""));
+    const publicFile = join(ROOT, "public", item.file_url_override.replace(/^\//, ""));
+    assert.ok(existsSync(vttPath), `missing captions ${item.caption_url}`);
+    assert.match(readFileSync(vttPath, "utf8"), /^WEBVTT/m);
+    assert.ok(existsSync(posterPath), `missing poster ${item.poster_url}`);
+    assert.ok(statSync(posterPath).size > 1000, `${item.poster_url} looks too small`);
+    assert.ok(existsSync(publicFile), `missing public copy ${item.file_url_override}`);
+    assert.ok(statSync(publicFile).size > 1_000_000, `${item.file_url_override} looks too small`);
+    const bytes = readFileSync(publicFile);
+    const moov = bytes.indexOf(Buffer.from("moov"));
+    const mdat = bytes.indexOf(Buffer.from("mdat"));
+    assert.ok(moov >= 0 && mdat >= 0 && moov < mdat, `${item.file_name} must be faststart`);
   }
 });
 

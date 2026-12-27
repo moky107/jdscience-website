@@ -1,0 +1,2428 @@
+{
+  "slug": "the-atom",
+  "title": "The Atom",
+  "audio": "/agent/repos/jdscience-website/content/videos/the-atom/source/narration_master.mp3",
+  "duration": 193.28,
+  "full_text": "Hello and welcome back to JD Science.\n\nIn this lesson we look at the structure of the atom. By the end you should be able to name the three subatomic particles, read a nuclear symbol, explain atomic number and mass number, recognise isotopes, and describe how an atom can form a positive ion.\n\nEvery atom has a tiny dense nucleus at the centre. The nucleus contains protons and neutrons. Electrons occupy shells around the nucleus.\n\nA proton has a relative charge of plus one and a relative mass of one. A neutron has no charge and a relative mass of one. An electron has a relative charge of minus one, and its mass is about two thousand times smaller than a proton, so we treat the relative mass as nearly zero.\n\nThe atomic number is the number of protons. That number decides which element the atom is. Lithium has atomic number three, so every lithium atom has three protons. Four protons would be a different element.\n\nThe mass number is the total number of protons and neutrons. For lithium-seven, that total is seven, so there are four neutrons.\n\nIn a nuclear symbol, the mass number sits at the top left and the atomic number sits at the bottom left, next to the element symbol.\n\nA neutral atom has the same number of electrons as protons, so the charges cancel. Lithium therefore has three electrons.\n\nAtoms of the same element always have the same proton number, but the neutron number can change. These different versions are called isotopes. Lithium-six has three neutrons, lithium-seven has four, and lithium-eight has five. Only some isotopes are stable. Unstable isotopes can break down and give out radiation.\n\nElectrons sit in shells, which are energy levels around the nucleus. Shells further out have more energy. Neutral lithium has two electrons in the first shell and one in the second shell.\n\nIf an electron takes in enough energy, it can jump up to a higher shell. We say the electron is excited. Soon afterwards it falls back down and gives that energy out again as electromagnetic radiation.\n\nIf the outer electron takes in even more energy, it can leave the atom completely. The particle then has more protons than electrons, so it has a positive charge. We call this a positive ion. Radiation that can knock electrons off atoms is called ionising radiation.\n\nBefore we finish, remember these key ideas. Protons and neutrons sit in the nucleus. Electrons occupy shells. Atomic number is the proton count. Mass number is protons plus neutrons. Isotopes have the same protons but different neutrons. Losing an electron makes a positive ion.\n\nIf this explanation has helped, please subscribe to JD Science and visit j d science dot co dot u k for further explanations and revision resources. Thank you for watching, and I look forward to seeing you in the next lesson.",
+  "words": [
+    {
+      "word": "Hello",
+      "start": 0.151,
+      "end": 0.569
+    },
+    {
+      "word": "and",
+      "start": 0.685,
+      "end": 0.871
+    },
+    {
+      "word": "welcome",
+      "start": 0.94,
+      "end": 1.335
+    },
+    {
+      "word": "back",
+      "start": 1.37,
+      "end": 1.579
+    },
+    {
+      "word": "to",
+      "start": 1.637,
+      "end": 1.741
+    },
+    {
+      "word": "J",
+      "start": 1.858,
+      "end": 2.067
+    },
+    {
+      "word": "D",
+      "start": 2.113,
+      "end": 2.194
+    },
+    {
+      "word": "Science.",
+      "start": 2.322,
+      "end": 2.844
+    },
+    {
+      "word": "In",
+      "start": 3.181,
+      "end": 3.355
+    },
+    {
+      "word": "this",
+      "start": 3.402,
+      "end": 3.564
+    },
+    {
+      "word": "lesson",
+      "start": 3.657,
+      "end": 4.017
+    },
+    {
+      "word": "we",
+      "start": 4.075,
+      "end": 4.168
+    },
+    {
+      "word": "look",
+      "start": 4.214,
+      "end": 4.377
+    },
+    {
+      "word": "at",
+      "start": 4.435,
+      "end": 4.516
+    },
+    {
+      "word": "the",
+      "start": 4.563,
+      "end": 4.632
+    },
+    {
+      "word": "structure",
+      "start": 4.69,
+      "end": 5.224
+    },
+    {
+      "word": "of",
+      "start": 5.259,
+      "end": 5.329
+    },
+    {
+      "word": "the",
+      "start": 5.387,
+      "end": 5.468
+    },
+    {
+      "word": "atom.",
+      "start": 5.538,
+      "end": 5.944
+    },
+    {
+      "word": "By",
+      "start": 6.014,
+      "end": 6.223
+    },
+    {
+      "word": "the",
+      "start": 6.281,
+      "end": 6.374
+    },
+    {
+      "word": "end",
+      "start": 6.455,
+      "end": 6.664
+    },
+    {
+      "word": "you",
+      "start": 6.757,
+      "end": 6.861
+    },
+    {
+      "word": "should",
+      "start": 6.92,
+      "end": 7.152
+    },
+    {
+      "word": "be",
+      "start": 7.187,
+      "end": 7.303
+    },
+    {
+      "word": "able",
+      "start": 7.361,
+      "end": 7.605
+    },
+    {
+      "word": "to",
+      "start": 7.651,
+      "end": 7.744
+    },
+    {
+      "word": "name",
+      "start": 7.86,
+      "end": 8.162
+    },
+    {
+      "word": "the",
+      "start": 8.22,
+      "end": 8.371
+    },
+    {
+      "word": "three",
+      "start": 8.44,
+      "end": 8.742
+    },
+    {
+      "word": "subatomic",
+      "start": 8.8,
+      "end": 9.532
+    },
+    {
+      "word": "particles,",
+      "start": 9.625,
+      "end": 10.321
+    },
+    {
+      "word": "read",
+      "start": 10.437,
+      "end": 10.67
+    },
+    {
+      "word": "a",
+      "start": 10.739,
+      "end": 10.762
+    },
+    {
+      "word": "nuclear",
+      "start": 10.844,
+      "end": 11.285
+    },
+    {
+      "word": "symbol,",
+      "start": 11.366,
+      "end": 11.877
+    },
+    {
+      "word": "explain",
+      "start": 12.005,
+      "end": 12.481
+    },
+    {
+      "word": "atomic",
+      "start": 12.55,
+      "end": 12.992
+    },
+    {
+      "word": "number",
+      "start": 13.073,
+      "end": 13.386
+    },
+    {
+      "word": "and",
+      "start": 13.456,
+      "end": 13.537
+    },
+    {
+      "word": "mass",
+      "start": 13.607,
+      "end": 13.851
+    },
+    {
+      "word": "number,",
+      "start": 13.92,
+      "end": 14.361
+    },
+    {
+      "word": "recognise",
+      "start": 14.535,
+      "end": 15.197
+    },
+    {
+      "word": "isotopes,",
+      "start": 15.267,
+      "end": 16.091
+    },
+    {
+      "word": "and",
+      "start": 16.265,
+      "end": 16.416
+    },
+    {
+      "word": "describe",
+      "start": 16.486,
+      "end": 16.997
+    },
+    {
+      "word": "how",
+      "start": 17.043,
+      "end": 17.217
+    },
+    {
+      "word": "an",
+      "start": 17.287,
+      "end": 17.38
+    },
+    {
+      "word": "atom",
+      "start": 17.496,
+      "end": 17.833
+    },
+    {
+      "word": "can",
+      "start": 17.902,
+      "end": 18.053
+    },
+    {
+      "word": "form",
+      "start": 18.146,
+      "end": 18.413
+    },
+    {
+      "word": "a",
+      "start": 18.494,
+      "end": 18.541
+    },
+    {
+      "word": "positive",
+      "start": 18.657,
+      "end": 19.203
+    },
+    {
+      "word": "ion.",
+      "start": 19.296,
+      "end": 19.83
+    },
+    {
+      "word": "Every",
+      "start": 20.166,
+      "end": 20.457
+    },
+    {
+      "word": "atom",
+      "start": 20.526,
+      "end": 20.816
+    },
+    {
+      "word": "has",
+      "start": 20.886,
+      "end": 21.025
+    },
+    {
+      "word": "a",
+      "start": 21.083,
+      "end": 21.118
+    },
+    {
+      "word": "tiny",
+      "start": 21.188,
+      "end": 21.525
+    },
+    {
+      "word": "dense",
+      "start": 21.606,
+      "end": 21.885
+    },
+    {
+      "word": "nucleus",
+      "start": 21.943,
+      "end": 22.465
+    },
+    {
+      "word": "at",
+      "start": 22.593,
+      "end": 22.755
+    },
+    {
+      "word": "the",
+      "start": 22.802,
+      "end": 22.883
+    },
+    {
+      "word": "centre.",
+      "start": 22.941,
+      "end": 23.417
+    },
+    {
+      "word": "The",
+      "start": 23.51,
+      "end": 23.626
+    },
+    {
+      "word": "nucleus",
+      "start": 23.696,
+      "end": 24.079
+    },
+    {
+      "word": "contains",
+      "start": 24.137,
+      "end": 24.601
+    },
+    {
+      "word": "protons",
+      "start": 24.683,
+      "end": 25.205
+    },
+    {
+      "word": "and",
+      "start": 25.275,
+      "end": 25.414
+    },
+    {
+      "word": "neutrons.",
+      "start": 25.495,
+      "end": 26.099
+    },
+    {
+      "word": "Electrons",
+      "start": 26.18,
+      "end": 26.819
+    },
+    {
+      "word": "occupy",
+      "start": 26.935,
+      "end": 27.457
+    },
+    {
+      "word": "shells",
+      "start": 27.527,
+      "end": 27.922
+    },
+    {
+      "word": "around",
+      "start": 27.991,
+      "end": 28.375
+    },
+    {
+      "word": "the",
+      "start": 28.409,
+      "end": 28.479
+    },
+    {
+      "word": "nucleus.",
+      "start": 28.549,
+      "end": 29.176
+    },
+    {
+      "word": "A",
+      "start": 29.35,
+      "end": 29.419
+    },
+    {
+      "word": "proton",
+      "start": 29.512,
+      "end": 29.919
+    },
+    {
+      "word": "has",
+      "start": 29.988,
+      "end": 30.162
+    },
+    {
+      "word": "a",
+      "start": 30.22,
+      "end": 30.255
+    },
+    {
+      "word": "relative",
+      "start": 30.324,
+      "end": 30.731
+    },
+    {
+      "word": "charge",
+      "start": 30.766,
+      "end": 31.091
+    },
+    {
+      "word": "of",
+      "start": 31.149,
+      "end": 31.265
+    },
+    {
+      "word": "plus",
+      "start": 31.335,
+      "end": 31.625
+    },
+    {
+      "word": "one",
+      "start": 31.741,
+      "end": 31.985
+    },
+    {
+      "word": "and",
+      "start": 32.031,
+      "end": 32.194
+    },
+    {
+      "word": "a",
+      "start": 32.263,
+      "end": 32.287
+    },
+    {
+      "word": "relative",
+      "start": 32.356,
+      "end": 32.786
+    },
+    {
+      "word": "mass",
+      "start": 32.832,
+      "end": 33.064
+    },
+    {
+      "word": "of",
+      "start": 33.111,
+      "end": 33.204
+    },
+    {
+      "word": "one.",
+      "start": 33.32,
+      "end": 33.622
+    },
+    {
+      "word": "A",
+      "start": 33.68,
+      "end": 33.773
+    },
+    {
+      "word": "neutron",
+      "start": 33.889,
+      "end": 34.295
+    },
+    {
+      "word": "has",
+      "start": 34.365,
+      "end": 34.527
+    },
+    {
+      "word": "no",
+      "start": 34.62,
+      "end": 34.771
+    },
+    {
+      "word": "charge",
+      "start": 34.841,
+      "end": 35.189
+    },
+    {
+      "word": "and",
+      "start": 35.236,
+      "end": 35.375
+    },
+    {
+      "word": "a",
+      "start": 35.444,
+      "end": 35.468
+    },
+    {
+      "word": "relative",
+      "start": 35.561,
+      "end": 36.025
+    },
+    {
+      "word": "mass",
+      "start": 36.083,
+      "end": 36.304
+    },
+    {
+      "word": "of",
+      "start": 36.35,
+      "end": 36.431
+    },
+    {
+      "word": "one.",
+      "start": 36.547,
+      "end": 36.873
+    },
+    {
+      "word": "An",
+      "start": 36.989,
+      "end": 37.151
+    },
+    {
+      "word": "electron",
+      "start": 37.209,
+      "end": 37.639
+    },
+    {
+      "word": "has",
+      "start": 37.708,
+      "end": 37.859
+    },
+    {
+      "word": "a",
+      "start": 37.917,
+      "end": 37.941
+    },
+    {
+      "word": "relative",
+      "start": 38.01,
+      "end": 38.405
+    },
+    {
+      "word": "charge",
+      "start": 38.44,
+      "end": 38.765
+    },
+    {
+      "word": "of",
+      "start": 38.823,
+      "end": 38.939
+    },
+    {
+      "word": "minus",
+      "start": 39.055,
+      "end": 39.462
+    },
+    {
+      "word": "one,",
+      "start": 39.554,
+      "end": 39.879
+    },
+    {
+      "word": "and",
+      "start": 39.938,
+      "end": 40.123
+    },
+    {
+      "word": "its",
+      "start": 40.205,
+      "end": 40.367
+    },
+    {
+      "word": "mass",
+      "start": 40.483,
+      "end": 40.75
+    },
+    {
+      "word": "is",
+      "start": 40.82,
+      "end": 40.959
+    },
+    {
+      "word": "about",
+      "start": 41.04,
+      "end": 41.389
+    },
+    {
+      "word": "two",
+      "start": 41.424,
+      "end": 41.621
+    },
+    {
+      "word": "thousand",
+      "start": 41.702,
+      "end": 42.12
+    },
+    {
+      "word": "times",
+      "start": 42.178,
+      "end": 42.457
+    },
+    {
+      "word": "smaller",
+      "start": 42.503,
+      "end": 42.968
+    },
+    {
+      "word": "than",
+      "start": 43.037,
+      "end": 43.281
+    },
+    {
+      "word": "a",
+      "start": 43.362,
+      "end": 43.409
+    },
+    {
+      "word": "proton,",
+      "start": 43.502,
+      "end": 44.059
+    },
+    {
+      "word": "so",
+      "start": 44.106,
+      "end": 44.268
+    },
+    {
+      "word": "we",
+      "start": 44.349,
+      "end": 44.442
+    },
+    {
+      "word": "treat",
+      "start": 44.5,
+      "end": 44.744
+    },
+    {
+      "word": "the",
+      "start": 44.79,
+      "end": 44.86
+    },
+    {
+      "word": "relative",
+      "start": 44.93,
+      "end": 45.348
+    },
+    {
+      "word": "mass",
+      "start": 45.406,
+      "end": 45.707
+    },
+    {
+      "word": "as",
+      "start": 45.789,
+      "end": 45.998
+    },
+    {
+      "word": "nearly",
+      "start": 46.114,
+      "end": 46.439
+    },
+    {
+      "word": "zero.",
+      "start": 46.497,
+      "end": 47.054
+    },
+    {
+      "word": "The",
+      "start": 47.205,
+      "end": 47.333
+    },
+    {
+      "word": "atomic",
+      "start": 47.379,
+      "end": 47.821
+    },
+    {
+      "word": "number",
+      "start": 47.902,
+      "end": 48.262
+    },
+    {
+      "word": "is",
+      "start": 48.436,
+      "end": 48.633
+    },
+    {
+      "word": "the",
+      "start": 48.691,
+      "end": 48.761
+    },
+    {
+      "word": "number",
+      "start": 48.831,
+      "end": 49.132
+    },
+    {
+      "word": "of",
+      "start": 49.214,
+      "end": 49.318
+    },
+    {
+      "word": "protons.",
+      "start": 49.434,
+      "end": 50.119
+    },
+    {
+      "word": "That",
+      "start": 50.235,
+      "end": 50.456
+    },
+    {
+      "word": "number",
+      "start": 50.526,
+      "end": 50.804
+    },
+    {
+      "word": "decides",
+      "start": 50.874,
+      "end": 51.315
+    },
+    {
+      "word": "which",
+      "start": 51.373,
+      "end": 51.594
+    },
+    {
+      "word": "element",
+      "start": 51.663,
+      "end": 52.047
+    },
+    {
+      "word": "the",
+      "start": 52.093,
+      "end": 52.197
+    },
+    {
+      "word": "atom",
+      "start": 52.279,
+      "end": 52.592
+    },
+    {
+      "word": "is.",
+      "start": 52.708,
+      "end": 53.138
+    },
+    {
+      "word": "Lithium",
+      "start": 53.475,
+      "end": 53.939
+    },
+    {
+      "word": "has",
+      "start": 54.009,
+      "end": 54.183
+    },
+    {
+      "word": "atomic",
+      "start": 54.252,
+      "end": 54.67
+    },
+    {
+      "word": "number",
+      "start": 54.728,
+      "end": 54.995
+    },
+    {
+      "word": "three,",
+      "start": 55.077,
+      "end": 55.437
+    },
+    {
+      "word": "so",
+      "start": 55.518,
+      "end": 55.715
+    },
+    {
+      "word": "every",
+      "start": 55.808,
+      "end": 56.098
+    },
+    {
+      "word": "lithium",
+      "start": 56.156,
+      "end": 56.528
+    },
+    {
+      "word": "atom",
+      "start": 56.644,
+      "end": 56.992
+    },
+    {
+      "word": "has",
+      "start": 57.062,
+      "end": 57.225
+    },
+    {
+      "word": "three",
+      "start": 57.306,
+      "end": 57.584
+    },
+    {
+      "word": "protons.",
+      "start": 57.654,
+      "end": 58.374
+    },
+    {
+      "word": "Four",
+      "start": 58.618,
+      "end": 58.896
+    },
+    {
+      "word": "protons",
+      "start": 58.954,
+      "end": 59.5
+    },
+    {
+      "word": "would",
+      "start": 59.558,
+      "end": 59.744
+    },
+    {
+      "word": "be",
+      "start": 59.779,
+      "end": 59.883
+    },
+    {
+      "word": "a",
+      "start": 59.93,
+      "end": 59.953
+    },
+    {
+      "word": "different",
+      "start": 60.011,
+      "end": 60.359
+    },
+    {
+      "word": "element.",
+      "start": 60.429,
+      "end": 60.963
+    },
+    {
+      "word": "The",
+      "start": 61.207,
+      "end": 61.335
+    },
+    {
+      "word": "mass",
+      "start": 61.404,
+      "end": 61.636
+    },
+    {
+      "word": "number",
+      "start": 61.706,
+      "end": 62.043
+    },
+    {
+      "word": "is",
+      "start": 62.194,
+      "end": 62.414
+    },
+    {
+      "word": "the",
+      "start": 62.472,
+      "end": 62.577
+    },
+    {
+      "word": "total",
+      "start": 62.67,
+      "end": 63.111
+    },
+    {
+      "word": "number",
+      "start": 63.192,
+      "end": 63.448
+    },
+    {
+      "word": "of",
+      "start": 63.506,
+      "end": 63.564
+    },
+    {
+      "word": "protons",
+      "start": 63.657,
+      "end": 64.121
+    },
+    {
+      "word": "and",
+      "start": 64.191,
+      "end": 64.365
+    },
+    {
+      "word": "neutrons.",
+      "start": 64.434,
+      "end": 65.096
+    },
+    {
+      "word": "For",
+      "start": 65.549,
+      "end": 65.723
+    },
+    {
+      "word": "lithium-seven,",
+      "start": 65.793,
+      "end": 66.629
+    },
+    {
+      "word": "that",
+      "start": 66.698,
+      "end": 66.931
+    },
+    {
+      "word": "total",
+      "start": 66.989,
+      "end": 67.372
+    },
+    {
+      "word": "is",
+      "start": 67.488,
+      "end": 67.65
+    },
+    {
+      "word": "seven,",
+      "start": 67.72,
+      "end": 68.196
+    },
+    {
+      "word": "so",
+      "start": 68.44,
+      "end": 68.73
+    },
+    {
+      "word": "there",
+      "start": 68.846,
+      "end": 69.067
+    },
+    {
+      "word": "are",
+      "start": 69.102,
+      "end": 69.229
+    },
+    {
+      "word": "four",
+      "start": 69.345,
+      "end": 69.578
+    },
+    {
+      "word": "neutrons.",
+      "start": 69.636,
+      "end": 70.216
+    },
+    {
+      "word": "In",
+      "start": 70.553,
+      "end": 70.715
+    },
+    {
+      "word": "a",
+      "start": 70.762,
+      "end": 70.785
+    },
+    {
+      "word": "nuclear",
+      "start": 70.843,
+      "end": 71.215
+    },
+    {
+      "word": "symbol,",
+      "start": 71.273,
+      "end": 71.714
+    },
+    {
+      "word": "the",
+      "start": 71.807,
+      "end": 71.923
+    },
+    {
+      "word": "mass",
+      "start": 71.993,
+      "end": 72.202
+    },
+    {
+      "word": "number",
+      "start": 72.26,
+      "end": 72.503
+    },
+    {
+      "word": "sits",
+      "start": 72.561,
+      "end": 72.817
+    },
+    {
+      "word": "at",
+      "start": 72.875,
+      "end": 72.968
+    },
+    {
+      "word": "the",
+      "start": 73.003,
+      "end": 73.072
+    },
+    {
+      "word": "top",
+      "start": 73.13,
+      "end": 73.374
+    },
+    {
+      "word": "left",
+      "start": 73.444,
+      "end": 73.688
+    },
+    {
+      "word": "and",
+      "start": 73.769,
+      "end": 73.92
+    },
+    {
+      "word": "the",
+      "start": 73.966,
+      "end": 74.036
+    },
+    {
+      "word": "atomic",
+      "start": 74.094,
+      "end": 74.5
+    },
+    {
+      "word": "number",
+      "start": 74.57,
+      "end": 74.86
+    },
+    {
+      "word": "sits",
+      "start": 74.953,
+      "end": 75.232
+    },
+    {
+      "word": "at",
+      "start": 75.278,
+      "end": 75.371
+    },
+    {
+      "word": "the",
+      "start": 75.417,
+      "end": 75.487
+    },
+    {
+      "word": "bottom",
+      "start": 75.557,
+      "end": 75.847
+    },
+    {
+      "word": "left,",
+      "start": 75.917,
+      "end": 76.334
+    },
+    {
+      "word": "next",
+      "start": 76.729,
+      "end": 77.019
+    },
+    {
+      "word": "to",
+      "start": 77.066,
+      "end": 77.147
+    },
+    {
+      "word": "the",
+      "start": 77.228,
+      "end": 77.333
+    },
+    {
+      "word": "element",
+      "start": 77.426,
+      "end": 77.971
+    },
+    {
+      "word": "symbol.",
+      "start": 78.18,
+      "end": 78.738
+    },
+    {
+      "word": "A",
+      "start": 78.807,
+      "end": 78.9
+    },
+    {
+      "word": "neutral",
+      "start": 79.016,
+      "end": 79.411
+    },
+    {
+      "word": "atom",
+      "start": 79.492,
+      "end": 79.829
+    },
+    {
+      "word": "has",
+      "start": 79.945,
+      "end": 80.154
+    },
+    {
+      "word": "the",
+      "start": 80.212,
+      "end": 80.293
+    },
+    {
+      "word": "same",
+      "start": 80.363,
+      "end": 80.665
+    },
+    {
+      "word": "number",
+      "start": 80.735,
+      "end": 81.025
+    },
+    {
+      "word": "of",
+      "start": 81.083,
+      "end": 81.141
+    },
+    {
+      "word": "electrons",
+      "start": 81.222,
+      "end": 81.849
+    },
+    {
+      "word": "as",
+      "start": 81.942,
+      "end": 82.163
+    },
+    {
+      "word": "protons,",
+      "start": 82.279,
+      "end": 83.022
+    },
+    {
+      "word": "so",
+      "start": 83.358,
+      "end": 83.614
+    },
+    {
+      "word": "the",
+      "start": 83.73,
+      "end": 83.835
+    },
+    {
+      "word": "charges",
+      "start": 83.904,
+      "end": 84.38
+    },
+    {
+      "word": "cancel.",
+      "start": 84.496,
+      "end": 85.158
+    },
+    {
+      "word": "Lithium",
+      "start": 85.611,
+      "end": 86.075
+    },
+    {
+      "word": "therefore",
+      "start": 86.122,
+      "end": 86.54
+    },
+    {
+      "word": "has",
+      "start": 86.586,
+      "end": 86.749
+    },
+    {
+      "word": "three",
+      "start": 86.83,
+      "end": 87.132
+    },
+    {
+      "word": "electrons.",
+      "start": 87.19,
+      "end": 87.933
+    },
+    {
+      "word": "Atoms",
+      "start": 88.455,
+      "end": 88.943
+    },
+    {
+      "word": "of",
+      "start": 89.013,
+      "end": 89.152
+    },
+    {
+      "word": "the",
+      "start": 89.222,
+      "end": 89.314
+    },
+    {
+      "word": "same",
+      "start": 89.384,
+      "end": 89.663
+    },
+    {
+      "word": "element",
+      "start": 89.721,
+      "end": 90.197
+    },
+    {
+      "word": "always",
+      "start": 90.313,
+      "end": 90.789
+    },
+    {
+      "word": "have",
+      "start": 90.847,
+      "end": 91.033
+    },
+    {
+      "word": "the",
+      "start": 91.079,
+      "end": 91.172
+    },
+    {
+      "word": "same",
+      "start": 91.23,
+      "end": 91.509
+    },
+    {
+      "word": "proton",
+      "start": 91.567,
+      "end": 91.973
+    },
+    {
+      "word": "number,",
+      "start": 92.02,
+      "end": 92.519
+    },
+    {
+      "word": "but",
+      "start": 92.693,
+      "end": 92.902
+    },
+    {
+      "word": "the",
+      "start": 92.948,
+      "end": 93.041
+    },
+    {
+      "word": "neutron",
+      "start": 93.134,
+      "end": 93.517
+    },
+    {
+      "word": "number",
+      "start": 93.587,
+      "end": 93.924
+    },
+    {
+      "word": "can",
+      "start": 94.04,
+      "end": 94.295
+    },
+    {
+      "word": "change.",
+      "start": 94.365,
+      "end": 94.876
+    },
+    {
+      "word": "These",
+      "start": 95.27,
+      "end": 95.526
+    },
+    {
+      "word": "different",
+      "start": 95.572,
+      "end": 95.921
+    },
+    {
+      "word": "versions",
+      "start": 95.979,
+      "end": 96.397
+    },
+    {
+      "word": "are",
+      "start": 96.455,
+      "end": 96.594
+    },
+    {
+      "word": "called",
+      "start": 96.64,
+      "end": 96.942
+    },
+    {
+      "word": "isotopes.",
+      "start": 97.093,
+      "end": 97.918
+    },
+    {
+      "word": "Lithium-six",
+      "start": 98.196,
+      "end": 99.032
+    },
+    {
+      "word": "has",
+      "start": 99.206,
+      "end": 99.473
+    },
+    {
+      "word": "three",
+      "start": 99.555,
+      "end": 99.81
+    },
+    {
+      "word": "neutrons,",
+      "start": 99.868,
+      "end": 100.553
+    },
+    {
+      "word": "lithium-seven",
+      "start": 100.89,
+      "end": 101.726
+    },
+    {
+      "word": "has",
+      "start": 101.784,
+      "end": 101.911
+    },
+    {
+      "word": "four,",
+      "start": 102.004,
+      "end": 102.48
+    },
+    {
+      "word": "and",
+      "start": 102.654,
+      "end": 102.829
+    },
+    {
+      "word": "lithium-eight",
+      "start": 102.898,
+      "end": 103.688
+    },
+    {
+      "word": "has",
+      "start": 103.746,
+      "end": 103.897
+    },
+    {
+      "word": "five.",
+      "start": 103.978,
+      "end": 104.477
+    },
+    {
+      "word": "Only",
+      "start": 104.872,
+      "end": 105.232
+    },
+    {
+      "word": "some",
+      "start": 105.348,
+      "end": 105.766
+    },
+    {
+      "word": "isotopes",
+      "start": 105.847,
+      "end": 106.486
+    },
+    {
+      "word": "are",
+      "start": 106.544,
+      "end": 106.729
+    },
+    {
+      "word": "stable.",
+      "start": 106.776,
+      "end": 107.31
+    },
+    {
+      "word": "Unstable",
+      "start": 107.704,
+      "end": 108.297
+    },
+    {
+      "word": "isotopes",
+      "start": 108.366,
+      "end": 109.005
+    },
+    {
+      "word": "can",
+      "start": 109.051,
+      "end": 109.214
+    },
+    {
+      "word": "break",
+      "start": 109.272,
+      "end": 109.527
+    },
+    {
+      "word": "down",
+      "start": 109.597,
+      "end": 109.887
+    },
+    {
+      "word": "and",
+      "start": 109.957,
+      "end": 110.119
+    },
+    {
+      "word": "give",
+      "start": 110.189,
+      "end": 110.386
+    },
+    {
+      "word": "out",
+      "start": 110.421,
+      "end": 110.572
+    },
+    {
+      "word": "radiation.",
+      "start": 110.642,
+      "end": 111.396
+    },
+    {
+      "word": "Electrons",
+      "start": 111.791,
+      "end": 112.441
+    },
+    {
+      "word": "sit",
+      "start": 112.499,
+      "end": 112.743
+    },
+    {
+      "word": "in",
+      "start": 112.813,
+      "end": 112.883
+    },
+    {
+      "word": "shells,",
+      "start": 112.952,
+      "end": 113.614
+    },
+    {
+      "word": "which",
+      "start": 113.951,
+      "end": 114.206
+    },
+    {
+      "word": "are",
+      "start": 114.264,
+      "end": 114.415
+    },
+    {
+      "word": "energy",
+      "start": 114.461,
+      "end": 114.868
+    },
+    {
+      "word": "levels",
+      "start": 114.937,
+      "end": 115.286
+    },
+    {
+      "word": "around",
+      "start": 115.344,
+      "end": 115.681
+    },
+    {
+      "word": "the",
+      "start": 115.739,
+      "end": 115.808
+    },
+    {
+      "word": "nucleus.",
+      "start": 115.866,
+      "end": 116.563
+    },
+    {
+      "word": "Shells",
+      "start": 117.016,
+      "end": 117.41
+    },
+    {
+      "word": "further",
+      "start": 117.48,
+      "end": 117.805
+    },
+    {
+      "word": "out",
+      "start": 117.886,
+      "end": 118.13
+    },
+    {
+      "word": "have",
+      "start": 118.211,
+      "end": 118.432
+    },
+    {
+      "word": "more",
+      "start": 118.502,
+      "end": 118.687
+    },
+    {
+      "word": "energy.",
+      "start": 118.734,
+      "end": 119.291
+    },
+    {
+      "word": "Neutral",
+      "start": 119.686,
+      "end": 120.116
+    },
+    {
+      "word": "lithium",
+      "start": 120.15,
+      "end": 120.557
+    },
+    {
+      "word": "has",
+      "start": 120.626,
+      "end": 120.801
+    },
+    {
+      "word": "two",
+      "start": 120.859,
+      "end": 121.021
+    },
+    {
+      "word": "electrons",
+      "start": 121.091,
+      "end": 121.636
+    },
+    {
+      "word": "in",
+      "start": 121.694,
+      "end": 121.81
+    },
+    {
+      "word": "the",
+      "start": 121.869,
+      "end": 121.938
+    },
+    {
+      "word": "first",
+      "start": 122.008,
+      "end": 122.263
+    },
+    {
+      "word": "shell",
+      "start": 122.286,
+      "end": 122.6
+    },
+    {
+      "word": "and",
+      "start": 122.751,
+      "end": 122.96
+    },
+    {
+      "word": "one",
+      "start": 123.076,
+      "end": 123.389
+    },
+    {
+      "word": "in",
+      "start": 123.506,
+      "end": 123.656
+    },
+    {
+      "word": "the",
+      "start": 123.703,
+      "end": 123.773
+    },
+    {
+      "word": "second",
+      "start": 123.819,
+      "end": 124.132
+    },
+    {
+      "word": "shell.",
+      "start": 124.167,
+      "end": 124.481
+    },
+    {
+      "word": "If",
+      "start": 124.539,
+      "end": 124.678
+    },
+    {
+      "word": "an",
+      "start": 124.748,
+      "end": 124.806
+    },
+    {
+      "word": "electron",
+      "start": 124.876,
+      "end": 125.317
+    },
+    {
+      "word": "takes",
+      "start": 125.375,
+      "end": 125.711
+    },
+    {
+      "word": "in",
+      "start": 125.793,
+      "end": 125.955
+    },
+    {
+      "word": "enough",
+      "start": 126.071,
+      "end": 126.513
+    },
+    {
+      "word": "energy,",
+      "start": 126.629,
+      "end": 127.163
+    },
+    {
+      "word": "it",
+      "start": 127.209,
+      "end": 127.383
+    },
+    {
+      "word": "can",
+      "start": 127.441,
+      "end": 127.627
+    },
+    {
+      "word": "jump",
+      "start": 127.755,
+      "end": 128.091
+    },
+    {
+      "word": "up",
+      "start": 128.242,
+      "end": 128.44
+    },
+    {
+      "word": "to",
+      "start": 128.521,
+      "end": 128.649
+    },
+    {
+      "word": "a",
+      "start": 128.765,
+      "end": 128.8
+    },
+    {
+      "word": "higher",
+      "start": 128.916,
+      "end": 129.252
+    },
+    {
+      "word": "shell.",
+      "start": 129.322,
+      "end": 129.67
+    },
+    {
+      "word": "We",
+      "start": 129.694,
+      "end": 129.821
+    },
+    {
+      "word": "say",
+      "start": 129.879,
+      "end": 130.077
+    },
+    {
+      "word": "the",
+      "start": 130.135,
+      "end": 130.204
+    },
+    {
+      "word": "electron",
+      "start": 130.274,
+      "end": 130.704
+    },
+    {
+      "word": "is",
+      "start": 130.762,
+      "end": 130.843
+    },
+    {
+      "word": "excited.",
+      "start": 130.913,
+      "end": 131.574
+    },
+    {
+      "word": "Soon",
+      "start": 131.644,
+      "end": 131.911
+    },
+    {
+      "word": "afterwards",
+      "start": 131.981,
+      "end": 132.55
+    },
+    {
+      "word": "it",
+      "start": 132.596,
+      "end": 132.666
+    },
+    {
+      "word": "falls",
+      "start": 132.735,
+      "end": 133.072
+    },
+    {
+      "word": "back",
+      "start": 133.142,
+      "end": 133.339
+    },
+    {
+      "word": "down",
+      "start": 133.421,
+      "end": 133.769
+    },
+    {
+      "word": "and",
+      "start": 133.839,
+      "end": 134.013
+    },
+    {
+      "word": "gives",
+      "start": 134.094,
+      "end": 134.35
+    },
+    {
+      "word": "that",
+      "start": 134.396,
+      "end": 134.57
+    },
+    {
+      "word": "energy",
+      "start": 134.686,
+      "end": 135.162
+    },
+    {
+      "word": "out",
+      "start": 135.255,
+      "end": 135.487
+    },
+    {
+      "word": "again",
+      "start": 135.545,
+      "end": 135.87
+    },
+    {
+      "word": "as",
+      "start": 135.94,
+      "end": 136.103
+    },
+    {
+      "word": "electromagnetic",
+      "start": 136.219,
+      "end": 137.24
+    },
+    {
+      "word": "radiation.",
+      "start": 137.356,
+      "end": 138.076
+    },
+    {
+      "word": "If",
+      "start": 138.204,
+      "end": 138.39
+    },
+    {
+      "word": "the",
+      "start": 138.436,
+      "end": 138.529
+    },
+    {
+      "word": "outer",
+      "start": 138.622,
+      "end": 139.086
+    },
+    {
+      "word": "electron",
+      "start": 139.168,
+      "end": 139.62
+    },
+    {
+      "word": "takes",
+      "start": 139.678,
+      "end": 139.98
+    },
+    {
+      "word": "in",
+      "start": 140.062,
+      "end": 140.154
+    },
+    {
+      "word": "even",
+      "start": 140.271,
+      "end": 140.572
+    },
+    {
+      "word": "more",
+      "start": 140.654,
+      "end": 140.909
+    },
+    {
+      "word": "energy,",
+      "start": 140.979,
+      "end": 141.583
+    },
+    {
+      "word": "it",
+      "start": 141.699,
+      "end": 141.861
+    },
+    {
+      "word": "can",
+      "start": 141.919,
+      "end": 142.082
+    },
+    {
+      "word": "leave",
+      "start": 142.163,
+      "end": 142.395
+    },
+    {
+      "word": "the",
+      "start": 142.442,
+      "end": 142.535
+    },
+    {
+      "word": "atom",
+      "start": 142.651,
+      "end": 143.045
+    },
+    {
+      "word": "completely.",
+      "start": 143.138,
+      "end": 144.032
+    },
+    {
+      "word": "The",
+      "start": 144.241,
+      "end": 144.369
+    },
+    {
+      "word": "particle",
+      "start": 144.462,
+      "end": 145.077
+    },
+    {
+      "word": "then",
+      "start": 145.124,
+      "end": 145.309
+    },
+    {
+      "word": "has",
+      "start": 145.391,
+      "end": 145.588
+    },
+    {
+      "word": "more",
+      "start": 145.681,
+      "end": 145.913
+    },
+    {
+      "word": "protons",
+      "start": 145.971,
+      "end": 146.47
+    },
+    {
+      "word": "than",
+      "start": 146.517,
+      "end": 146.679
+    },
+    {
+      "word": "electrons,",
+      "start": 146.749,
+      "end": 147.411
+    },
+    {
+      "word": "so",
+      "start": 147.527,
+      "end": 147.736
+    },
+    {
+      "word": "it",
+      "start": 147.829,
+      "end": 147.922
+    },
+    {
+      "word": "has",
+      "start": 147.98,
+      "end": 148.166
+    },
+    {
+      "word": "a",
+      "start": 148.224,
+      "end": 148.258
+    },
+    {
+      "word": "positive",
+      "start": 148.34,
+      "end": 148.92
+    },
+    {
+      "word": "charge.",
+      "start": 148.955,
+      "end": 149.512
+    },
+    {
+      "word": "We",
+      "start": 149.849,
+      "end": 150.012
+    },
+    {
+      "word": "call",
+      "start": 150.081,
+      "end": 150.337
+    },
+    {
+      "word": "this",
+      "start": 150.453,
+      "end": 150.696
+    },
+    {
+      "word": "a",
+      "start": 150.778,
+      "end": 150.847
+    },
+    {
+      "word": "positive",
+      "start": 150.964,
+      "end": 151.556
+    },
+    {
+      "word": "ion.",
+      "start": 151.672,
+      "end": 152.229
+    },
+    {
+      "word": "Radiation",
+      "start": 152.566,
+      "end": 153.204
+    },
+    {
+      "word": "that",
+      "start": 153.262,
+      "end": 153.425
+    },
+    {
+      "word": "can",
+      "start": 153.483,
+      "end": 153.657
+    },
+    {
+      "word": "knock",
+      "start": 153.715,
+      "end": 153.936
+    },
+    {
+      "word": "electrons",
+      "start": 153.994,
+      "end": 154.458
+    },
+    {
+      "word": "off",
+      "start": 154.516,
+      "end": 154.667
+    },
+    {
+      "word": "atoms",
+      "start": 154.783,
+      "end": 155.294
+    },
+    {
+      "word": "is",
+      "start": 155.41,
+      "end": 155.573
+    },
+    {
+      "word": "called",
+      "start": 155.654,
+      "end": 155.967
+    },
+    {
+      "word": "ionising",
+      "start": 156.06,
+      "end": 156.769
+    },
+    {
+      "word": "radiation.",
+      "start": 156.838,
+      "end": 157.628
+    },
+    {
+      "word": "Before",
+      "start": 157.964,
+      "end": 158.336
+    },
+    {
+      "word": "we",
+      "start": 158.371,
+      "end": 158.475
+    },
+    {
+      "word": "finish,",
+      "start": 158.533,
+      "end": 159.009
+    },
+    {
+      "word": "remember",
+      "start": 159.183,
+      "end": 159.636
+    },
+    {
+      "word": "these",
+      "start": 159.706,
+      "end": 159.915
+    },
+    {
+      "word": "key",
+      "start": 159.984,
+      "end": 160.193
+    },
+    {
+      "word": "ideas.",
+      "start": 160.251,
+      "end": 160.867
+    },
+    {
+      "word": "Protons",
+      "start": 161.204,
+      "end": 161.784
+    },
+    {
+      "word": "and",
+      "start": 161.853,
+      "end": 161.981
+    },
+    {
+      "word": "neutrons",
+      "start": 162.039,
+      "end": 162.527
+    },
+    {
+      "word": "sit",
+      "start": 162.643,
+      "end": 162.91
+    },
+    {
+      "word": "in",
+      "start": 162.991,
+      "end": 163.096
+    },
+    {
+      "word": "the",
+      "start": 163.142,
+      "end": 163.212
+    },
+    {
+      "word": "nucleus.",
+      "start": 163.27,
+      "end": 163.792
+    },
+    {
+      "word": "Electrons",
+      "start": 163.815,
+      "end": 164.373
+    },
+    {
+      "word": "occupy",
+      "start": 164.454,
+      "end": 164.907
+    },
+    {
+      "word": "shells.",
+      "start": 164.965,
+      "end": 165.464
+    },
+    {
+      "word": "Atomic",
+      "start": 165.917,
+      "end": 166.474
+    },
+    {
+      "word": "number",
+      "start": 166.555,
+      "end": 166.962
+    },
+    {
+      "word": "is",
+      "start": 167.078,
+      "end": 167.24
+    },
+    {
+      "word": "the",
+      "start": 167.31,
+      "end": 167.391
+    },
+    {
+      "word": "proton",
+      "start": 167.461,
+      "end": 167.972
+    },
+    {
+      "word": "count.",
+      "start": 168.065,
+      "end": 168.68
+    },
+    {
+      "word": "Mass",
+      "start": 169.295,
+      "end": 169.597
+    },
+    {
+      "word": "number",
+      "start": 169.678,
+      "end": 170.015
+    },
+    {
+      "word": "is",
+      "start": 170.108,
+      "end": 170.271
+    },
+    {
+      "word": "protons",
+      "start": 170.352,
+      "end": 170.956
+    },
+    {
+      "word": "plus",
+      "start": 171.072,
+      "end": 171.339
+    },
+    {
+      "word": "neutrons.",
+      "start": 171.42,
+      "end": 172.256
+    },
+    {
+      "word": "Isotopes",
+      "start": 172.778,
+      "end": 173.475
+    },
+    {
+      "word": "have",
+      "start": 173.545,
+      "end": 173.73
+    },
+    {
+      "word": "the",
+      "start": 173.765,
+      "end": 173.846
+    },
+    {
+      "word": "same",
+      "start": 173.904,
+      "end": 174.195
+    },
+    {
+      "word": "protons",
+      "start": 174.264,
+      "end": 174.764
+    },
+    {
+      "word": "but",
+      "start": 174.833,
+      "end": 174.984
+    },
+    {
+      "word": "different",
+      "start": 175.019,
+      "end": 175.414
+    },
+    {
+      "word": "neutrons.",
+      "start": 175.472,
+      "end": 176.296
+    },
+    {
+      "word": "Losing",
+      "start": 176.911,
+      "end": 177.306
+    },
+    {
+      "word": "an",
+      "start": 177.364,
+      "end": 177.434
+    },
+    {
+      "word": "electron",
+      "start": 177.503,
+      "end": 177.956
+    },
+    {
+      "word": "makes",
+      "start": 178.026,
+      "end": 178.27
+    },
+    {
+      "word": "a",
+      "start": 178.328,
+      "end": 178.363
+    },
+    {
+      "word": "positive",
+      "start": 178.444,
+      "end": 178.943
+    },
+    {
+      "word": "ion.",
+      "start": 179.036,
+      "end": 179.535
+    },
+    {
+      "word": "If",
+      "start": 179.593,
+      "end": 179.791
+    },
+    {
+      "word": "this",
+      "start": 179.849,
+      "end": 180.0
+    },
+    {
+      "word": "explanation",
+      "start": 180.069,
+      "end": 180.685
+    },
+    {
+      "word": "has",
+      "start": 180.743,
+      "end": 180.859
+    },
+    {
+      "word": "helped,",
+      "start": 180.928,
+      "end": 181.277
+    },
+    {
+      "word": "please",
+      "start": 181.323,
+      "end": 181.567
+    },
+    {
+      "word": "subscribe",
+      "start": 181.59,
+      "end": 182.089
+    },
+    {
+      "word": "to",
+      "start": 182.124,
+      "end": 182.182
+    },
+    {
+      "word": "J",
+      "start": 182.264,
+      "end": 182.438
+    },
+    {
+      "word": "D",
+      "start": 182.484,
+      "end": 182.554
+    },
+    {
+      "word": "Science",
+      "start": 182.67,
+      "end": 183.134
+    },
+    {
+      "word": "and",
+      "start": 183.181,
+      "end": 183.343
+    },
+    {
+      "word": "visit",
+      "start": 183.413,
+      "end": 183.773
+    },
+    {
+      "word": "j",
+      "start": 183.947,
+      "end": 184.156
+    },
+    {
+      "word": "d",
+      "start": 184.191,
+      "end": 184.307
+    },
+    {
+      "word": "science",
+      "start": 184.353,
+      "end": 184.76
+    },
+    {
+      "word": "dot",
+      "start": 184.795,
+      "end": 185.004
+    },
+    {
+      "word": "co",
+      "start": 185.062,
+      "end": 185.282
+    },
+    {
+      "word": "dot",
+      "start": 185.375,
+      "end": 185.596
+    },
+    {
+      "word": "u",
+      "start": 185.712,
+      "end": 185.839
+    },
+    {
+      "word": "k",
+      "start": 185.921,
+      "end": 186.072
+    },
+    {
+      "word": "for",
+      "start": 186.246,
+      "end": 186.42
+    },
+    {
+      "word": "further",
+      "start": 186.49,
+      "end": 186.826
+    },
+    {
+      "word": "explanations",
+      "start": 186.896,
+      "end": 187.639
+    },
+    {
+      "word": "and",
+      "start": 187.685,
+      "end": 187.813
+    },
+    {
+      "word": "revision",
+      "start": 187.883,
+      "end": 188.301
+    },
+    {
+      "word": "resources.",
+      "start": 188.359,
+      "end": 189.09
+    },
+    {
+      "word": "Thank",
+      "start": 189.485,
+      "end": 189.729
+    },
+    {
+      "word": "you",
+      "start": 189.775,
+      "end": 189.868
+    },
+    {
+      "word": "for",
+      "start": 189.926,
+      "end": 190.042
+    },
+    {
+      "word": "watching,",
+      "start": 190.1,
+      "end": 190.564
+    },
+    {
+      "word": "and",
+      "start": 190.587,
+      "end": 190.727
+    },
+    {
+      "word": "I",
+      "start": 190.808,
+      "end": 190.831
+    },
+    {
+      "word": "look",
+      "start": 190.924,
+      "end": 191.087
+    },
+    {
+      "word": "forward",
+      "start": 191.145,
+      "end": 191.447
+    },
+    {
+      "word": "to",
+      "start": 191.481,
+      "end": 191.54
+    },
+    {
+      "word": "seeing",
+      "start": 191.598,
+      "end": 191.841
+    },
+    {
+      "word": "you",
+      "start": 191.888,
+      "end": 191.969
+    },
+    {
+      "word": "in",
+      "start": 192.05,
+      "end": 192.12
+    },
+    {
+      "word": "the",
+      "start": 192.155,
+      "end": 192.225
+    },
+    {
+      "word": "next",
+      "start": 192.259,
+      "end": 192.445
+    },
+    {
+      "word": "lesson.",
+      "start": 192.503,
+      "end": 192.898
+    }
+  ],
+  "chunks": 1,
+  "model": "eleven_multilingual_v2",
+  "temporary_voice": false,
+  "engine": "elevenlabs-cloned"
+}

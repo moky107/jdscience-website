@@ -1,0 +1,269 @@
+1
+00:00:00,000 --> 00:00:04,100
+In this video, we’ll explore how the periodic
+table is
+
+2
+00:00:04,100 --> 00:00:08,500
+organised and use it to predict how different
+elements react.
+
+3
+00:00:08,500 --> 00:00:11,800
+In 1869, Dmitri Mendeleev arranged elements
+mainly by
+
+4
+00:00:11,800 --> 00:00:15,000
+atomic mass, keeping similar chemical properties
+together.
+
+5
+00:00:15,000 --> 00:00:19,400
+He left gaps and predicted the properties of
+missing elements.
+
+6
+00:00:19,400 --> 00:00:23,000
+Later discoveries such as gallium supported his
+ideas.
+
+7
+00:00:23,000 --> 00:00:26,600
+Read from left to right across each row.
+
+8
+00:00:26,600 --> 00:00:30,600
+Elements now appear in order of increasing proton
+number.
+
+9
+00:00:30,600 --> 00:00:35,000
+As the atomic number increases, patterns in
+chemical behaviour repeat.
+
+10
+00:00:35,000 --> 00:00:39,400
+Starting a new row lines up elements with similar
+properties.
+
+11
+00:00:39,400 --> 00:00:41,400
+Na stands for sodium.
+
+12
+00:00:41,400 --> 00:00:46,200
+The atomic number is 11, so its nucleus contains
+eleven protons.
+
+13
+00:00:46,200 --> 00:00:50,600
+This sodium isotope contains 23 protons and
+neutrons in total.
+
+14
+00:00:50,600 --> 00:00:53,800
+Subtract 11 to find the 12 neutrons.
+
+15
+00:00:53,800 --> 00:00:56,600
+A horizontal row is a period.
+
+16
+00:00:56,600 --> 00:00:59,500
+The period number tells you how many
+
+17
+00:00:59,500 --> 00:01:02,700
+shells contain electrons in a neutral atom.
+
+18
+00:01:02,700 --> 00:01:04,700
+Vertical columns are groups.
+
+19
+00:01:04,700 --> 00:01:08,700
+Elements in a group often react in similar ways.
+
+20
+00:01:08,700 --> 00:01:13,100
+For example, lithium and sodium sit in the same
+column.
+
+21
+00:01:13,100 --> 00:01:16,300
+Their reactions with water both produce hydrogen.
+
+22
+00:01:16,300 --> 00:01:19,900
+The noble gases sit on the far right.
+
+23
+00:01:19,900 --> 00:01:23,100
+This column is also called group 18.
+
+24
+00:01:23,100 --> 00:01:26,000
+The central block sits between groups 2
+
+25
+00:01:26,000 --> 00:01:29,200
+and 3 in the school numbering system.
+
+26
+00:01:29,200 --> 00:01:32,500
+In the main groups numbered 1 to 7,
+
+27
+00:01:32,500 --> 00:01:36,500
+the group number gives the number of outer
+electrons.
+
+28
+00:01:36,500 --> 00:01:40,500
+For example, group two atoms have two outer
+electrons.
+
+29
+00:01:40,500 --> 00:01:45,700
+Moving across a short period adds one outer
+electron at a time.
+
+30
+00:01:45,700 --> 00:01:49,300
+Fluorine and chlorine each have seven outer
+electrons.
+
+31
+00:01:49,300 --> 00:01:53,300
+They tend to gain one electron when forming ions.
+
+32
+00:01:53,300 --> 00:01:56,900
+Lithium and sodium have different numbers of
+shells.
+
+33
+00:01:56,900 --> 00:02:00,900
+Both have one outer electron, which they can
+lose.
+
+34
+00:02:00,900 --> 00:02:04,200
+A lithium atom has two electrons in its
+
+35
+00:02:04,200 --> 00:02:07,400
+first shell and one in the second.
+
+36
+00:02:07,400 --> 00:02:12,600
+Sodium has an extra occupied shell, but still
+only one outer electron.
+
+37
+00:02:12,600 --> 00:02:17,400
+Further down group 1, the outer electron is
+easier to remove.
+
+38
+00:02:17,400 --> 00:02:20,600
+The metals react more vigorously with water.
+
+39
+00:02:20,600 --> 00:02:23,500
+The outer electron is further from the
+
+40
+00:02:23,500 --> 00:02:26,700
+nucleus and shielded by more inner shells.
+
+41
+00:02:26,700 --> 00:02:29,500
+This makes it easier to remove.
+
+42
+00:02:29,500 --> 00:02:35,100
+Further down group 7, an incoming electron feels
+less attraction to the nucleus.
+
+43
+00:02:35,100 --> 00:02:36,300
+Reactivity falls.
+
+44
+00:02:36,300 --> 00:02:39,900
+Helium has two electrons in its first shell.
+
+45
+00:02:39,900 --> 00:02:43,900
+Neon and argon have eight in their outer shells.
+
+46
+00:02:43,900 --> 00:02:47,500
+Full outer shells make these gases very
+unreactive.
+
+47
+00:02:47,500 --> 00:02:50,300
+They rarely gain or lose electrons.
+
+48
+00:02:50,300 --> 00:02:52,300
+Most elements are metals.
+
+49
+00:02:52,300 --> 00:02:57,100
+Non-metals sit mainly towards the upper right,
+with hydrogen an exception.
+
+50
+00:02:57,100 --> 00:03:01,100
+Iron, copper and nickel are examples of
+transition metals.
+
+51
+00:03:01,100 --> 00:03:05,100
+Look for them in the middle of the table.
+
+52
+00:03:05,100 --> 00:03:06,700
+Table layouts vary.
+
+53
+00:03:06,700 --> 00:03:09,900
+The atomic number is the proton count.
+
+54
+00:03:09,900 --> 00:03:13,500
+Many tables also show a relative atomic mass.
+
+55
+00:03:13,500 --> 00:03:16,700
+The positions of the numbers can change.
+
+56
+00:03:16,700 --> 00:03:20,000
+For sodium, eleven identifies the element, while
+twenty-three
+
+57
+00:03:20,000 --> 00:03:23,600
+is the mass number of its common isotope.
+
+58
+00:03:23,600 --> 00:03:25,200
+Thanks for watching.
+
+59
+00:03:25,200 --> 00:03:28,000
+Subscribe and hit the notification bell.
+
+60
+00:03:28,000 --> 00:03:30,900
+Order my revision book, My Chemistry Companion,
+
+61
+00:03:30,900 --> 00:03:34,100
+from Amazon by following the link below.
+

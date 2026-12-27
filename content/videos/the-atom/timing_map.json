@@ -1,0 +1,84 @@
+{
+  "slug": "the-atom",
+  "duration": 193.28,
+  "slides": [
+    {
+      "id": "intro",
+      "t": 0.151,
+      "aligned": true,
+      "cue": "Hello and welcome back to JD Science"
+    },
+    {
+      "id": "aims",
+      "t": 6.014,
+      "aligned": true,
+      "cue": "By the end you should be able"
+    },
+    {
+      "id": "structure",
+      "t": 20.166,
+      "aligned": true,
+      "cue": "Every atom has a tiny dense nucleus"
+    },
+    {
+      "id": "particles",
+      "t": 29.35,
+      "aligned": true,
+      "cue": "A proton has a relative charge"
+    },
+    {
+      "id": "atomic_number",
+      "t": 47.205,
+      "aligned": true,
+      "cue": "The atomic number is the number of protons"
+    },
+    {
+      "id": "mass_number",
+      "t": 61.207,
+      "aligned": true,
+      "cue": "The mass number is the total"
+    },
+    {
+      "id": "symbol",
+      "t": 70.553,
+      "aligned": true,
+      "cue": "In a nuclear symbol, the mass number sits"
+    },
+    {
+      "id": "isotopes",
+      "t": 95.27,
+      "aligned": true,
+      "cue": "These different versions are called isotopes"
+    },
+    {
+      "id": "shells",
+      "t": 111.791,
+      "aligned": true,
+      "cue": "Electrons sit in shells, which are energy levels"
+    },
+    {
+      "id": "excitation",
+      "t": 124.539,
+      "aligned": true,
+      "cue": "If an electron takes in enough energy"
+    },
+    {
+      "id": "ions",
+      "t": 138.204,
+      "aligned": true,
+      "cue": "If the outer electron takes in even more energy"
+    },
+    {
+      "id": "recap",
+      "t": 159.183,
+      "aligned": true,
+      "cue": "remember these key ideas"
+    },
+    {
+      "id": "outro",
+      "t": 181.323,
+      "aligned": true,
+      "cue": "please subscribe to JD Science"
+    }
+  ]
+}
