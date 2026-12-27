@@ -1,82 +1,82 @@
 {
   "slug": "the-atom",
-  "duration": 193.28,
+  "duration": 168.333,
   "slides": [
     {
       "id": "intro",
-      "t": 0.151,
+      "t": 0.046,
       "aligned": true,
       "cue": "Hello and welcome back to JD Science"
     },
     {
       "id": "aims",
-      "t": 6.014,
+      "t": 4.644,
       "aligned": true,
-      "cue": "By the end you should be able"
+      "cue": "structure of the atom, nuclear symbols"
     },
     {
       "id": "structure",
-      "t": 20.166,
+      "t": 12.69,
       "aligned": true,
-      "cue": "Every atom has a tiny dense nucleus"
+      "cue": "Every atom has a nucleus at the centre"
     },
     {
       "id": "particles",
-      "t": 29.35,
+      "t": 22.187,
       "aligned": true,
-      "cue": "A proton has a relative charge"
-    },
-    {
-      "id": "atomic_number",
-      "t": 47.205,
-      "aligned": true,
-      "cue": "The atomic number is the number of protons"
-    },
-    {
-      "id": "mass_number",
-      "t": 61.207,
-      "aligned": true,
-      "cue": "The mass number is the total"
+      "cue": "A proton has a relative charge of plus one"
     },
     {
       "id": "symbol",
-      "t": 70.553,
+      "t": 43.376,
       "aligned": true,
-      "cue": "In a nuclear symbol, the mass number sits"
+      "cue": "The nuclear symbol shows the element"
+    },
+    {
+      "id": "mass",
+      "t": 60.477,
+      "aligned": true,
+      "cue": "The mass number sits at the top left"
+    },
+    {
+      "id": "neutral",
+      "t": 70.729,
+      "aligned": true,
+      "cue": "A normal atom is electrically neutral"
     },
     {
       "id": "isotopes",
-      "t": 95.27,
+      "t": 79.97,
       "aligned": true,
-      "cue": "These different versions are called isotopes"
+      "cue": "Isotopes are atoms with the same number of protons"
+    },
+    {
+      "id": "decay",
+      "t": 99.371,
+      "aligned": true,
+      "cue": "Unstable isotopes can change into other elements"
     },
     {
       "id": "shells",
-      "t": 111.791,
+      "t": 108.032,
       "aligned": true,
-      "cue": "Electrons sit in shells, which are energy levels"
+      "cue": "Electrons sit in energy levels"
     },
     {
-      "id": "excitation",
-      "t": 124.539,
+      "id": "excited",
+      "t": 116.252,
       "aligned": true,
       "cue": "If an electron takes in enough energy"
     },
     {
-      "id": "ions",
-      "t": 138.204,
+      "id": "ionise",
+      "t": 134.189,
       "aligned": true,
-      "cue": "If the outer electron takes in even more energy"
-    },
-    {
-      "id": "recap",
-      "t": 159.183,
-      "aligned": true,
-      "cue": "remember these key ideas"
+      "cue": "If an outer electron takes in even more energy"
     },
     {
       "id": "outro",
-      "t": 181.323,
+      "t": 153.497,
       "aligned": true,
       "cue": "please subscribe to JD Science"
     }

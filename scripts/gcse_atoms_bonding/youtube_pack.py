@@ -23,14 +23,14 @@ TW, TH = 1280, 720
 
 # A frame that shows the 2D diagram card, not the title or outro.
 FRAME_AT = {
-    "the-atom": 80,
-    "atomic-theory": 12,
-    "elements-and-isotopes": 28,
-    "the-periodic-table": 50,
-    "ions-and-ionic-bonding": 35,
+    "the-atom": 50,
+    "atomic-theory": 40,
+    "elements-and-isotopes": 70,
+    "the-periodic-table": 45,
+    "ions-and-ionic-bonding": 25,
     "covalent-bonds": 40,
-    "covalent-structures": 45,
-    "metallic-bonding": 30,
+    "covalent-structures": 80,
+    "metallic-bonding": 50,
 }
 
 

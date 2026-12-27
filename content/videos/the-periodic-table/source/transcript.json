@@ -1,11 +1,1954 @@
 {
   "slug": "the-periodic-table",
   "title": "The Periodic Table",
-  "duration": 214.1,
-  "full_text": "In this video, we\u2019ll explore how the periodic table is organised and use it to predict how different elements react. In 1869, Dmitri Mendeleev arranged elements mainly by atomic mass, keeping similar chemical properties together. He left gaps and predicted the properties of missing elements. Later discoveries such as gallium supported his ideas. Read from left to right across each row. Elements now appear in order of increasing proton number. As the atomic number increases, patterns in chemical behaviour repeat. Starting a new row lines up elements with similar properties. Na stands for sodium. The atomic number is 11, so its nucleus contains eleven protons. This sodium isotope contains 23 protons and neutrons in total. Subtract 11 to find the 12 neutrons. A horizontal row is a period. The period number tells you how many shells contain electrons in a neutral atom. Vertical columns are groups. Elements in a group often react in similar ways. For example, lithium and sodium sit in the same column. Their reactions with water both produce hydrogen. The noble gases sit on the far right. This column is also called group 18. The central block sits between groups 2 and 3 in the school numbering system. In the main groups numbered 1 to 7, the group number gives the number of outer electrons. For example, group two atoms have two outer electrons. Moving across a short period adds one outer electron at a time. Fluorine and chlorine each have seven outer electrons. They tend to gain one electron when forming ions. Lithium and sodium have different numbers of shells. Both have one outer electron, which they can lose. A lithium atom has two electrons in its first shell and one in the second. Sodium has an extra occupied shell, but still only one outer electron. Further down group 1, the outer electron is easier to remove. The metals react more vigorously with water. The outer electron is further from the nucleus and shielded by more inner shells. This makes it easier to remove. Further down group 7, an incoming electron feels less attraction to the nucleus. Reactivity falls. Helium has two electrons in its first shell. Neon and argon have eight in their outer shells. Full outer shells make these gases very unreactive. They rarely gain or lose electrons. Most elements are metals. Non-metals sit mainly towards the upper right, with hydrogen an exception. Iron, copper and nickel are examples of transition metals. Look for them in the middle of the table. Table layouts vary. The atomic number is the proton count. Many tables also show a relative atomic mass. The positions of the numbers can change. For sodium, eleven identifies the element, while twenty-three is the mass number of its common isotope. Thanks for watching. Subscribe and hit the notification bell. Order my revision book, My Chemistry Companion, from Amazon by following the link below.",
-  "groups": 40,
-  "cues": 61,
+  "audio": "/agent/repos/jdscience-website/content/videos/the-periodic-table/source/narration_master.mp3",
+  "duration": 147.67,
+  "full_text": "Hello and welcome back to JD Science.\n\nIn this lesson we look at how the periodic table is organised, and how groups and periods help us predict chemistry.\n\nIn the nineteenth century, Dmitri Mendeleev arranged the known elements and left gaps for elements that had not yet been found.\n\nThe modern table is read from left to right and from top to bottom in order of increasing atomic number.\n\nEach box shows the element symbol. Sodium is N a. The atomic number, the proton count, sits at the bottom left. The mass number sits at the top left.\n\nMendeleev saw that chemical properties repeated. Each time the pattern started again, he began a new row. Those rows are periods.\n\nThe vertical columns are groups. Elements in the same group have similar chemical properties.\n\nThe far right column is group zero, not group eight. The block of metals between group two and group three does not have those group numbers, so ignore that block when you are counting groups one to seven and group zero.\n\nElements in a group react in a similar way because they have the same number of electrons in the outer shell. The group number tells you that outer electron count, except for group zero, which has a full outer shell.\n\nGroup one metals have one outer electron. They react vigorously with water, and they become more reactive as you go down the group.\n\nGroup seven, the halogens, have seven outer electrons. They become less reactive as you go down the group.\n\nGroup zero, the noble gases, have full outer shells. Helium has two electrons in its only shell. Argon has eight in its outer shell. They are very unreactive because they do not need to lose or gain electrons.\n\nA zig-zag line from aluminium down towards polonium separates metals on the left from non-metals on the right. Most elements are metals. The block in the middle contains the transition metals.\n\nOne exam warning: some tables swap which number is on top. Atomic number is always the smaller of the two numbers.\n\nIf this explanation has helped, please subscribe to JD Science and visit j d science dot co dot u k for further explanations and revision resources. Thank you for watching, and I look forward to seeing you in the next lesson.",
+  "words": [
+    {
+      "word": "Hello",
+      "start": 0.116,
+      "end": 0.499
+    },
+    {
+      "word": "and",
+      "start": 0.592,
+      "end": 0.766
+    },
+    {
+      "word": "welcome",
+      "start": 0.848,
+      "end": 1.254
+    },
+    {
+      "word": "back",
+      "start": 1.289,
+      "end": 1.451
+    },
+    {
+      "word": "to",
+      "start": 1.498,
+      "end": 1.591
+    },
+    {
+      "word": "J",
+      "start": 1.707,
+      "end": 1.95
+    },
+    {
+      "word": "D",
+      "start": 2.067,
+      "end": 2.241
+    },
+    {
+      "word": "Science.",
+      "start": 2.485,
+      "end": 3.262
+    },
+    {
+      "word": "In",
+      "start": 3.437,
+      "end": 3.622
+    },
+    {
+      "word": "this",
+      "start": 3.68,
+      "end": 3.866
+    },
+    {
+      "word": "lesson",
+      "start": 3.982,
+      "end": 4.4
+    },
+    {
+      "word": "we",
+      "start": 4.516,
+      "end": 4.667
+    },
+    {
+      "word": "look",
+      "start": 4.748,
+      "end": 4.969
+    },
+    {
+      "word": "at",
+      "start": 5.027,
+      "end": 5.108
+    },
+    {
+      "word": "how",
+      "start": 5.19,
+      "end": 5.399
+    },
+    {
+      "word": "the",
+      "start": 5.48,
+      "end": 5.561
+    },
+    {
+      "word": "periodic",
+      "start": 5.619,
+      "end": 6.13
+    },
+    {
+      "word": "table",
+      "start": 6.188,
+      "end": 6.525
+    },
+    {
+      "word": "is",
+      "start": 6.594,
+      "end": 6.722
+    },
+    {
+      "word": "organised,",
+      "start": 6.815,
+      "end": 7.523
+    },
+    {
+      "word": "and",
+      "start": 7.697,
+      "end": 7.872
+    },
+    {
+      "word": "how",
+      "start": 7.953,
+      "end": 8.127
+    },
+    {
+      "word": "groups",
+      "start": 8.208,
+      "end": 8.591
+    },
+    {
+      "word": "and",
+      "start": 8.638,
+      "end": 8.742
+    },
+    {
+      "word": "periods",
+      "start": 8.824,
+      "end": 9.288
+    },
+    {
+      "word": "help",
+      "start": 9.358,
+      "end": 9.625
+    },
+    {
+      "word": "us",
+      "start": 9.706,
+      "end": 9.799
+    },
+    {
+      "word": "predict",
+      "start": 9.915,
+      "end": 10.356
+    },
+    {
+      "word": "chemistry.",
+      "start": 10.426,
+      "end": 11.18
+    },
+    {
+      "word": "In",
+      "start": 11.355,
+      "end": 11.505
+    },
+    {
+      "word": "the",
+      "start": 11.54,
+      "end": 11.61
+    },
+    {
+      "word": "nineteenth",
+      "start": 11.691,
+      "end": 12.179
+    },
+    {
+      "word": "century,",
+      "start": 12.214,
+      "end": 12.806
+    },
+    {
+      "word": "Dmitri",
+      "start": 12.922,
+      "end": 13.421
+    },
+    {
+      "word": "Mendeleev",
+      "start": 13.514,
+      "end": 14.187
+    },
+    {
+      "word": "arranged",
+      "start": 14.28,
+      "end": 14.826
+    },
+    {
+      "word": "the",
+      "start": 14.884,
+      "end": 14.988
+    },
+    {
+      "word": "known",
+      "start": 15.058,
+      "end": 15.337
+    },
+    {
+      "word": "elements",
+      "start": 15.418,
+      "end": 15.929
+    },
+    {
+      "word": "and",
+      "start": 15.999,
+      "end": 16.173
+    },
+    {
+      "word": "left",
+      "start": 16.289,
+      "end": 16.556
+    },
+    {
+      "word": "gaps",
+      "start": 16.649,
+      "end": 17.009
+    },
+    {
+      "word": "for",
+      "start": 17.067,
+      "end": 17.194
+    },
+    {
+      "word": "elements",
+      "start": 17.264,
+      "end": 17.74
+    },
+    {
+      "word": "that",
+      "start": 17.787,
+      "end": 17.961
+    },
+    {
+      "word": "had",
+      "start": 18.03,
+      "end": 18.181
+    },
+    {
+      "word": "not",
+      "start": 18.274,
+      "end": 18.495
+    },
+    {
+      "word": "yet",
+      "start": 18.611,
+      "end": 18.866
+    },
+    {
+      "word": "been",
+      "start": 18.936,
+      "end": 19.122
+    },
+    {
+      "word": "found.",
+      "start": 19.203,
+      "end": 19.749
+    },
+    {
+      "word": "The",
+      "start": 20.201,
+      "end": 20.329
+    },
+    {
+      "word": "modern",
+      "start": 20.399,
+      "end": 20.736
+    },
+    {
+      "word": "table",
+      "start": 20.794,
+      "end": 21.188
+    },
+    {
+      "word": "is",
+      "start": 21.246,
+      "end": 21.409
+    },
+    {
+      "word": "read",
+      "start": 21.525,
+      "end": 21.722
+    },
+    {
+      "word": "from",
+      "start": 21.769,
+      "end": 21.931
+    },
+    {
+      "word": "left",
+      "start": 22.024,
+      "end": 22.245
+    },
+    {
+      "word": "to",
+      "start": 22.291,
+      "end": 22.373
+    },
+    {
+      "word": "right",
+      "start": 22.465,
+      "end": 22.756
+    },
+    {
+      "word": "and",
+      "start": 22.825,
+      "end": 22.988
+    },
+    {
+      "word": "from",
+      "start": 23.058,
+      "end": 23.243
+    },
+    {
+      "word": "top",
+      "start": 23.313,
+      "end": 23.51
+    },
+    {
+      "word": "to",
+      "start": 23.568,
+      "end": 23.638
+    },
+    {
+      "word": "bottom",
+      "start": 23.719,
+      "end": 24.091
+    },
+    {
+      "word": "in",
+      "start": 24.335,
+      "end": 24.52
+    },
+    {
+      "word": "order",
+      "start": 24.613,
+      "end": 24.938
+    },
+    {
+      "word": "of",
+      "start": 24.996,
+      "end": 25.078
+    },
+    {
+      "word": "increasing",
+      "start": 25.159,
+      "end": 25.705
+    },
+    {
+      "word": "atomic",
+      "start": 25.774,
+      "end": 26.181
+    },
+    {
+      "word": "number.",
+      "start": 26.262,
+      "end": 26.715
+    },
+    {
+      "word": "Each",
+      "start": 27.33,
+      "end": 27.609
+    },
+    {
+      "word": "box",
+      "start": 27.678,
+      "end": 28.015
+    },
+    {
+      "word": "shows",
+      "start": 28.073,
+      "end": 28.34
+    },
+    {
+      "word": "the",
+      "start": 28.387,
+      "end": 28.456
+    },
+    {
+      "word": "element",
+      "start": 28.549,
+      "end": 28.944
+    },
+    {
+      "word": "symbol.",
+      "start": 29.025,
+      "end": 29.629
+    },
+    {
+      "word": "Sodium",
+      "start": 29.965,
+      "end": 30.488
+    },
+    {
+      "word": "is",
+      "start": 30.604,
+      "end": 30.836
+    },
+    {
+      "word": "N",
+      "start": 30.952,
+      "end": 31.126
+    },
+    {
+      "word": "a.",
+      "start": 31.243,
+      "end": 31.753
+    },
+    {
+      "word": "The",
+      "start": 32.148,
+      "end": 32.264
+    },
+    {
+      "word": "atomic",
+      "start": 32.322,
+      "end": 32.74
+    },
+    {
+      "word": "number,",
+      "start": 32.821,
+      "end": 33.239
+    },
+    {
+      "word": "the",
+      "start": 33.274,
+      "end": 33.379
+    },
+    {
+      "word": "proton",
+      "start": 33.437,
+      "end": 33.808
+    },
+    {
+      "word": "count,",
+      "start": 33.901,
+      "end": 34.342
+    },
+    {
+      "word": "sits",
+      "start": 34.435,
+      "end": 34.737
+    },
+    {
+      "word": "at",
+      "start": 34.772,
+      "end": 34.841
+    },
+    {
+      "word": "the",
+      "start": 34.876,
+      "end": 34.946
+    },
+    {
+      "word": "bottom",
+      "start": 35.004,
+      "end": 35.317
+    },
+    {
+      "word": "left.",
+      "start": 35.387,
+      "end": 35.793
+    },
+    {
+      "word": "The",
+      "start": 35.875,
+      "end": 36.002
+    },
+    {
+      "word": "mass",
+      "start": 36.084,
+      "end": 36.304
+    },
+    {
+      "word": "number",
+      "start": 36.374,
+      "end": 36.745
+    },
+    {
+      "word": "sits",
+      "start": 36.896,
+      "end": 37.21
+    },
+    {
+      "word": "at",
+      "start": 37.28,
+      "end": 37.419
+    },
+    {
+      "word": "the",
+      "start": 37.465,
+      "end": 37.535
+    },
+    {
+      "word": "top",
+      "start": 37.605,
+      "end": 37.86
+    },
+    {
+      "word": "left.",
+      "start": 37.976,
+      "end": 38.406
+    },
+    {
+      "word": "Mendeleev",
+      "start": 38.858,
+      "end": 39.439
+    },
+    {
+      "word": "saw",
+      "start": 39.532,
+      "end": 39.752
+    },
+    {
+      "word": "that",
+      "start": 39.81,
+      "end": 39.938
+    },
+    {
+      "word": "chemical",
+      "start": 40.008,
+      "end": 40.449
+    },
+    {
+      "word": "properties",
+      "start": 40.519,
+      "end": 41.064
+    },
+    {
+      "word": "repeated.",
+      "start": 41.146,
+      "end": 41.842
+    },
+    {
+      "word": "Each",
+      "start": 42.365,
+      "end": 42.562
+    },
+    {
+      "word": "time",
+      "start": 42.62,
+      "end": 42.876
+    },
+    {
+      "word": "the",
+      "start": 42.91,
+      "end": 42.992
+    },
+    {
+      "word": "pattern",
+      "start": 43.061,
+      "end": 43.421
+    },
+    {
+      "word": "started",
+      "start": 43.468,
+      "end": 43.897
+    },
+    {
+      "word": "again,",
+      "start": 43.967,
+      "end": 44.454
+    },
+    {
+      "word": "he",
+      "start": 44.629,
+      "end": 44.733
+    },
+    {
+      "word": "began",
+      "start": 44.803,
+      "end": 45.174
+    },
+    {
+      "word": "a",
+      "start": 45.256,
+      "end": 45.314
+    },
+    {
+      "word": "new",
+      "start": 45.43,
+      "end": 45.615
+    },
+    {
+      "word": "row.",
+      "start": 45.697,
+      "end": 46.091
+    },
+    {
+      "word": "Those",
+      "start": 46.3,
+      "end": 46.637
+    },
+    {
+      "word": "rows",
+      "start": 46.684,
+      "end": 47.02
+    },
+    {
+      "word": "are",
+      "start": 47.136,
+      "end": 47.334
+    },
+    {
+      "word": "periods.",
+      "start": 47.38,
+      "end": 48.019
+    },
+    {
+      "word": "The",
+      "start": 48.297,
+      "end": 48.437
+    },
+    {
+      "word": "vertical",
+      "start": 48.507,
+      "end": 48.948
+    },
+    {
+      "word": "columns",
+      "start": 49.029,
+      "end": 49.482
+    },
+    {
+      "word": "are",
+      "start": 49.552,
+      "end": 49.737
+    },
+    {
+      "word": "groups.",
+      "start": 49.784,
+      "end": 50.376
+    },
+    {
+      "word": "Elements",
+      "start": 50.713,
+      "end": 51.212
+    },
+    {
+      "word": "in",
+      "start": 51.281,
+      "end": 51.374
+    },
+    {
+      "word": "the",
+      "start": 51.421,
+      "end": 51.502
+    },
+    {
+      "word": "same",
+      "start": 51.572,
+      "end": 51.85
+    },
+    {
+      "word": "group",
+      "start": 51.908,
+      "end": 52.21
+    },
+    {
+      "word": "have",
+      "start": 52.361,
+      "end": 52.559
+    },
+    {
+      "word": "similar",
+      "start": 52.593,
+      "end": 52.988
+    },
+    {
+      "word": "chemical",
+      "start": 53.046,
+      "end": 53.441
+    },
+    {
+      "word": "properties.",
+      "start": 53.499,
+      "end": 54.323
+    },
+    {
+      "word": "The",
+      "start": 54.718,
+      "end": 54.846
+    },
+    {
+      "word": "far",
+      "start": 54.939,
+      "end": 55.159
+    },
+    {
+      "word": "right",
+      "start": 55.24,
+      "end": 55.484
+    },
+    {
+      "word": "column",
+      "start": 55.554,
+      "end": 55.96
+    },
+    {
+      "word": "is",
+      "start": 56.053,
+      "end": 56.274
+    },
+    {
+      "word": "group",
+      "start": 56.355,
+      "end": 56.587
+    },
+    {
+      "word": "zero,",
+      "start": 56.657,
+      "end": 57.052
+    },
+    {
+      "word": "not",
+      "start": 57.098,
+      "end": 57.261
+    },
+    {
+      "word": "group",
+      "start": 57.319,
+      "end": 57.551
+    },
+    {
+      "word": "eight.",
+      "start": 57.644,
+      "end": 57.98
+    },
+    {
+      "word": "The",
+      "start": 58.375,
+      "end": 58.503
+    },
+    {
+      "word": "block",
+      "start": 58.561,
+      "end": 58.793
+    },
+    {
+      "word": "of",
+      "start": 58.851,
+      "end": 58.909
+    },
+    {
+      "word": "metals",
+      "start": 58.99,
+      "end": 59.304
+    },
+    {
+      "word": "between",
+      "start": 59.362,
+      "end": 59.699
+    },
+    {
+      "word": "group",
+      "start": 59.745,
+      "end": 59.977
+    },
+    {
+      "word": "two",
+      "start": 60.047,
+      "end": 60.349
+    },
+    {
+      "word": "and",
+      "start": 60.465,
+      "end": 60.639
+    },
+    {
+      "word": "group",
+      "start": 60.709,
+      "end": 60.918
+    },
+    {
+      "word": "three",
+      "start": 60.987,
+      "end": 61.44
+    },
+    {
+      "word": "does",
+      "start": 61.556,
+      "end": 61.788
+    },
+    {
+      "word": "not",
+      "start": 61.835,
+      "end": 61.997
+    },
+    {
+      "word": "have",
+      "start": 62.067,
+      "end": 62.299
+    },
+    {
+      "word": "those",
+      "start": 62.346,
+      "end": 62.555
+    },
+    {
+      "word": "group",
+      "start": 62.601,
+      "end": 62.81
+    },
+    {
+      "word": "numbers,",
+      "start": 62.891,
+      "end": 63.472
+    },
+    {
+      "word": "so",
+      "start": 63.681,
+      "end": 63.843
+    },
+    {
+      "word": "ignore",
+      "start": 63.925,
+      "end": 64.285
+    },
+    {
+      "word": "that",
+      "start": 64.319,
+      "end": 64.459
+    },
+    {
+      "word": "block",
+      "start": 64.505,
+      "end": 64.807
+    },
+    {
+      "word": "when",
+      "start": 64.935,
+      "end": 65.132
+    },
+    {
+      "word": "you",
+      "start": 65.167,
+      "end": 65.237
+    },
+    {
+      "word": "are",
+      "start": 65.283,
+      "end": 65.376
+    },
+    {
+      "word": "counting",
+      "start": 65.422,
+      "end": 65.805
+    },
+    {
+      "word": "groups",
+      "start": 65.84,
+      "end": 66.177
+    },
+    {
+      "word": "one",
+      "start": 66.386,
+      "end": 66.699
+    },
+    {
+      "word": "to",
+      "start": 66.746,
+      "end": 66.862
+    },
+    {
+      "word": "seven",
+      "start": 66.955,
+      "end": 67.326
+    },
+    {
+      "word": "and",
+      "start": 67.477,
+      "end": 67.675
+    },
+    {
+      "word": "group",
+      "start": 67.756,
+      "end": 68.0
+    },
+    {
+      "word": "zero.",
+      "start": 68.081,
+      "end": 68.522
+    },
+    {
+      "word": "Elements",
+      "start": 68.673,
+      "end": 69.196
+    },
+    {
+      "word": "in",
+      "start": 69.265,
+      "end": 69.346
+    },
+    {
+      "word": "a",
+      "start": 69.405,
+      "end": 69.428
+    },
+    {
+      "word": "group",
+      "start": 69.486,
+      "end": 69.718
+    },
+    {
+      "word": "react",
+      "start": 69.811,
+      "end": 70.264
+    },
+    {
+      "word": "in",
+      "start": 70.345,
+      "end": 70.484
+    },
+    {
+      "word": "a",
+      "start": 70.542,
+      "end": 70.566
+    },
+    {
+      "word": "similar",
+      "start": 70.635,
+      "end": 71.065
+    },
+    {
+      "word": "way",
+      "start": 71.134,
+      "end": 71.401
+    },
+    {
+      "word": "because",
+      "start": 71.645,
+      "end": 72.075
+    },
+    {
+      "word": "they",
+      "start": 72.121,
+      "end": 72.295
+    },
+    {
+      "word": "have",
+      "start": 72.353,
+      "end": 72.551
+    },
+    {
+      "word": "the",
+      "start": 72.586,
+      "end": 72.69
+    },
+    {
+      "word": "same",
+      "start": 72.76,
+      "end": 73.038
+    },
+    {
+      "word": "number",
+      "start": 73.085,
+      "end": 73.329
+    },
+    {
+      "word": "of",
+      "start": 73.387,
+      "end": 73.445
+    },
+    {
+      "word": "electrons",
+      "start": 73.514,
+      "end": 74.025
+    },
+    {
+      "word": "in",
+      "start": 74.072,
+      "end": 74.153
+    },
+    {
+      "word": "the",
+      "start": 74.199,
+      "end": 74.269
+    },
+    {
+      "word": "outer",
+      "start": 74.339,
+      "end": 74.617
+    },
+    {
+      "word": "shell.",
+      "start": 74.687,
+      "end": 75.117
+    },
+    {
+      "word": "The",
+      "start": 75.291,
+      "end": 75.418
+    },
+    {
+      "word": "group",
+      "start": 75.477,
+      "end": 75.709
+    },
+    {
+      "word": "number",
+      "start": 75.778,
+      "end": 76.057
+    },
+    {
+      "word": "tells",
+      "start": 76.127,
+      "end": 76.44
+    },
+    {
+      "word": "you",
+      "start": 76.498,
+      "end": 76.626
+    },
+    {
+      "word": "that",
+      "start": 76.742,
+      "end": 76.928
+    },
+    {
+      "word": "outer",
+      "start": 76.998,
+      "end": 77.346
+    },
+    {
+      "word": "electron",
+      "start": 77.415,
+      "end": 77.857
+    },
+    {
+      "word": "count,",
+      "start": 77.926,
+      "end": 78.298
+    },
+    {
+      "word": "except",
+      "start": 78.356,
+      "end": 78.774
+    },
+    {
+      "word": "for",
+      "start": 78.832,
+      "end": 79.006
+    },
+    {
+      "word": "group",
+      "start": 79.087,
+      "end": 79.354
+    },
+    {
+      "word": "zero,",
+      "start": 79.436,
+      "end": 79.935
+    },
+    {
+      "word": "which",
+      "start": 80.005,
+      "end": 80.213
+    },
+    {
+      "word": "has",
+      "start": 80.26,
+      "end": 80.434
+    },
+    {
+      "word": "a",
+      "start": 80.492,
+      "end": 80.527
+    },
+    {
+      "word": "full",
+      "start": 80.643,
+      "end": 80.91
+    },
+    {
+      "word": "outer",
+      "start": 81.003,
+      "end": 81.34
+    },
+    {
+      "word": "shell.",
+      "start": 81.398,
+      "end": 81.781
+    },
+    {
+      "word": "Group",
+      "start": 81.955,
+      "end": 82.187
+    },
+    {
+      "word": "one",
+      "start": 82.268,
+      "end": 82.419
+    },
+    {
+      "word": "metals",
+      "start": 82.454,
+      "end": 82.895
+    },
+    {
+      "word": "have",
+      "start": 83.011,
+      "end": 83.232
+    },
+    {
+      "word": "one",
+      "start": 83.29,
+      "end": 83.534
+    },
+    {
+      "word": "outer",
+      "start": 83.592,
+      "end": 83.929
+    },
+    {
+      "word": "electron.",
+      "start": 83.987,
+      "end": 84.59
+    },
+    {
+      "word": "They",
+      "start": 84.707,
+      "end": 84.881
+    },
+    {
+      "word": "react",
+      "start": 84.962,
+      "end": 85.299
+    },
+    {
+      "word": "vigorously",
+      "start": 85.368,
+      "end": 85.926
+    },
+    {
+      "word": "with",
+      "start": 85.972,
+      "end": 86.123
+    },
+    {
+      "word": "water,",
+      "start": 86.181,
+      "end": 86.68
+    },
+    {
+      "word": "and",
+      "start": 86.854,
+      "end": 87.063
+    },
+    {
+      "word": "they",
+      "start": 87.11,
+      "end": 87.238
+    },
+    {
+      "word": "become",
+      "start": 87.296,
+      "end": 87.621
+    },
+    {
+      "word": "more",
+      "start": 87.667,
+      "end": 87.876
+    },
+    {
+      "word": "reactive",
+      "start": 87.922,
+      "end": 88.48
+    },
+    {
+      "word": "as",
+      "start": 88.526,
+      "end": 88.654
+    },
+    {
+      "word": "you",
+      "start": 88.7,
+      "end": 88.782
+    },
+    {
+      "word": "go",
+      "start": 88.84,
+      "end": 88.944
+    },
+    {
+      "word": "down",
+      "start": 89.025,
+      "end": 89.281
+    },
+    {
+      "word": "the",
+      "start": 89.339,
+      "end": 89.409
+    },
+    {
+      "word": "group.",
+      "start": 89.455,
+      "end": 89.838
+    },
+    {
+      "word": "Group",
+      "start": 90.453,
+      "end": 90.744
+    },
+    {
+      "word": "seven,",
+      "start": 90.813,
+      "end": 91.347
+    },
+    {
+      "word": "the",
+      "start": 91.429,
+      "end": 91.533
+    },
+    {
+      "word": "halogens,",
+      "start": 91.614,
+      "end": 92.311
+    },
+    {
+      "word": "have",
+      "start": 92.369,
+      "end": 92.578
+    },
+    {
+      "word": "seven",
+      "start": 92.624,
+      "end": 92.996
+    },
+    {
+      "word": "outer",
+      "start": 93.089,
+      "end": 93.507
+    },
+    {
+      "word": "electrons.",
+      "start": 93.588,
+      "end": 94.331
+    },
+    {
+      "word": "They",
+      "start": 94.668,
+      "end": 94.842
+    },
+    {
+      "word": "become",
+      "start": 94.9,
+      "end": 95.26
+    },
+    {
+      "word": "less",
+      "start": 95.329,
+      "end": 95.596
+    },
+    {
+      "word": "reactive",
+      "start": 95.678,
+      "end": 96.223
+    },
+    {
+      "word": "as",
+      "start": 96.258,
+      "end": 96.386
+    },
+    {
+      "word": "you",
+      "start": 96.456,
+      "end": 96.549
+    },
+    {
+      "word": "go",
+      "start": 96.618,
+      "end": 96.746
+    },
+    {
+      "word": "down",
+      "start": 96.816,
+      "end": 97.025
+    },
+    {
+      "word": "the",
+      "start": 97.059,
+      "end": 97.129
+    },
+    {
+      "word": "group.",
+      "start": 97.175,
+      "end": 97.512
+    },
+    {
+      "word": "Group",
+      "start": 97.907,
+      "end": 98.22
+    },
+    {
+      "word": "zero,",
+      "start": 98.302,
+      "end": 98.627
+    },
+    {
+      "word": "the",
+      "start": 98.65,
+      "end": 98.731
+    },
+    {
+      "word": "noble",
+      "start": 98.789,
+      "end": 99.068
+    },
+    {
+      "word": "gases,",
+      "start": 99.103,
+      "end": 99.648
+    },
+    {
+      "word": "have",
+      "start": 99.695,
+      "end": 99.892
+    },
+    {
+      "word": "full",
+      "start": 99.95,
+      "end": 100.206
+    },
+    {
+      "word": "outer",
+      "start": 100.275,
+      "end": 100.6
+    },
+    {
+      "word": "shells.",
+      "start": 100.658,
+      "end": 101.134
+    },
+    {
+      "word": "Helium",
+      "start": 101.529,
+      "end": 102.005
+    },
+    {
+      "word": "has",
+      "start": 102.075,
+      "end": 102.261
+    },
+    {
+      "word": "two",
+      "start": 102.342,
+      "end": 102.562
+    },
+    {
+      "word": "electrons",
+      "start": 102.644,
+      "end": 103.259
+    },
+    {
+      "word": "in",
+      "start": 103.34,
+      "end": 103.48
+    },
+    {
+      "word": "its",
+      "start": 103.526,
+      "end": 103.665
+    },
+    {
+      "word": "only",
+      "start": 103.747,
+      "end": 104.095
+    },
+    {
+      "word": "shell.",
+      "start": 104.153,
+      "end": 104.606
+    },
+    {
+      "word": "Argon",
+      "start": 105.059,
+      "end": 105.558
+    },
+    {
+      "word": "has",
+      "start": 105.628,
+      "end": 105.813
+    },
+    {
+      "word": "eight",
+      "start": 105.929,
+      "end": 106.243
+    },
+    {
+      "word": "in",
+      "start": 106.394,
+      "end": 106.58
+    },
+    {
+      "word": "its",
+      "start": 106.649,
+      "end": 106.8
+    },
+    {
+      "word": "outer",
+      "start": 106.87,
+      "end": 107.23
+    },
+    {
+      "word": "shell.",
+      "start": 107.276,
+      "end": 107.648
+    },
+    {
+      "word": "They",
+      "start": 107.926,
+      "end": 108.101
+    },
+    {
+      "word": "are",
+      "start": 108.136,
+      "end": 108.252
+    },
+    {
+      "word": "very",
+      "start": 108.31,
+      "end": 108.588
+    },
+    {
+      "word": "unreactive",
+      "start": 108.705,
+      "end": 109.39
+    },
+    {
+      "word": "because",
+      "start": 109.436,
+      "end": 109.807
+    },
+    {
+      "word": "they",
+      "start": 109.842,
+      "end": 109.982
+    },
+    {
+      "word": "do",
+      "start": 110.028,
+      "end": 110.109
+    },
+    {
+      "word": "not",
+      "start": 110.191,
+      "end": 110.353
+    },
+    {
+      "word": "need",
+      "start": 110.423,
+      "end": 110.62
+    },
+    {
+      "word": "to",
+      "start": 110.655,
+      "end": 110.713
+    },
+    {
+      "word": "lose",
+      "start": 110.794,
+      "end": 111.119
+    },
+    {
+      "word": "or",
+      "start": 111.189,
+      "end": 111.34
+    },
+    {
+      "word": "gain",
+      "start": 111.41,
+      "end": 111.595
+    },
+    {
+      "word": "electrons.",
+      "start": 111.665,
+      "end": 112.559
+    },
+    {
+      "word": "A",
+      "start": 112.896,
+      "end": 112.977
+    },
+    {
+      "word": "zig-zag",
+      "start": 113.093,
+      "end": 113.581
+    },
+    {
+      "word": "line",
+      "start": 113.662,
+      "end": 113.906
+    },
+    {
+      "word": "from",
+      "start": 113.952,
+      "end": 114.126
+    },
+    {
+      "word": "aluminium",
+      "start": 114.219,
+      "end": 114.939
+    },
+    {
+      "word": "down",
+      "start": 115.218,
+      "end": 115.543
+    },
+    {
+      "word": "towards",
+      "start": 115.601,
+      "end": 115.961
+    },
+    {
+      "word": "polonium",
+      "start": 116.019,
+      "end": 116.646
+    },
+    {
+      "word": "separates",
+      "start": 116.924,
+      "end": 117.528
+    },
+    {
+      "word": "metals",
+      "start": 117.644,
+      "end": 118.004
+    },
+    {
+      "word": "on",
+      "start": 118.097,
+      "end": 118.236
+    },
+    {
+      "word": "the",
+      "start": 118.283,
+      "end": 118.352
+    },
+    {
+      "word": "left",
+      "start": 118.434,
+      "end": 118.666
+    },
+    {
+      "word": "from",
+      "start": 118.736,
+      "end": 118.933
+    },
+    {
+      "word": "non-metals",
+      "start": 119.026,
+      "end": 119.653
+    },
+    {
+      "word": "on",
+      "start": 119.734,
+      "end": 119.908
+    },
+    {
+      "word": "the",
+      "start": 119.943,
+      "end": 120.013
+    },
+    {
+      "word": "right.",
+      "start": 120.094,
+      "end": 120.524
+    },
+    {
+      "word": "Most",
+      "start": 120.976,
+      "end": 121.267
+    },
+    {
+      "word": "elements",
+      "start": 121.336,
+      "end": 121.847
+    },
+    {
+      "word": "are",
+      "start": 121.94,
+      "end": 122.126
+    },
+    {
+      "word": "metals.",
+      "start": 122.172,
+      "end": 122.787
+    },
+    {
+      "word": "The",
+      "start": 123.124,
+      "end": 123.263
+    },
+    {
+      "word": "block",
+      "start": 123.322,
+      "end": 123.635
+    },
+    {
+      "word": "in",
+      "start": 123.728,
+      "end": 123.832
+    },
+    {
+      "word": "the",
+      "start": 123.879,
+      "end": 123.948
+    },
+    {
+      "word": "middle",
+      "start": 124.006,
+      "end": 124.296
+    },
+    {
+      "word": "contains",
+      "start": 124.354,
+      "end": 124.877
+    },
+    {
+      "word": "the",
+      "start": 124.923,
+      "end": 124.993
+    },
+    {
+      "word": "transition",
+      "start": 125.039,
+      "end": 125.608
+    },
+    {
+      "word": "metals.",
+      "start": 125.678,
+      "end": 126.27
+    },
+    {
+      "word": "One",
+      "start": 126.514,
+      "end": 126.734
+    },
+    {
+      "word": "exam",
+      "start": 126.769,
+      "end": 127.059
+    },
+    {
+      "word": "warning:",
+      "start": 127.118,
+      "end": 127.559
+    },
+    {
+      "word": "some",
+      "start": 127.675,
+      "end": 127.895
+    },
+    {
+      "word": "tables",
+      "start": 127.93,
+      "end": 128.302
+    },
+    {
+      "word": "swap",
+      "start": 128.337,
+      "end": 128.627
+    },
+    {
+      "word": "which",
+      "start": 128.743,
+      "end": 128.964
+    },
+    {
+      "word": "number",
+      "start": 129.045,
+      "end": 129.312
+    },
+    {
+      "word": "is",
+      "start": 129.393,
+      "end": 129.509
+    },
+    {
+      "word": "on",
+      "start": 129.567,
+      "end": 129.66
+    },
+    {
+      "word": "top.",
+      "start": 129.718,
+      "end": 130.148
+    },
+    {
+      "word": "Atomic",
+      "start": 130.264,
+      "end": 130.693
+    },
+    {
+      "word": "number",
+      "start": 130.751,
+      "end": 131.065
+    },
+    {
+      "word": "is",
+      "start": 131.146,
+      "end": 131.286
+    },
+    {
+      "word": "always",
+      "start": 131.355,
+      "end": 131.762
+    },
+    {
+      "word": "the",
+      "start": 131.82,
+      "end": 131.889
+    },
+    {
+      "word": "smaller",
+      "start": 131.947,
+      "end": 132.365
+    },
+    {
+      "word": "of",
+      "start": 132.435,
+      "end": 132.505
+    },
+    {
+      "word": "the",
+      "start": 132.563,
+      "end": 132.632
+    },
+    {
+      "word": "two",
+      "start": 132.679,
+      "end": 132.83
+    },
+    {
+      "word": "numbers.",
+      "start": 132.899,
+      "end": 133.491
+    },
+    {
+      "word": "If",
+      "start": 133.607,
+      "end": 133.77
+    },
+    {
+      "word": "this",
+      "start": 133.828,
+      "end": 133.979
+    },
+    {
+      "word": "explanation",
+      "start": 134.049,
+      "end": 134.641
+    },
+    {
+      "word": "has",
+      "start": 134.699,
+      "end": 134.803
+    },
+    {
+      "word": "helped,",
+      "start": 134.861,
+      "end": 135.163
+    },
+    {
+      "word": "please",
+      "start": 135.21,
+      "end": 135.593
+    },
+    {
+      "word": "subscribe",
+      "start": 135.709,
+      "end": 136.289
+    },
+    {
+      "word": "to",
+      "start": 136.324,
+      "end": 136.394
+    },
+    {
+      "word": "J",
+      "start": 136.475,
+      "end": 136.649
+    },
+    {
+      "word": "D",
+      "start": 136.696,
+      "end": 136.754
+    },
+    {
+      "word": "Science",
+      "start": 136.87,
+      "end": 137.311
+    },
+    {
+      "word": "and",
+      "start": 137.358,
+      "end": 137.532
+    },
+    {
+      "word": "visit",
+      "start": 137.59,
+      "end": 137.869
+    },
+    {
+      "word": "j",
+      "start": 137.927,
+      "end": 138.078
+    },
+    {
+      "word": "d",
+      "start": 138.124,
+      "end": 138.24
+    },
+    {
+      "word": "science",
+      "start": 138.298,
+      "end": 138.716
+    },
+    {
+      "word": "dot",
+      "start": 138.774,
+      "end": 138.995
+    },
+    {
+      "word": "co",
+      "start": 139.065,
+      "end": 139.308
+    },
+    {
+      "word": "dot",
+      "start": 139.483,
+      "end": 139.726
+    },
+    {
+      "word": "u",
+      "start": 139.843,
+      "end": 139.959
+    },
+    {
+      "word": "k",
+      "start": 140.028,
+      "end": 140.179
+    },
+    {
+      "word": "for",
+      "start": 140.33,
+      "end": 140.504
+    },
+    {
+      "word": "further",
+      "start": 140.574,
+      "end": 140.899
+    },
+    {
+      "word": "explanations",
+      "start": 140.957,
+      "end": 141.77
+    },
+    {
+      "word": "and",
+      "start": 141.851,
+      "end": 142.002
+    },
+    {
+      "word": "revision",
+      "start": 142.083,
+      "end": 142.524
+    },
+    {
+      "word": "resources.",
+      "start": 142.594,
+      "end": 143.349
+    },
+    {
+      "word": "Thank",
+      "start": 143.627,
+      "end": 143.883
+    },
+    {
+      "word": "you",
+      "start": 143.929,
+      "end": 144.022
+    },
+    {
+      "word": "for",
+      "start": 144.092,
+      "end": 144.231
+    },
+    {
+      "word": "watching,",
+      "start": 144.289,
+      "end": 144.754
+    },
+    {
+      "word": "and",
+      "start": 144.8,
+      "end": 144.963
+    },
+    {
+      "word": "I",
+      "start": 145.044,
+      "end": 145.067
+    },
+    {
+      "word": "look",
+      "start": 145.125,
+      "end": 145.288
+    },
+    {
+      "word": "forward",
+      "start": 145.346,
+      "end": 145.671
+    },
+    {
+      "word": "to",
+      "start": 145.706,
+      "end": 145.775
+    },
+    {
+      "word": "seeing",
+      "start": 145.856,
+      "end": 146.147
+    },
+    {
+      "word": "you",
+      "start": 146.216,
+      "end": 146.344
+    },
+    {
+      "word": "in",
+      "start": 146.437,
+      "end": 146.53
+    },
+    {
+      "word": "the",
+      "start": 146.576,
+      "end": 146.658
+    },
+    {
+      "word": "next",
+      "start": 146.727,
+      "end": 146.959
+    },
+    {
+      "word": "lesson.",
+      "start": 147.017,
+      "end": 147.435
+    }
+  ],
+  "chunks": 1,
   "model": "eleven_multilingual_v2",
   "temporary_voice": false,
-  "engine": "elevenlabs-cloned"
+  "engine": "elevenlabs-cloned",
+  "voice": "account-clone"
 }

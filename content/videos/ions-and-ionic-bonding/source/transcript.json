@@ -1,11 +1,1494 @@
 {
   "slug": "ions-and-ionic-bonding",
   "title": "Ions and Ionic Bonding",
-  "duration": 184.7,
-  "full_text": "In this video, we\u2019ll follow electrons as sodium and magnesium react with chlorine, then draw the ions and work out each formula. One atom transfers electrons to another. The resulting ions have opposite charges and attract each other. An ion is a charged particle. Losing an electron leaves more protons than electrons. A sodium atom has 11 protons and 11 electrons. After losing one electron it has 10 electrons and a +1 charge. Its electron arrangement changes from two, eight, one to two, eight. The nucleus stays exactly the same. A chlorine atom starts with seven outer electrons. Gaining one fills its outer shell and gives a chloride ion. Seventeen protons now balance only seventeen of its eighteen electrons. The extra electron gives the ion a charge of minus one. The electron lost by sodium is the electron gained by chlorine. The total charge stays zero. Put square brackets around each ion and write its charge outside, at the top right. One positive sodium ion balances one negative chloride ion. The simplest ratio is one to one, so the formula is sodium chloride, with one sodium ion for every chloride ion. Positive and negative ions attract in all directions. These strong attractions hold the ionic lattice together. Dots and crosses track which atom supplied each electron. All electrons are the same type of particle. Count seven dots and one cross around the chloride ion. Together they form a complete outer shell. Use a cross for the electron that came from sodium. Together with the seven dots belonging to chlorine, it completes a set of eight. Magnesium has two outer electrons. It loses both, forming an ion with a charge of +2. Each chlorine atom needs one electron. Two chlorine atoms accept the two electrons from magnesium. One magnesium ion has charge +2. Two chloride ions each have charge \u22121. The total is zero. If we used just one chloride ion, the total would still be plus one. A second chloride ion brings it to zero. The ratio of magnesium ions to chloride ions is one to two. This gives the formula MgCl\u2082. The formula gives the simplest ratio of ions. A solid ionic compound contains a lattice of many ions. In a diagram, place a chloride ion on each side of the magnesium ion. The actual crystal extends in three dimensions. Thanks for watching. Subscribe and hit the notification bell. Order my revision book, My Chemistry Companion, from Amazon by following the link below.",
-  "groups": 32,
-  "cues": 51,
+  "audio": "/agent/repos/jdscience-website/content/videos/ions-and-ionic-bonding/source/narration_master.mp3",
+  "duration": 111.491,
+  "full_text": "Hello and welcome back to JD Science.\n\nIn this lesson we look at how atoms form ions by losing or gaining electrons, and how opposite charges make an ionic bond.\n\nIons form when atoms lose or gain electrons.\n\nSodium has one electron in its outer shell. It needs to lose that electron to get a full outer shell. Sodium becomes N a plus, and an electron is released.\n\nChlorine has seven outer electrons. It needs one more to become stable. Chlorine takes an electron and becomes C l minus.\n\nIn practice the electron is transferred from a metal atom to a non-metal atom. The metal forms a positive ion and the non-metal forms a negative ion.\n\nWhen you draw an ion, put large square brackets around the particle and write the charge at the top right.\n\nOpposite charges attract. That electrostatic attraction is the ionic bond, and it is strong.\n\nIn a dot-and-cross diagram we use dots for one atom\u2019s electrons and crosses for the other, so you can see where each electron came from. An arrow can show the transfer.\n\nIn an exam you are often asked to draw only the outer shells, which saves time.\n\nMagnesium chloride is M g C l two. Magnesium has two outer electrons and each chlorine needs one. Magnesium transfers one electron to each chlorine.\n\nYou get one magnesium two plus ion and two chloride ions. Draw the magnesium ion in the middle and a chloride ion on each side, as they sit in the compound.\n\nIf this explanation has helped, please subscribe to JD Science and visit j d science dot co dot u k for further explanations and revision resources. Thank you for watching, and I look forward to seeing you in the next lesson.",
+  "words": [
+    {
+      "word": "Hello",
+      "start": 0.116,
+      "end": 0.441
+    },
+    {
+      "word": "and",
+      "start": 0.569,
+      "end": 0.72
+    },
+    {
+      "word": "welcome",
+      "start": 0.789,
+      "end": 1.126
+    },
+    {
+      "word": "back",
+      "start": 1.149,
+      "end": 1.324
+    },
+    {
+      "word": "to",
+      "start": 1.382,
+      "end": 1.463
+    },
+    {
+      "word": "J",
+      "start": 1.556,
+      "end": 1.73
+    },
+    {
+      "word": "D",
+      "start": 1.823,
+      "end": 1.916
+    },
+    {
+      "word": "Science.",
+      "start": 2.067,
+      "end": 2.775
+    },
+    {
+      "word": "In",
+      "start": 2.891,
+      "end": 3.042
+    },
+    {
+      "word": "this",
+      "start": 3.1,
+      "end": 3.274
+    },
+    {
+      "word": "lesson",
+      "start": 3.355,
+      "end": 3.75
+    },
+    {
+      "word": "we",
+      "start": 3.866,
+      "end": 4.017
+    },
+    {
+      "word": "look",
+      "start": 4.075,
+      "end": 4.261
+    },
+    {
+      "word": "at",
+      "start": 4.319,
+      "end": 4.389
+    },
+    {
+      "word": "how",
+      "start": 4.447,
+      "end": 4.632
+    },
+    {
+      "word": "atoms",
+      "start": 4.725,
+      "end": 5.12
+    },
+    {
+      "word": "form",
+      "start": 5.19,
+      "end": 5.422
+    },
+    {
+      "word": "ions",
+      "start": 5.538,
+      "end": 6.014
+    },
+    {
+      "word": "by",
+      "start": 6.165,
+      "end": 6.316
+    },
+    {
+      "word": "losing",
+      "start": 6.397,
+      "end": 6.803
+    },
+    {
+      "word": "or",
+      "start": 6.92,
+      "end": 7.07
+    },
+    {
+      "word": "gaining",
+      "start": 7.129,
+      "end": 7.454
+    },
+    {
+      "word": "electrons,",
+      "start": 7.512,
+      "end": 8.278
+    },
+    {
+      "word": "and",
+      "start": 8.324,
+      "end": 8.475
+    },
+    {
+      "word": "how",
+      "start": 8.545,
+      "end": 8.696
+    },
+    {
+      "word": "opposite",
+      "start": 8.766,
+      "end": 9.183
+    },
+    {
+      "word": "charges",
+      "start": 9.218,
+      "end": 9.694
+    },
+    {
+      "word": "make",
+      "start": 9.81,
+      "end": 10.066
+    },
+    {
+      "word": "an",
+      "start": 10.101,
+      "end": 10.17
+    },
+    {
+      "word": "ionic",
+      "start": 10.252,
+      "end": 10.588
+    },
+    {
+      "word": "bond.",
+      "start": 10.658,
+      "end": 11.099
+    },
+    {
+      "word": "Ions",
+      "start": 11.343,
+      "end": 11.691
+    },
+    {
+      "word": "form",
+      "start": 11.761,
+      "end": 12.028
+    },
+    {
+      "word": "when",
+      "start": 12.074,
+      "end": 12.225
+    },
+    {
+      "word": "atoms",
+      "start": 12.318,
+      "end": 12.713
+    },
+    {
+      "word": "lose",
+      "start": 12.829,
+      "end": 13.247
+    },
+    {
+      "word": "or",
+      "start": 13.34,
+      "end": 13.502
+    },
+    {
+      "word": "gain",
+      "start": 13.572,
+      "end": 13.804
+    },
+    {
+      "word": "electrons.",
+      "start": 13.874,
+      "end": 14.733
+    },
+    {
+      "word": "Sodium",
+      "start": 15.256,
+      "end": 15.79
+    },
+    {
+      "word": "has",
+      "start": 15.859,
+      "end": 16.045
+    },
+    {
+      "word": "one",
+      "start": 16.161,
+      "end": 16.382
+    },
+    {
+      "word": "electron",
+      "start": 16.428,
+      "end": 16.963
+    },
+    {
+      "word": "in",
+      "start": 17.044,
+      "end": 17.148
+    },
+    {
+      "word": "its",
+      "start": 17.206,
+      "end": 17.346
+    },
+    {
+      "word": "outer",
+      "start": 17.404,
+      "end": 17.682
+    },
+    {
+      "word": "shell.",
+      "start": 17.717,
+      "end": 18.205
+    },
+    {
+      "word": "It",
+      "start": 18.333,
+      "end": 18.472
+    },
+    {
+      "word": "needs",
+      "start": 18.53,
+      "end": 18.75
+    },
+    {
+      "word": "to",
+      "start": 18.797,
+      "end": 18.867
+    },
+    {
+      "word": "lose",
+      "start": 18.959,
+      "end": 19.192
+    },
+    {
+      "word": "that",
+      "start": 19.226,
+      "end": 19.389
+    },
+    {
+      "word": "electron",
+      "start": 19.459,
+      "end": 19.923
+    },
+    {
+      "word": "to",
+      "start": 19.981,
+      "end": 20.051
+    },
+    {
+      "word": "get",
+      "start": 20.109,
+      "end": 20.26
+    },
+    {
+      "word": "a",
+      "start": 20.318,
+      "end": 20.341
+    },
+    {
+      "word": "full",
+      "start": 20.399,
+      "end": 20.631
+    },
+    {
+      "word": "outer",
+      "start": 20.701,
+      "end": 21.026
+    },
+    {
+      "word": "shell.",
+      "start": 21.072,
+      "end": 21.502
+    },
+    {
+      "word": "Sodium",
+      "start": 21.676,
+      "end": 22.199
+    },
+    {
+      "word": "becomes",
+      "start": 22.257,
+      "end": 22.628
+    },
+    {
+      "word": "N",
+      "start": 22.744,
+      "end": 22.918
+    },
+    {
+      "word": "a",
+      "start": 22.965,
+      "end": 22.988
+    },
+    {
+      "word": "plus,",
+      "start": 23.046,
+      "end": 23.487
+    },
+    {
+      "word": "and",
+      "start": 23.638,
+      "end": 23.824
+    },
+    {
+      "word": "an",
+      "start": 23.894,
+      "end": 23.975
+    },
+    {
+      "word": "electron",
+      "start": 24.045,
+      "end": 24.509
+    },
+    {
+      "word": "is",
+      "start": 24.579,
+      "end": 24.672
+    },
+    {
+      "word": "released.",
+      "start": 24.741,
+      "end": 25.275
+    },
+    {
+      "word": "Chlorine",
+      "start": 25.519,
+      "end": 25.983
+    },
+    {
+      "word": "has",
+      "start": 26.03,
+      "end": 26.192
+    },
+    {
+      "word": "seven",
+      "start": 26.251,
+      "end": 26.599
+    },
+    {
+      "word": "outer",
+      "start": 26.68,
+      "end": 27.005
+    },
+    {
+      "word": "electrons.",
+      "start": 27.075,
+      "end": 27.783
+    },
+    {
+      "word": "It",
+      "start": 27.934,
+      "end": 28.108
+    },
+    {
+      "word": "needs",
+      "start": 28.166,
+      "end": 28.398
+    },
+    {
+      "word": "one",
+      "start": 28.468,
+      "end": 28.712
+    },
+    {
+      "word": "more",
+      "start": 28.758,
+      "end": 28.99
+    },
+    {
+      "word": "to",
+      "start": 29.049,
+      "end": 29.118
+    },
+    {
+      "word": "become",
+      "start": 29.199,
+      "end": 29.571
+    },
+    {
+      "word": "stable.",
+      "start": 29.617,
+      "end": 30.221
+    },
+    {
+      "word": "Chlorine",
+      "start": 30.43,
+      "end": 30.871
+    },
+    {
+      "word": "takes",
+      "start": 30.906,
+      "end": 31.162
+    },
+    {
+      "word": "an",
+      "start": 31.197,
+      "end": 31.266
+    },
+    {
+      "word": "electron",
+      "start": 31.325,
+      "end": 31.812
+    },
+    {
+      "word": "and",
+      "start": 31.882,
+      "end": 31.986
+    },
+    {
+      "word": "becomes",
+      "start": 32.044,
+      "end": 32.439
+    },
+    {
+      "word": "C",
+      "start": 32.474,
+      "end": 32.648
+    },
+    {
+      "word": "l",
+      "start": 32.892,
+      "end": 33.066
+    },
+    {
+      "word": "minus.",
+      "start": 33.147,
+      "end": 33.89
+    },
+    {
+      "word": "In",
+      "start": 34.227,
+      "end": 34.401
+    },
+    {
+      "word": "practice",
+      "start": 34.471,
+      "end": 34.993
+    },
+    {
+      "word": "the",
+      "start": 35.028,
+      "end": 35.109
+    },
+    {
+      "word": "electron",
+      "start": 35.167,
+      "end": 35.643
+    },
+    {
+      "word": "is",
+      "start": 35.713,
+      "end": 35.794
+    },
+    {
+      "word": "transferred",
+      "start": 35.841,
+      "end": 36.421
+    },
+    {
+      "word": "from",
+      "start": 36.456,
+      "end": 36.63
+    },
+    {
+      "word": "a",
+      "start": 36.688,
+      "end": 36.723
+    },
+    {
+      "word": "metal",
+      "start": 36.793,
+      "end": 37.071
+    },
+    {
+      "word": "atom",
+      "start": 37.13,
+      "end": 37.513
+    },
+    {
+      "word": "to",
+      "start": 37.849,
+      "end": 38.012
+    },
+    {
+      "word": "a",
+      "start": 38.105,
+      "end": 38.128
+    },
+    {
+      "word": "non-metal",
+      "start": 38.209,
+      "end": 38.743
+    },
+    {
+      "word": "atom.",
+      "start": 38.813,
+      "end": 39.219
+    },
+    {
+      "word": "The",
+      "start": 39.614,
+      "end": 39.742
+    },
+    {
+      "word": "metal",
+      "start": 39.8,
+      "end": 40.183
+    },
+    {
+      "word": "forms",
+      "start": 40.334,
+      "end": 40.763
+    },
+    {
+      "word": "a",
+      "start": 40.833,
+      "end": 40.868
+    },
+    {
+      "word": "positive",
+      "start": 40.961,
+      "end": 41.506
+    },
+    {
+      "word": "ion",
+      "start": 41.588,
+      "end": 41.971
+    },
+    {
+      "word": "and",
+      "start": 42.18,
+      "end": 42.54
+    },
+    {
+      "word": "the",
+      "start": 42.656,
+      "end": 42.795
+    },
+    {
+      "word": "non-metal",
+      "start": 42.888,
+      "end": 43.469
+    },
+    {
+      "word": "forms",
+      "start": 43.538,
+      "end": 44.014
+    },
+    {
+      "word": "a",
+      "start": 44.13,
+      "end": 44.246
+    },
+    {
+      "word": "negative",
+      "start": 44.374,
+      "end": 44.885
+    },
+    {
+      "word": "ion.",
+      "start": 44.943,
+      "end": 45.384
+    },
+    {
+      "word": "When",
+      "start": 45.721,
+      "end": 45.918
+    },
+    {
+      "word": "you",
+      "start": 45.965,
+      "end": 46.058
+    },
+    {
+      "word": "draw",
+      "start": 46.127,
+      "end": 46.359
+    },
+    {
+      "word": "an",
+      "start": 46.418,
+      "end": 46.499
+    },
+    {
+      "word": "ion,",
+      "start": 46.615,
+      "end": 47.137
+    },
+    {
+      "word": "put",
+      "start": 47.288,
+      "end": 47.613
+    },
+    {
+      "word": "large",
+      "start": 47.892,
+      "end": 48.275
+    },
+    {
+      "word": "square",
+      "start": 48.31,
+      "end": 48.623
+    },
+    {
+      "word": "brackets",
+      "start": 48.658,
+      "end": 49.087
+    },
+    {
+      "word": "around",
+      "start": 49.145,
+      "end": 49.482
+    },
+    {
+      "word": "the",
+      "start": 49.517,
+      "end": 49.587
+    },
+    {
+      "word": "particle",
+      "start": 49.645,
+      "end": 50.202
+    },
+    {
+      "word": "and",
+      "start": 50.248,
+      "end": 50.423
+    },
+    {
+      "word": "write",
+      "start": 50.481,
+      "end": 50.759
+    },
+    {
+      "word": "the",
+      "start": 50.794,
+      "end": 50.875
+    },
+    {
+      "word": "charge",
+      "start": 50.933,
+      "end": 51.305
+    },
+    {
+      "word": "at",
+      "start": 51.351,
+      "end": 51.491
+    },
+    {
+      "word": "the",
+      "start": 51.525,
+      "end": 51.595
+    },
+    {
+      "word": "top",
+      "start": 51.665,
+      "end": 51.885
+    },
+    {
+      "word": "right.",
+      "start": 51.967,
+      "end": 52.385
+    },
+    {
+      "word": "Opposite",
+      "start": 52.536,
+      "end": 53.07
+    },
+    {
+      "word": "charges",
+      "start": 53.128,
+      "end": 53.627
+    },
+    {
+      "word": "attract.",
+      "start": 53.697,
+      "end": 54.323
+    },
+    {
+      "word": "That",
+      "start": 54.498,
+      "end": 54.707
+    },
+    {
+      "word": "electrostatic",
+      "start": 54.765,
+      "end": 55.508
+    },
+    {
+      "word": "attraction",
+      "start": 55.554,
+      "end": 56.088
+    },
+    {
+      "word": "is",
+      "start": 56.158,
+      "end": 56.262
+    },
+    {
+      "word": "the",
+      "start": 56.309,
+      "end": 56.402
+    },
+    {
+      "word": "ionic",
+      "start": 56.495,
+      "end": 56.924
+    },
+    {
+      "word": "bond,",
+      "start": 56.982,
+      "end": 57.342
+    },
+    {
+      "word": "and",
+      "start": 57.365,
+      "end": 57.539
+    },
+    {
+      "word": "it",
+      "start": 57.621,
+      "end": 57.702
+    },
+    {
+      "word": "is",
+      "start": 57.76,
+      "end": 57.865
+    },
+    {
+      "word": "strong.",
+      "start": 57.911,
+      "end": 58.457
+    },
+    {
+      "word": "In",
+      "start": 58.666,
+      "end": 58.805
+    },
+    {
+      "word": "a",
+      "start": 58.851,
+      "end": 58.875
+    },
+    {
+      "word": "dot-and-cross",
+      "start": 58.944,
+      "end": 59.629
+    },
+    {
+      "word": "diagram",
+      "start": 59.699,
+      "end": 60.314
+    },
+    {
+      "word": "we",
+      "start": 60.396,
+      "end": 60.581
+    },
+    {
+      "word": "use",
+      "start": 60.674,
+      "end": 60.906
+    },
+    {
+      "word": "dots",
+      "start": 60.964,
+      "end": 61.289
+    },
+    {
+      "word": "for",
+      "start": 61.371,
+      "end": 61.557
+    },
+    {
+      "word": "one",
+      "start": 61.626,
+      "end": 61.87
+    },
+    {
+      "word": "atom's",
+      "start": 61.94,
+      "end": 62.3
+    },
+    {
+      "word": "electrons",
+      "start": 62.358,
+      "end": 62.985
+    },
+    {
+      "word": "and",
+      "start": 63.043,
+      "end": 63.217
+    },
+    {
+      "word": "crosses",
+      "start": 63.31,
+      "end": 63.704
+    },
+    {
+      "word": "for",
+      "start": 63.762,
+      "end": 63.867
+    },
+    {
+      "word": "the",
+      "start": 63.913,
+      "end": 63.983
+    },
+    {
+      "word": "other,",
+      "start": 64.053,
+      "end": 64.471
+    },
+    {
+      "word": "so",
+      "start": 64.564,
+      "end": 64.715
+    },
+    {
+      "word": "you",
+      "start": 64.807,
+      "end": 64.9
+    },
+    {
+      "word": "can",
+      "start": 64.97,
+      "end": 65.098
+    },
+    {
+      "word": "see",
+      "start": 65.179,
+      "end": 65.353
+    },
+    {
+      "word": "where",
+      "start": 65.388,
+      "end": 65.597
+    },
+    {
+      "word": "each",
+      "start": 65.667,
+      "end": 65.91
+    },
+    {
+      "word": "electron",
+      "start": 65.98,
+      "end": 66.386
+    },
+    {
+      "word": "came",
+      "start": 66.456,
+      "end": 66.7
+    },
+    {
+      "word": "from.",
+      "start": 66.746,
+      "end": 67.095
+    },
+    {
+      "word": "An",
+      "start": 67.373,
+      "end": 67.524
+    },
+    {
+      "word": "arrow",
+      "start": 67.617,
+      "end": 68.047
+    },
+    {
+      "word": "can",
+      "start": 68.383,
+      "end": 68.755
+    },
+    {
+      "word": "show",
+      "start": 68.871,
+      "end": 69.173
+    },
+    {
+      "word": "the",
+      "start": 69.289,
+      "end": 69.37
+    },
+    {
+      "word": "transfer.",
+      "start": 69.405,
+      "end": 70.183
+    },
+    {
+      "word": "In",
+      "start": 70.334,
+      "end": 70.496
+    },
+    {
+      "word": "an",
+      "start": 70.554,
+      "end": 70.612
+    },
+    {
+      "word": "exam",
+      "start": 70.67,
+      "end": 71.054
+    },
+    {
+      "word": "you",
+      "start": 71.146,
+      "end": 71.228
+    },
+    {
+      "word": "are",
+      "start": 71.297,
+      "end": 71.413
+    },
+    {
+      "word": "often",
+      "start": 71.46,
+      "end": 71.773
+    },
+    {
+      "word": "asked",
+      "start": 71.843,
+      "end": 72.18
+    },
+    {
+      "word": "to",
+      "start": 72.226,
+      "end": 72.307
+    },
+    {
+      "word": "draw",
+      "start": 72.377,
+      "end": 72.656
+    },
+    {
+      "word": "only",
+      "start": 72.772,
+      "end": 73.039
+    },
+    {
+      "word": "the",
+      "start": 73.085,
+      "end": 73.167
+    },
+    {
+      "word": "outer",
+      "start": 73.248,
+      "end": 73.596
+    },
+    {
+      "word": "shells,",
+      "start": 73.666,
+      "end": 74.351
+    },
+    {
+      "word": "which",
+      "start": 74.525,
+      "end": 74.746
+    },
+    {
+      "word": "saves",
+      "start": 74.827,
+      "end": 75.14
+    },
+    {
+      "word": "time.",
+      "start": 75.21,
+      "end": 75.698
+    },
+    {
+      "word": "Magnesium",
+      "start": 76.034,
+      "end": 76.58
+    },
+    {
+      "word": "chloride",
+      "start": 76.661,
+      "end": 77.23
+    },
+    {
+      "word": "is",
+      "start": 77.288,
+      "end": 77.613
+    },
+    {
+      "word": "M",
+      "start": 77.892,
+      "end": 78.101
+    },
+    {
+      "word": "g",
+      "start": 78.182,
+      "end": 78.426
+    },
+    {
+      "word": "C",
+      "start": 78.542,
+      "end": 78.716
+    },
+    {
+      "word": "l",
+      "start": 78.867,
+      "end": 78.96
+    },
+    {
+      "word": "two.",
+      "start": 79.076,
+      "end": 79.529
+    },
+    {
+      "word": "Magnesium",
+      "start": 79.866,
+      "end": 80.388
+    },
+    {
+      "word": "has",
+      "start": 80.446,
+      "end": 80.574
+    },
+    {
+      "word": "two",
+      "start": 80.643,
+      "end": 80.864
+    },
+    {
+      "word": "outer",
+      "start": 80.98,
+      "end": 81.305
+    },
+    {
+      "word": "electrons",
+      "start": 81.375,
+      "end": 81.979
+    },
+    {
+      "word": "and",
+      "start": 82.095,
+      "end": 82.327
+    },
+    {
+      "word": "each",
+      "start": 82.408,
+      "end": 82.606
+    },
+    {
+      "word": "chlorine",
+      "start": 82.664,
+      "end": 83.093
+    },
+    {
+      "word": "needs",
+      "start": 83.116,
+      "end": 83.325
+    },
+    {
+      "word": "one.",
+      "start": 83.395,
+      "end": 83.72
+    },
+    {
+      "word": "Magnesium",
+      "start": 84.243,
+      "end": 84.823
+    },
+    {
+      "word": "transfers",
+      "start": 84.881,
+      "end": 85.462
+    },
+    {
+      "word": "one",
+      "start": 85.543,
+      "end": 85.717
+    },
+    {
+      "word": "electron",
+      "start": 85.752,
+      "end": 86.158
+    },
+    {
+      "word": "to",
+      "start": 86.216,
+      "end": 86.297
+    },
+    {
+      "word": "each",
+      "start": 86.379,
+      "end": 86.553
+    },
+    {
+      "word": "chlorine.",
+      "start": 86.599,
+      "end": 87.168
+    },
+    {
+      "word": "You",
+      "start": 87.412,
+      "end": 87.54
+    },
+    {
+      "word": "get",
+      "start": 87.609,
+      "end": 87.76
+    },
+    {
+      "word": "one",
+      "start": 87.83,
+      "end": 88.027
+    },
+    {
+      "word": "magnesium",
+      "start": 88.062,
+      "end": 88.573
+    },
+    {
+      "word": "two",
+      "start": 88.631,
+      "end": 88.805
+    },
+    {
+      "word": "plus",
+      "start": 88.887,
+      "end": 89.188
+    },
+    {
+      "word": "ion",
+      "start": 89.304,
+      "end": 89.676
+    },
+    {
+      "word": "and",
+      "start": 89.734,
+      "end": 89.839
+    },
+    {
+      "word": "two",
+      "start": 89.885,
+      "end": 90.047
+    },
+    {
+      "word": "chloride",
+      "start": 90.117,
+      "end": 90.57
+    },
+    {
+      "word": "ions.",
+      "start": 90.616,
+      "end": 91.185
+    },
+    {
+      "word": "Draw",
+      "start": 91.522,
+      "end": 91.789
+    },
+    {
+      "word": "the",
+      "start": 91.847,
+      "end": 91.917
+    },
+    {
+      "word": "magnesium",
+      "start": 91.975,
+      "end": 92.497
+    },
+    {
+      "word": "ion",
+      "start": 92.578,
+      "end": 92.834
+    },
+    {
+      "word": "in",
+      "start": 92.904,
+      "end": 93.008
+    },
+    {
+      "word": "the",
+      "start": 93.043,
+      "end": 93.113
+    },
+    {
+      "word": "middle",
+      "start": 93.171,
+      "end": 93.53
+    },
+    {
+      "word": "and",
+      "start": 93.577,
+      "end": 93.751
+    },
+    {
+      "word": "a",
+      "start": 93.809,
+      "end": 93.832
+    },
+    {
+      "word": "chloride",
+      "start": 93.89,
+      "end": 94.355
+    },
+    {
+      "word": "ion",
+      "start": 94.401,
+      "end": 94.622
+    },
+    {
+      "word": "on",
+      "start": 94.703,
+      "end": 94.796
+    },
+    {
+      "word": "each",
+      "start": 94.854,
+      "end": 95.052
+    },
+    {
+      "word": "side,",
+      "start": 95.098,
+      "end": 95.493
+    },
+    {
+      "word": "as",
+      "start": 95.528,
+      "end": 95.69
+    },
+    {
+      "word": "they",
+      "start": 95.737,
+      "end": 95.865
+    },
+    {
+      "word": "sit",
+      "start": 95.946,
+      "end": 96.201
+    },
+    {
+      "word": "in",
+      "start": 96.271,
+      "end": 96.375
+    },
+    {
+      "word": "the",
+      "start": 96.422,
+      "end": 96.491
+    },
+    {
+      "word": "compound.",
+      "start": 96.538,
+      "end": 97.223
+    },
+    {
+      "word": "If",
+      "start": 97.676,
+      "end": 97.85
+    },
+    {
+      "word": "this",
+      "start": 97.908,
+      "end": 98.082
+    },
+    {
+      "word": "explanation",
+      "start": 98.14,
+      "end": 98.721
+    },
+    {
+      "word": "has",
+      "start": 98.779,
+      "end": 98.906
+    },
+    {
+      "word": "helped,",
+      "start": 98.964,
+      "end": 99.336
+    },
+    {
+      "word": "please",
+      "start": 99.452,
+      "end": 99.731
+    },
+    {
+      "word": "subscribe",
+      "start": 99.754,
+      "end": 100.288
+    },
+    {
+      "word": "to",
+      "start": 100.323,
+      "end": 100.392
+    },
+    {
+      "word": "J",
+      "start": 100.485,
+      "end": 100.659
+    },
+    {
+      "word": "D",
+      "start": 100.717,
+      "end": 100.787
+    },
+    {
+      "word": "Science",
+      "start": 100.903,
+      "end": 101.356
+    },
+    {
+      "word": "and",
+      "start": 101.391,
+      "end": 101.6
+    },
+    {
+      "word": "visit",
+      "start": 101.67,
+      "end": 101.96
+    },
+    {
+      "word": "j",
+      "start": 102.053,
+      "end": 102.227
+    },
+    {
+      "word": "d",
+      "start": 102.273,
+      "end": 102.389
+    },
+    {
+      "word": "science",
+      "start": 102.471,
+      "end": 102.9
+    },
+    {
+      "word": "dot",
+      "start": 102.935,
+      "end": 103.121
+    },
+    {
+      "word": "co",
+      "start": 103.19,
+      "end": 103.411
+    },
+    {
+      "word": "dot",
+      "start": 103.504,
+      "end": 103.724
+    },
+    {
+      "word": "u",
+      "start": 103.794,
+      "end": 103.91
+    },
+    {
+      "word": "k",
+      "start": 103.968,
+      "end": 104.177
+    },
+    {
+      "word": "for",
+      "start": 104.293,
+      "end": 104.456
+    },
+    {
+      "word": "further",
+      "start": 104.549,
+      "end": 104.885
+    },
+    {
+      "word": "explanations",
+      "start": 104.944,
+      "end": 105.721
+    },
+    {
+      "word": "and",
+      "start": 105.779,
+      "end": 105.93
+    },
+    {
+      "word": "revision",
+      "start": 106.012,
+      "end": 106.476
+    },
+    {
+      "word": "resources.",
+      "start": 106.546,
+      "end": 107.335
+    },
+    {
+      "word": "Thank",
+      "start": 107.509,
+      "end": 107.742
+    },
+    {
+      "word": "you",
+      "start": 107.776,
+      "end": 107.858
+    },
+    {
+      "word": "for",
+      "start": 107.904,
+      "end": 108.02
+    },
+    {
+      "word": "watching,",
+      "start": 108.09,
+      "end": 108.566
+    },
+    {
+      "word": "and",
+      "start": 108.589,
+      "end": 108.74
+    },
+    {
+      "word": "I",
+      "start": 108.81,
+      "end": 108.833
+    },
+    {
+      "word": "look",
+      "start": 108.914,
+      "end": 109.088
+    },
+    {
+      "word": "forward",
+      "start": 109.158,
+      "end": 109.518
+    },
+    {
+      "word": "to",
+      "start": 109.553,
+      "end": 109.611
+    },
+    {
+      "word": "seeing",
+      "start": 109.692,
+      "end": 110.005
+    },
+    {
+      "word": "you",
+      "start": 110.075,
+      "end": 110.18
+    },
+    {
+      "word": "in",
+      "start": 110.272,
+      "end": 110.365
+    },
+    {
+      "word": "the",
+      "start": 110.412,
+      "end": 110.481
+    },
+    {
+      "word": "next",
+      "start": 110.551,
+      "end": 110.772
+    },
+    {
+      "word": "lesson.",
+      "start": 110.83,
+      "end": 111.271
+    }
+  ],
+  "chunks": 1,
   "model": "eleven_multilingual_v2",
   "temporary_voice": false,
-  "engine": "elevenlabs-cloned"
+  "engine": "elevenlabs-cloned",
+  "voice": "account-clone"
 }

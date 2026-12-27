@@ -1,0 +1,60 @@
+{
+  "slug": "elements-and-isotopes",
+  "duration": 136.333,
+  "slides": [
+    {
+      "id": "intro",
+      "t": 0.046,
+      "aligned": true,
+      "cue": "Hello and welcome back to JD Science"
+    },
+    {
+      "id": "aims",
+      "t": 4.261,
+      "aligned": true,
+      "cue": "use proton number to identify elements"
+    },
+    {
+      "id": "hydrogen",
+      "t": 15.232,
+      "aligned": true,
+      "cue": "Hydrogen has one proton"
+    },
+    {
+      "id": "helium",
+      "t": 20.933,
+      "aligned": true,
+      "cue": "Helium has two protons"
+    },
+    {
+      "id": "symbols",
+      "t": 37.21,
+      "aligned": true,
+      "cue": "one or two letter symbol"
+    },
+    {
+      "id": "isotopes",
+      "t": 44.501,
+      "aligned": true,
+      "cue": "Isotopes are different forms of the same element"
+    },
+    {
+      "id": "ar",
+      "t": 67.872,
+      "aligned": true,
+      "cue": "The relative atomic mass of an element is the average mass"
+    },
+    {
+      "id": "copper",
+      "t": 86.691,
+      "aligned": true,
+      "cue": "Here is copper"
+    },
+    {
+      "id": "outro",
+      "t": 122.658,
+      "aligned": true,
+      "cue": "please subscribe to JD Science"
+    }
+  ]
+}

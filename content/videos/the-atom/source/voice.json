@@ -1,5 +1,6 @@
 {
   "engine": "elevenlabs-cloned",
+  "voice": "account-clone",
   "temporary": false,
-  "notes": "Original JD Science 2D pictures. Narrated with the cloned voice."
+  "notes": "Original JD Science 2D pictures. Joe-D cloned voice. Not published on the website."
 }

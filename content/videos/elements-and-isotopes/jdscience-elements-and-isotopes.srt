@@ -1,277 +1,164 @@
 1
-00:00:00,000 --> 00:00:04,100
-In this video, we’ll use proton numbers to
-identify elements,
+00:00:00,046 --> 00:00:02,763
+Hello and welcome back to J D Science.
 
 2
-00:00:04,100 --> 00:00:08,500
-compare isotopes and calculate the relative
-atomic mass of copper.
+00:00:03,042 --> 00:00:07,024
+In this lesson we use proton number to identify elements,
 
 3
-00:00:08,500 --> 00:00:11,300
-Protons and neutrons form the nucleus.
+00:00:07,082 --> 00:00:10,786
+compare isotopes, and calculate relative atomic mass.
 
 4
-00:00:11,300 --> 00:00:13,700
-Electrons occupy shells around it.
+00:00:11,238 --> 00:00:15,058
+The number of protons decides which element an atom is.
 
 5
-00:00:13,700 --> 00:00:16,500
-Every hydrogen atom contains one proton.
+00:00:15,232 --> 00:00:17,020
+Hydrogen has one proton.
 
 6
-00:00:16,500 --> 00:00:19,700
+00:00:17,299 --> 00:00:20,596
 A neutral hydrogen atom has one electron.
 
 7
-00:00:19,700 --> 00:00:21,700
-Two protons make helium.
+00:00:20,933 --> 00:00:24,625
+Helium has two protons, so its atomic number is two.
 
 8
-00:00:21,700 --> 00:00:26,500
-A neutral helium atom has two electrons, filling
-the first shell.
+00:00:24,962 --> 00:00:28,851
+A common helium atom also has two neutrons, and a neutral
 
 9
-00:00:26,500 --> 00:00:29,700
-The periodic table contains 118 known elements.
+00:00:28,921 --> 00:00:32,601
+helium atom has two electrons, filling the first shell.
 
 10
-00:00:29,700 --> 00:00:32,500
-Each has a unique atomic number.
+00:00:32,938 --> 00:00:35,956
+There are just over one hundred known elements.
 
 11
-00:00:32,500 --> 00:00:38,100
-To identify an unknown atom, look for its proton
-number in the table.
+00:00:36,293 --> 00:00:39,903
+Each has a one or two letter symbol, such as C
 
 12
-00:00:38,100 --> 00:00:41,700
-Look at the lower number in this symbol.
+00:00:40,112 --> 00:00:44,164
+for carbon, N a for sodium, and F e for iron.
 
 13
-00:00:41,700 --> 00:00:45,700
-It tells you how many protons the nucleus
-contains.
+00:00:44,501 --> 00:00:48,402
+Isotopes are different forms of the same element.
 
 14
-00:00:45,700 --> 00:00:48,100
-Carbon has atomic number 6.
+00:00:48,553 --> 00:00:52,466
+They have the same number of protons, but a different number
 
 15
-00:00:48,100 --> 00:00:52,500
-All carbon atoms have six protons, regardless of
-their mass.
+00:00:52,547 --> 00:00:55,241
+of neutrons, so they have different masses.
 
 16
-00:00:52,500 --> 00:00:54,900
-Look for atomic number 3.
+00:00:55,763 --> 00:00:58,340
+Chemically they behave in the same way.
 
 17
-00:00:54,900 --> 00:00:57,300
-Three protons always identify lithium.
+00:00:58,619 --> 00:01:01,754
+Carbon-twelve has six protons and six neutrons.
 
 18
-00:00:57,300 --> 00:01:01,300
-Add another proton and the element changes to
-beryllium.
+00:01:01,998 --> 00:01:05,481
+Carbon-thirteen has six protons and seven neutrons.
 
 19
-00:01:01,300 --> 00:01:03,700
-Some names give obvious clues.
+00:01:05,817 --> 00:01:07,593
+Carbon-thirteen is rarer.
 
 20
-00:01:03,700 --> 00:01:06,900
-C means carbon and Li means lithium.
+00:01:07,872 --> 00:01:11,540
+The relative atomic mass of an element is the average mass
 
 21
-00:01:06,900 --> 00:01:09,700
-The second letter is lower case.
+00:01:11,599 --> 00:01:15,441
+of its isotopes, taking into account how common each one is.
 
 22
-00:01:09,700 --> 00:01:13,300
-Na stands for sodium and Fe for iron.
+00:01:15,778 --> 00:01:19,400
+You add up each isotope mass times its abundance, then
 
 23
-00:01:13,300 --> 00:01:16,900
-Use the periodic table to check unfamiliar
-symbols.
+00:01:19,470 --> 00:01:21,374
+divide by the total abundance.
 
 24
-00:01:16,900 --> 00:01:20,500
-Changing the number of neutrons changes the mass.
+00:01:21,897 --> 00:01:25,739
+If the abundances are percentages, you divide by one
 
 25
-00:01:20,500 --> 00:01:22,900
-The element stays the same.
+00:01:25,797 --> 00:01:26,412
+hundred.
 
 26
-00:01:22,900 --> 00:01:28,100
-Isotopes are atoms of the same element with
-different numbers of neutrons.
+00:01:26,691 --> 00:01:27,678
+Here is copper.
 
 27
-00:01:28,100 --> 00:01:32,100
-Their atomic numbers match, but their mass
-numbers differ.
+00:01:28,073 --> 00:01:31,741
+Copper-sixty three has an abundance of sixty nine point two
 
 28
-00:01:32,100 --> 00:01:36,900
-Count the protons and neutrons together to find
-the mass number.
+00:01:31,823 --> 00:01:32,426
+percent.
 
 29
-00:01:36,900 --> 00:01:40,500
-Subtract the atomic number from the mass number.
+00:01:32,821 --> 00:01:36,664
+Copper-sixty five has an abundance of thirty point eight percent.
 
 30
-00:01:40,500 --> 00:01:45,300
-Six protons and six neutrons give a mass number
-of 12.
+00:01:37,279 --> 00:01:40,948
+Sixty nine point two times sixty three is four thousand three
 
 31
-00:01:45,300 --> 00:01:48,500
-Six protons and seven neutrons give 13.
+00:01:40,994 --> 00:01:42,968
+hundred and fifty nine point six.
 
 32
-00:01:48,500 --> 00:01:51,700
-A neutral atom still has six electrons.
+00:01:43,421 --> 00:01:47,113
+Thirty point eight times sixty five is two thousand and two.
 
 33
-00:01:51,700 --> 00:01:55,000
-Neutral atoms of both isotopes have the same
+00:01:47,566 --> 00:01:51,432
+Add them to get six thousand three hundred and sixty one point
 
 34
-00:01:55,000 --> 00:01:58,600
-electron arrangement, so their chemistry is very
-similar.
+00:01:51,513 --> 00:01:52,152
+six.
 
 35
-00:01:58,600 --> 00:02:01,800
-The outer electrons take part in bonding.
+00:01:52,604 --> 00:01:56,482
+Divide by one hundred, and the relative atomic mass of copper
 
 36
-00:02:01,800 --> 00:02:05,000
-Adding a neutron leaves those electrons
-unchanged.
+00:01:56,610 --> 00:02:00,243
+is sixty three point six, to one decimal place.
 
 37
-00:02:05,000 --> 00:02:08,200
-A sample contains a mixture of isotopes.
+00:02:00,580 --> 00:02:04,899
+If this explanation has helped, please subscribe to J D Science
 
 38
-00:02:08,200 --> 00:02:12,200
-The more common isotope contributes more to the
-average.
+00:02:04,957 --> 00:02:09,021
+and visit j d science dot co dot u k for
 
 39
-00:02:12,200 --> 00:02:16,700
-Relative atomic mass compares the weighted mean
-mass of an atom
+00:02:09,102 --> 00:02:11,946
+further explanations and revision resources.
 
 40
-00:02:16,700 --> 00:02:21,500
-with one twelfth of the mass of a carbon twelve
-atom.
+00:02:12,190 --> 00:02:15,197
+Thank you for watching, and I look forward to seeing you in
 
 41
-00:02:21,500 --> 00:02:25,500
-In this example, 69.2% of the atoms are
-copper-63.
-
-42
-00:02:25,500 --> 00:02:27,900
-The remaining 30.8% are copper-65.
-
-43
-00:02:27,900 --> 00:02:31,500
-The average must be between 63 and 65.
-
-44
-00:02:31,500 --> 00:02:36,700
-It should be closer to 63 because that isotope is
-more common.
-
-45
-00:02:36,700 --> 00:02:39,900
-Multiply each isotope’s mass by its abundance.
-
-46
-00:02:39,900 --> 00:02:43,900
-Add the products and divide by the total
-abundance.
-
-47
-00:02:43,900 --> 00:02:49,500
-Use 69.2 for the percentage abundance and 63 for
-the approximate isotope mass.
-
-48
-00:02:49,500 --> 00:02:52,800
-Multiplying sixty-nine point two by sixty-three
-gives four
-
-49
-00:02:52,800 --> 00:02:56,000
-thousand three hundred and fifty-nine point six.
-
-50
-00:02:56,000 --> 00:02:58,000
-Multiply 30.8 by 65.
-
-51
-00:02:58,000 --> 00:03:01,600
-Add this result to the contribution from
-copper-63.
-
-52
-00:03:01,600 --> 00:03:05,200
-That second product is two thousand and two.
-
-53
-00:03:05,200 --> 00:03:10,000
-The sum is six thousand three hundred and sixty-
-one point six.
-
-54
-00:03:10,000 --> 00:03:13,200
-The two percentages add up to 100.
-
-55
-00:03:13,200 --> 00:03:16,000
-Divide the combined total by 100.
-
-56
-00:03:16,000 --> 00:03:19,200
-That gives sixty-three point six one six.
-
-57
-00:03:19,200 --> 00:03:22,400
-Keep these digits until the final step.
-
-58
-00:03:22,400 --> 00:03:25,600
-The question asks for one decimal place.
-
-59
-00:03:25,600 --> 00:03:30,800
-The second decimal digit is 1, so the answer
-stays at 63.6.
-
-60
-00:03:30,800 --> 00:03:32,400
-Thanks for watching.
-
-61
-00:03:32,400 --> 00:03:35,200
-Subscribe and hit the notification bell.
-
-62
-00:03:35,200 --> 00:03:38,100
-Order my revision book, My Chemistry Companion,
-
-63
-00:03:38,100 --> 00:03:41,300
-from Amazon by following the link below.
+00:02:15,243 --> 00:02:16,137
+the next lesson.
 

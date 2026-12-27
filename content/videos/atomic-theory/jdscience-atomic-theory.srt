@@ -1,270 +1,184 @@
 1
-00:00:00,000 --> 00:00:04,900
-In this video, we’ll trace how experiments
-changed our picture of the
+00:00:00,151 --> 00:00:02,844
+Hello and welcome back to J D Science.
 
 2
-00:00:04,900 --> 00:00:09,700
-atom, from a solid sphere to a nucleus surrounded
-by electrons.
+00:00:03,297 --> 00:00:06,920
+In this lesson we follow how experiments changed our picture
 
 3
-00:00:09,700 --> 00:00:12,900
-Experiments changed our picture of the atom.
+00:00:06,943 --> 00:00:10,925
+of the atom, from an indivisible particle to the nuclear model
 
 4
-00:00:12,900 --> 00:00:16,500
-Each new model had to explain the evidence.
+00:00:11,006 --> 00:00:11,947
+we use today.
 
 5
-00:00:16,500 --> 00:00:19,800
-Around 400 BC, Democritus suggested that matter
-was
+00:00:12,469 --> 00:00:16,335
+Around four hundred B C, Democritus suggested that matter
 
 6
-00:00:19,800 --> 00:00:23,800
-made of tiny, indivisible particles separated by
-empty space.
+00:00:16,405 --> 00:00:20,236
+is made of tiny particles that cannot be cut any further, with
 
 7
-00:00:23,800 --> 00:00:27,000
-Democritus called these particles atomos, meaning
-indivisible.
+00:00:20,306 --> 00:00:21,676
+empty space between them.
 
 8
-00:00:27,000 --> 00:00:29,400
-His idea came from reasoning.
+00:00:22,012 --> 00:00:23,696
+The idea came from reasoning.
 
 9
-00:00:29,400 --> 00:00:33,000
-It would take centuries to test it
-experimentally.
+00:00:24,148 --> 00:00:27,005
+It would take a long time before anyone could test it.
 
 10
-00:00:33,000 --> 00:00:37,400
-In the early 1800s, Dalton described atoms as
-solid spheres.
+00:00:27,457 --> 00:00:31,404
+In the early eighteen hundreds, John Dalton described atoms as solid
 
 11
-00:00:37,400 --> 00:00:41,000
-Each element had its own type of atom.
+00:00:31,428 --> 00:00:32,055
+spheres.
 
 12
-00:00:41,000 --> 00:00:45,400
-Imagine combining two kinds of sphere in a fixed
-ratio.
+00:00:32,391 --> 00:00:35,236
+Each element had its own type of atom.
 
 13
-00:00:45,400 --> 00:00:48,700
-That helped Dalton explain why a given compound
+00:00:35,480 --> 00:00:39,183
+Combining those spheres in fixed ratios helped explain why
 
 14
-00:00:48,700 --> 00:00:52,300
-always contains the same proportions of its
-elements.
+00:00:39,264 --> 00:00:42,736
+a compound always has the same proportions of its elements.
 
 15
-00:00:52,300 --> 00:00:53,900
-In 1897, J.
+00:00:43,014 --> 00:00:46,788
+In eighteen ninety seven, J J Thomson found negatively charged
 
 16
-00:00:53,900 --> 00:00:54,700
-J.
+00:00:46,834 --> 00:00:50,573
+particles inside atoms, which we now call electrons.
 
 17
-00:00:54,700 --> 00:00:57,900
-Thomson discovered negatively charged particles
-inside atoms.
+00:00:50,909 --> 00:00:53,556
+Atoms were not solid spheres after all.
 
 18
-00:00:57,900 --> 00:00:59,900
-Atoms had smaller parts.
+00:00:54,009 --> 00:00:57,794
+Thomson pictured the atom as a ball of positive charge with
 
 19
-00:00:59,900 --> 00:01:02,800
-Thomson found the same negatively charged
-particles
+00:00:57,864 --> 00:00:59,129
+electrons stuck in it.
 
 20
-00:01:02,800 --> 00:01:06,000
-with different materials in his discharge tube.
+00:00:59,466 --> 00:01:02,333
+People later nicknamed this the plum pudding model.
 
 21
-00:01:06,000 --> 00:01:10,400
-That suggested electrons were part of every type
-of atom.
+00:01:02,426 --> 00:01:06,478
+In nineteen oh nine, Ernest Rutherford fired positively
 
 22
-00:01:10,400 --> 00:01:14,800
-Thomson pictured electrons embedded in a sphere
-of positive charge.
+00:01:06,536 --> 00:01:10,542
+charged alpha particles at a very thin sheet of gold.
 
 23
-00:01:14,800 --> 00:01:16,800
-The two charges balanced.
+00:01:10,693 --> 00:01:14,373
+If the plum pudding idea was right, most particles should
 
 24
-00:01:16,800 --> 00:01:19,200
-Picture raisins in a bun.
+00:01:14,443 --> 00:01:15,650
+have gone straight through.
 
 25
-00:01:19,200 --> 00:01:22,000
-The raisins represent the negative electrons.
+00:01:15,824 --> 00:01:19,539
+Some alpha particles did go through, but some were deflected,
 
 26
-00:01:22,000 --> 00:01:26,800
-The rest of the bun represents the spread of
-positive charge.
+00:01:19,655 --> 00:01:21,095
+and a few bounced back.
 
 27
-00:01:26,800 --> 00:01:30,100
-In 1909, Geiger and Marsden fired positive alpha
+00:01:21,710 --> 00:01:25,390
+That only makes sense if almost all the positive charge and mass
 
 28
-00:01:30,100 --> 00:01:33,700
-particles at thin gold foil in Rutherford’s
-laboratory.
+00:01:25,472 --> 00:01:27,538
+is packed into a tiny nucleus.
 
 29
-00:01:33,700 --> 00:01:37,700
-An alpha particle carries a charge of plus two.
+00:01:27,991 --> 00:01:31,682
+Rutherford's nuclear model put a compact positive nucleus at
 
 30
-00:01:37,700 --> 00:01:42,500
-A flash on a screen showed where each particle
-ended up.
+00:01:31,740 --> 00:01:34,213
+the centre, with electrons around it.
 
 31
-00:01:42,500 --> 00:01:45,400
-If positive charge was spread evenly, it
+00:01:34,422 --> 00:01:38,091
+There was a problem: opposite charges attract, so the
 
 32
-00:01:45,400 --> 00:01:48,600
-should barely deflect the fast alpha particles.
+00:01:38,149 --> 00:01:42,306
+electrons should fall into the nucleus and the atom should collapse.
 
 33
-00:01:48,600 --> 00:01:51,000
-Most particles passed straight through.
+00:01:42,642 --> 00:01:46,427
+In nineteen thirteen, Niels Bohr suggested that electrons
 
 34
-00:01:51,000 --> 00:01:55,400
-Some turned aside and a very small number bounced
-back.
+00:01:46,508 --> 00:01:49,028
+occupy fixed shells around the nucleus.
 
 35
-00:01:55,400 --> 00:01:58,700
-The particles that passed through showed that
-most
+00:01:49,272 --> 00:01:52,337
+Moving in those shells stops the atom collapsing.
 
 36
-00:01:58,700 --> 00:02:01,900
-of the atom contains very little mass.
+00:01:52,580 --> 00:01:56,272
+Later work showed that the positive charge in the nucleus is carried
 
 37
-00:02:01,900 --> 00:02:04,800
-The rare large deflections revealed a small,
+00:01:56,319 --> 00:01:57,155
+by protons.
 
 38
-00:02:04,800 --> 00:02:08,000
-dense centre that repelled positive alpha
-particles.
+00:01:57,399 --> 00:02:01,474
+In nineteen thirty two, James Chadwick gave evidence for neutral
 
 39
-00:02:08,000 --> 00:02:13,600
-The closer a particle came to the positive
-centre, the stronger the repulsion.
+00:02:01,566 --> 00:02:04,573
+particles in the nucleus: neutrons.
 
 40
-00:02:13,600 --> 00:02:17,600
-A nearly head-on approach could send it straight
-back.
+00:02:05,026 --> 00:02:08,521
+That is the particle picture we still teach at G C S
 
 41
-00:02:17,600 --> 00:02:20,500
-In 1911, Rutherford proposed a central nucleus
+00:02:08,672 --> 00:02:09,032
+E.
 
 42
-00:02:20,500 --> 00:02:23,700
-with electrons occupying the space around it.
+00:02:09,241 --> 00:02:13,420
+If this explanation has helped, please subscribe to J D Science
 
 43
-00:02:23,700 --> 00:02:25,300
-Opposite charges attract.
+00:02:13,467 --> 00:02:17,298
+and visit j d science dot co dot u k for further
 
 44
-00:02:25,300 --> 00:02:29,300
-Why don’t the electrons fall into the positive
-nucleus?
+00:02:17,368 --> 00:02:19,829
+explanations and revision resources.
 
 45
-00:02:29,300 --> 00:02:32,200
-In 1913, Bohr proposed that electrons could
+00:02:19,980 --> 00:02:22,836
+Thank you for watching, and I look forward to seeing you in
 
 46
-00:02:32,200 --> 00:02:35,400
-occupy only certain energy levels, called shells.
-
-47
-00:02:35,400 --> 00:02:38,600
-Think of the rungs on a ladder.
-
-48
-00:02:38,600 --> 00:02:42,300
-An electron can gain enough energy to move up
-
-49
-00:02:42,300 --> 00:02:46,300
-a level and release energy when it moves down.
-
-50
-00:02:46,300 --> 00:02:49,600
-An electron in the lowest allowed level cannot
-
-51
-00:02:49,600 --> 00:02:52,800
-lose energy and spiral into the nucleus.
-
-52
-00:02:52,800 --> 00:02:56,100
-Rutherford’s later experiments identified the
-proton as a
-
-53
-00:02:56,100 --> 00:02:59,300
-particle carrying one unit of positive charge.
-
-54
-00:02:59,300 --> 00:03:04,900
-The positive charge of the nucleus depends on how
-many protons it contains.
-
-55
-00:03:04,900 --> 00:03:09,300
-But protons alone could not account for all its
-mass.
-
-56
-00:03:09,300 --> 00:03:14,500
-In 1932, James Chadwick found evidence for
-neutral particles in the nucleus.
-
-57
-00:03:14,500 --> 00:03:16,900
-These explained the extra mass.
-
-58
-00:03:16,900 --> 00:03:18,500
-Thanks for watching.
-
-59
-00:03:18,500 --> 00:03:21,300
-Subscribe and hit the notification bell.
-
-60
-00:03:21,300 --> 00:03:24,200
-Order my revision book, My Chemistry Companion,
-
-61
-00:03:24,200 --> 00:03:27,400
-from Amazon by following the link below.
+00:02:22,894 --> 00:02:23,742
+the next lesson.
 
