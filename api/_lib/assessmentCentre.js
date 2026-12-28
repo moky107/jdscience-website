@@ -8,7 +8,7 @@ import {
 } from './assessmentCentreStore.js';
 import {
   ASSESSMENT_TYPES, RELEASE_OPTIONS, QUESTION_TYPES, ACCEPTED_EXTENSIONS, accessCode, normaliseCode, markAnswer,
-  summarise, defaultBoundaries, availability, deadlineFor, resultsVisible, markOf,
+  summarise, defaultBoundaries, availability, deadlineFor, resultsVisible, markOf, learnerFeedback,
 } from '../../src/assessment-centre/marking.js';
 
 const GRACE_MS = 90_000; // allowance for slow connections when time runs out
@@ -354,7 +354,7 @@ async function remarkAll(store, assessment, questions) {
   const subs = await store.db.select('submissions', { assessment_id: assessment.id });
   const answers = await store.db.select('submission_answers', {}, { in: ['submission_id', subs.map(s => s.id)] });
   const byId = new Map(questions.map(q => [q.id, q]));
-  const changed = answers.filter(a => !a.teacher_reviewed && byId.has(a.question_id) && subs.find(s => s.id === a.submission_id)?.status !== 'in_progress')
+  const changed = answers.filter(a => !a.teacher_reviewed && byId.has(a.question_id) && subs.some(s => s.id === a.submission_id && s.status !== 'in_progress' && !s.work_key))
     .map(a => ({ ...a, ...markAnswer(byId.get(a.question_id), a.student_answer), updated_at: new Date().toISOString() }));
   if (changed.length) await store.db.upsert('submission_answers', changed, 'submission_id,question_id');
   for (const s of subs) if (s.status !== 'in_progress') await recompute(store, assessment, questions, s);
@@ -362,7 +362,7 @@ async function remarkAll(store, assessment, questions) {
 
 async function remove({ store, teacher, body }) {
   const assessment = await owned(store, teacher, body.id);
-  const work=assessment.type==='assignment'?await store.db.select('submissions',{assessment_id:assessment.id}):[];
+  const work=await store.db.select('submissions',{assessment_id:assessment.id});
   await store.db.remove('assessments', { id: assessment.id, teacher_id: teacher.id });
   for(const s of work)if(s.work_key)await store.blobs.remove(s.work_key);
   for (const key of [assessment.paper_url, assessment.mark_scheme_url]) if (key) await store.blobs?.remove(blobKey(key));
@@ -393,6 +393,42 @@ async function fileLink(store, assessment, kind) {
   const stored = assessment[`${kind}_url`];
   if (!stored || !store.blobs) fail('No file has been uploaded.', 404);
   return { url: await store.blobs.getUrl(blobKey(stored), { type: assessment[`${kind}_mime`], name: assessment[`${kind}_name`] }), name: assessment[`${kind}_name`], mime: assessment[`${kind}_mime`] };
+}
+// Teacher imports are private, with no learner access token issued.
+async function importScript({store,teacher,req,query}) {
+  const assessment=await owned(store,teacher,query.id);
+  if(assessment.type==='assignment'||!assessment.paper_url||!assessment.mark_scheme_url)fail('Choose an assessment with a paper and mark scheme.');
+  if(query.permission!=='1')fail('Confirm permission to upload the candidate script.');
+  const name=text(query.candidate,120,'candidate reference',true);
+  const ext=String(query.ext||'').toLowerCase();
+  const bytes=await rawBody(req,4000000);
+  const valid=ext==='pdf'?bytes.subarray(0,5).toString()==='%PDF-':
+    ext==='png'?bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])):
+    ['jpg','jpeg'].includes(ext)?bytes[0]===255&&bytes[1]===216&&bytes[2]===255:
+    ext==='webp'?bytes.subarray(0,4).toString()==='RIFF'&&bytes.subarray(8,12).toString()==='WEBP':false;
+  if(!valid||bytes.length>4000000)fail('Choose a valid PDF, PNG, JPEG or WebP up to 4 MB.');
+  const questions=await questionsOf(store,assessment.id);
+  if(!questions.length)fail('Define the question labels and maximum marks first.');
+  const id=randomUUID(), key='assessments/work/'+id+'/'+randomUUID()+'.'+ext, now=new Date().toISOString();
+  await store.blobs.put(key,bytes,'application/octet-stream');
+  try {
+    await store.db.insert('submissions',{id,assessment_id:assessment.id,student_name:name,agreed_terms:true,agreed_at:now,
+      access_token_hash:sha256(randomBytes(32).toString('hex')),status:'submitted',started_at:now,submitted_at:now,work_key:key,flagged_count:questions.length});
+    await store.db.insert('submission_answers',questions.map(q=>({submission_id:id,question_id:q.id,student_answer:'',
+      suggested_mark:null,flag_status:'amber',teacher_reviewed:false})));
+    return {id};
+  } catch(error) {
+    await store.db.remove('submissions',{id,assessment_id:assessment.id});
+    await store.blobs.remove(key);
+    throw error;
+  }
+}
+async function scriptFile({store,teacher,query}) {
+  const assessment=await owned(store,teacher,query.id);
+  if(!uuidPattern.test(String(query.submission_id||'')))fail('Script not found.',404);
+  const [s]=await store.db.select('submissions',{id:query.submission_id,assessment_id:assessment.id});
+  if(assessment.type==='assignment'||!s?.work_key)fail('Script not found.',404);
+  return {url:await store.blobs.getUrl(s.work_key,{name:'candidate.'+s.work_key.split('.').pop(),seconds:600})};
 }
 // Teacher-only suggestions. Nothing is released until a teacher saves a decision.
 async function suggestMarks({store,teacher,body}) {
@@ -425,6 +461,17 @@ async function suggestMarks({store,teacher,body}) {
     await store.db.update('submissions',{id:submission.id},{feedback_draft});
     return {feedback_draft};
   }
+  if(submission.work_key){
+    const source=store.blobs.open?await store.blobs.open(submission.work_key):null;
+    if(source&&!source.ok)fail('Could not retrieve candidate script.',502);
+    const script={name:'candidate.'+submission.work_key.split('.').pop(),bytes:source?Buffer.from(await source.arrayBuffer()):store.blobs.read(submission.work_key)};
+    const paper=await read('paper'),scheme=await read('mark_scheme');
+    if(paper.bytes.length+scheme.bytes.length+script.bytes.length>45000000)fail('Combined documents exceed 45 MB.');
+    const {gradeScript}=await import('./schemeGrader.js');
+    const suggestions=await gradeScript({paper,scheme,script,questions,...provider});
+    await store.db.update('submissions',{id:submission.id},{script_suggestions:suggestions});
+    return {suggestions};
+  }
   const answers=await store.db.select('submission_answers',{submission_id:submission.id});
   const {grade}=await import('./schemeGrader.js');
   return {suggestions:await grade({paper:await read('paper'),scheme:await read('mark_scheme'),questions,answers,...provider})};
@@ -444,9 +491,11 @@ async function results({ store, teacher, query }) {
   const answers = await store.db.select('submission_answers', {}, { in: ['submission_id', subs.map(s => s.id)] });
   const done = subs.filter(s => s.status !== 'in_progress');
   const doneIds = new Set(done.map(s => s.id));
+  const importedIds=new Set(done.filter(s=>s.work_key).map(s=>s.id));
   const breakdown = questions.map(q => {
     const qa = answers.filter(a => a.question_id === q.id && doneIds.has(a.submission_id));
-    const avg = qa.length ? qa.reduce((n, a) => n + Number(markOf(a)), 0) / qa.length : null;
+    const reviewed=qa.filter(a=>!importedIds.has(a.submission_id)||a.teacher_reviewed);
+    const avg = reviewed.length ? reviewed.reduce((n, a) => n + Number(markOf(a)), 0) / reviewed.length : null;
     return {
       question_id: q.id, question_number: q.question_number, marks_available: q.marks_available,
       average: avg == null ? null : Math.round(avg * 100) / 100,
@@ -455,7 +504,7 @@ async function results({ store, teacher, query }) {
       red: qa.filter(a => a.flag_status === 'red').length, awaiting: qa.filter(a => a.flag_status === 'amber' && !a.teacher_reviewed).length,
     };
   });
-  const pct = done.map(s => Number(s.percentage) || 0);
+  const pct = done.filter(s=>!s.work_key||!s.flagged_count).map(s => Number(s.percentage) || 0);
   return {
     assessment: { ...assessment, availability: availability(assessment), boundaries: boundariesOf(assessment) },
     questions,
@@ -483,6 +532,7 @@ async function mark({ store, teacher, body }) {
   const patch = { updated_at: new Date().toISOString() };
   const locked = answer.flag_status !== 'amber' && !answer.teacher_reviewed && !body.unlocked;
   if (body.note !== undefined) patch.teacher_note = text(body.note, 2000, 'the note');
+  if (submission.work_key && assessment.type!=='assignment' && body.decision==='accept') fail('Enter and save the mark after checking the original script.');
   if (body.decision === 'accept') Object.assign(patch, { final_mark: answer.suggested_mark ?? 0, teacher_reviewed: true });
   else if (body.decision === 'set') {
     if (locked) fail('This answer is locked. Unlock it first if you want to change the mark.', 409);
@@ -564,7 +614,7 @@ async function learnerState(store, assessment, questions, submission) {
     result: visible && assessment.type!=='assignment' ? {
       total: submission.total_mark, available: assessment.total_marks, percentage: submission.percentage, grade: submission.grade,
       provisional: (submission.flagged_count || 0) > 0,
-      marks: Object.fromEntries(answers.map(a => [a.question_id, { mark: markOf(a), flag: a.flag_status, reviewed: a.teacher_reviewed, note: a.teacher_note || null }])),
+      marks: Object.fromEntries(answers.map(a => [a.question_id, { mark: markOf(a), flag: a.flag_status, reviewed: a.teacher_reviewed, note: a.teacher_note || null, feedback: learnerFeedback(questions.find(q=>q.id===a.question_id)||{},a,Date.now()>=Date.parse(assessment.end_time)) }])),
     } : null,
     results_message: submission.status === 'in_progress' ? null : visible ? null
       : assessment.results_release === 'after_deadline' ? 'Your results will be available after the assessment closes.' : 'Your teacher will release your results.',
@@ -651,6 +701,8 @@ async function paper({ store, query }) {
 }
 
 const ACTIONS = {
+  'import-script': {method:'POST',raw:true,teacher:true,run:importScript},
+  'script-file': {method:'GET',teacher:true,run:scriptFile},
   'submit-work': {method:'POST',raw:true,run:submitWork},
   'assignment-review': {method:'POST',teacher:true,run:assignmentReview},
   'suggest-marks': { method: 'POST', teacher: true, run: suggestMarks },

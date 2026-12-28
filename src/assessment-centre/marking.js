@@ -248,3 +248,21 @@ export function parseAnswerList(text) {
     return { question_number: number, expected_answer: answer, question_type: type, marks_available: marks ?? (type === 'extended' ? 6 : 1), tolerance: 0 };
   });
 }
+
+
+// Feedback is available immediately when the assessment's release policy allows it.
+// Do not reveal the key while other learners may still be sitting the examination.
+export function learnerFeedback(question,answer,closed=false) {
+  if(!answer)return null;
+  if(answer.teacher_note)return answer.teacher_note;
+  if(answer.teacher_reviewed)return 'Your teacher has checked this mark.';
+  const {text,items}=unpack(answer.student_answer||'');
+  if(!text.trim()&&!items.some(a=>a.t?.trim()||a.d))return 'No response was submitted. Try to attempt every question next time.';
+  const full=Number(markOf(answer))>=Number(question.marks_available);
+  if(closed&&answer.ai_reasoning)return answer.ai_reasoning;
+  if(question.question_type==='mcq')return full?'Correct choice.':'Revisit the concept in the question and eliminate options that do not fit the evidence.';
+  if(question.question_type==='numerical')return full?'Your numerical answer is within the accepted range.':'Check the formula, substitution, arithmetic and units. Show your working so your teacher can consider method marks.';
+  if(question.question_type==='extended')return 'Provisional mark. Develop each relevant scientific point using clear reasoning and evidence. Your teacher may review the quality of the response.';
+  if(full)return 'Your response covers the recognised marking points.';
+  return 'Review the question’s command word and add the missing scientific detail. A teacher may consider equivalent wording or explanations.';
+}

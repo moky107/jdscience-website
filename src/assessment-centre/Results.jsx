@@ -5,7 +5,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft, ChevronLeft, ChevronRight, Download, ExternalLink, Lock, LockOpen, Pencil, Printer, QrCode, RefreshCw, Send, TriangleAlert, Users, X,
 } from 'lucide-react';
-import { call, formatDateTime } from './api.js';
+import { call, formatDateTime, teacherToken } from './api.js';
 import { Link, Notice, SharePanel, StatusBadge, TopBar, useCentre } from './AssessmentCentre.jsx';
 import { markOf, needsReview, releaseLabel, typeLabel } from './marking.js';
 
@@ -18,7 +18,7 @@ export const Flag = ({ value, reviewed }) => (
 const STATUS = { in_progress: 'In progress', submitted: 'Submitted', auto_submitted: 'Submitted (time up)' };
 const fmt = n => (n == null ? '–' : Number.isInteger(Number(n)) ? String(n) : Number(n).toFixed(1));
 
-function AnswerReview({ question, answer, onSaved, suggestion }) {
+function AnswerReview({ question, answer, onSaved, suggestion, imported }) {
   const [unlocked, setUnlocked] = useState(false);
   const [mark, setMark] = useState(answer ? String(markOf(answer)) : '0');
   const [note, setNote] = useState(answer?.teacher_note || '');
@@ -44,12 +44,13 @@ function AnswerReview({ question, answer, onSaved, suggestion }) {
       </div>
       {question.prompt && <p className="acc-stem">{question.prompt}</p>}
       <div className="acc-review-cols">
-        <div><small className="acc-eyebrow">Learner’s answer</small><blockquote>{[text,...items.map(a=>'Page '+a.p+': '+(a.d?'Drawing':a.t))].filter(Boolean).filter((t,i,l)=>l.indexOf(t)===i).join('\n') || <i className="acc-muted">No answer</i>}</blockquote></div>
+        <div><small className="acc-eyebrow">Learner’s answer</small><blockquote>{imported ? (suggestion?.transcription || 'Open the original script to review the learner’s response.') : [text,...items.map(a=>'Page '+a.p+': '+(a.d?'Drawing':a.t))].filter(Boolean).filter((t,i,l)=>l.indexOf(t)===i).join('\n') || <i className="acc-muted">No answer</i>}</blockquote></div>
         <div><small className="acc-eyebrow">Mark scheme</small><blockquote className="acc-scheme">{question.expected_answer || <i className="acc-muted">No expected answer entered</i>}</blockquote></div>
       </div>
       {suggestion && <div className="acc-card">
         <b>AI suggestion · {suggestion.mark ?? 'Manual review'} / {question.marks_available}</b>
         <p>{suggestion.evidence}</p>
+        {!!suggestion.criteria?.length && <table className="acc-table"><thead><tr><th>Scheme criterion</th><th>Evidence</th><th>Marks</th></tr></thead><tbody>{suggestion.criteria.map((c,i)=><tr key={i}><td>{c.criterion}</td><td>{c.evidence}</td><td>{c.awarded}</td></tr>)}</tbody></table>}
         <p>Suggested feedback · {suggestion.feedback}</p>
         {suggestion.mark!==null && !answer.teacher_reviewed &&
           <button disabled={busy} onClick={()=>send({decision:'set',unlocked:true,mark:suggestion.mark,note:note || suggestion.feedback})}>
@@ -65,7 +66,7 @@ function AnswerReview({ question, answer, onSaved, suggestion }) {
           </>
         ) : (
           <>
-            {awaiting && <button type="button" className="primary" disabled={busy} onClick={() => send({ decision: 'accept' })}>Accept suggested mark ({fmt(answer.suggested_mark)})</button>}
+            {awaiting && !imported && <button type="button" className="primary" disabled={busy} onClick={() => send({ decision: 'accept' })}>Accept suggested mark ({fmt(answer.suggested_mark)})</button>}
             <label className="acc-inline-label">Mark
               <input type="number" min={0} max={question.marks_available} step="0.5" value={mark} onChange={e => setMark(e.target.value)} />
               <span>/ {fmt(question.marks_available)}</span>
@@ -86,7 +87,7 @@ function AnswerReview({ question, answer, onSaved, suggestion }) {
 
 function LearnerReport({ data, submission, onSaved, onClose, onStep }) {
   const [paper,setPaper]=useState('');
-  const [suggestions,setSuggestions]=useState([]);
+  const [suggestions,setSuggestions]=useState(submission.script_suggestions || []);
   const [working,setWorking]=useState(false);
   const [error,setError]=useState('');
   const id=data.assessment.id;
@@ -111,7 +112,7 @@ function LearnerReport({ data, submission, onSaved, onClose, onStep }) {
           <p className="acc-muted">{data.assessment.title} · {STATUS[submission.status]}{submission.submitted_at ? ` ${formatDateTime(submission.submitted_at)}` : ''}</p>
         </div>
         <div className="acc-summary">
-          <div><b>{fmt(submission.total_mark)} / {fmt(data.assessment.total_marks)}</b><span>Marks</span></div>
+          <div><b>{submission.work_key && submission.flagged_count ? 'Provisional · ' : ''}{fmt(submission.total_mark)} / {fmt(data.assessment.total_marks)}</b><span>Marks</span></div>
           <div><b>{submission.percentage == null ? '–' : `${fmt(submission.percentage)}%`}</b><span>Score</span></div>
           <div><b>{submission.grade || '–'}</b><span>Grade</span></div>
         </div>
@@ -123,7 +124,12 @@ function LearnerReport({ data, submission, onSaved, onClose, onStep }) {
         <button className="acc-icon" onClick={onClose} aria-label="Close learner report"><X size={16} /></button>
       </div>
       <div className="acc-actions no-print">
-        {/\.pdf$/i.test(data.assessment.paper_name) && <button onClick={async()=>{
+        {submission.work_key && <button onClick={async()=>{
+          const tab=window.open('','_blank');
+          try{const out=await call('script-file',{teacher:true,query:{id,submission_id:submission.id}});if(tab)tab.location=out.url;else location.assign(out.url)}
+          catch(e){tab?.close();setError(e.message)}
+        }}>Open original candidate script</button>}
+        {!submission.work_key && /\.pdf$/i.test(data.assessment.paper_name) && <button onClick={async()=>{
           if(paper)return setPaper('');
           try {setPaper((await call('file',{teacher:true,query:{id}})).url)} catch(e){setError(e.message)}
         }}>{paper?'Hide':'View'} annotated paper</button>}
@@ -135,21 +141,75 @@ function LearnerReport({ data, submission, onSaved, onClose, onStep }) {
       <Notice tone="error">{error}</Notice>
       {paper && <div className="acc-paper" style={{height:'75vh'}}><Paper url={paper} questions={data.questions}
         answers={Object.fromEntries(submission.answers.map(a=>[a.question_id,a.student_answer]))}/></div>}
-      {flagged > 0 && <Notice tone="warn"><TriangleAlert size={15} /> {flagged} answer{flagged === 1 ? '' : 's'} flagged amber need{flagged === 1 ? 's' : ''} your decision. The total includes the suggested marks until you decide.</Notice>}
+      {flagged > 0 && <Notice tone="warn"><TriangleAlert size={15} /> {flagged} answer{flagged === 1 ? '' : 's'} flagged amber need{flagged === 1 ? 's' : ''} your decision. {submission.work_key ? 'The total is incomplete until you save all marks.' : 'The total includes the suggested marks until you decide.'}</Notice>}
       {submission.status === 'in_progress' && <Notice>This learner has not submitted yet.</Notice>}
       {data.questions.map(q => (
-        <AnswerReview suggestion={suggestions.find(r=>r.id===q.id)} key={q.id} question={q} answer={byQuestion.get(q.id)} onSaved={onSaved} />
+        <AnswerReview imported={!!submission.work_key} suggestion={suggestions.find(r=>r.id===q.id)} key={q.id} question={q} answer={byQuestion.get(q.id)} onSaved={onSaved} />
       ))}
     </div>
   );
 }
 
+function ScriptImports({data,refresh}){
+  const [files,setFiles]=useState([]),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
+  const [permission,setPermission]=useState(false);
+  const imported=data.submissions.filter(s=>s.work_key);
+  async function upload(){
+    setBusy(true);setMessage('');
+    const failed=[];
+    try{
+      const token=await teacherToken();
+      if(!token)throw Error('Please sign in again.');
+      for(let i=0;i<files.length;i++){
+        const item=files[i];
+        setMessage('Uploading '+(i+1)+' of '+files.length+'…');
+        try{
+          const query=new URLSearchParams({action:'import-script',id:data.assessment.id,candidate:item.reference,ext:item.file.name.split('.').pop().toLowerCase(),permission:'1'});
+          const response=await fetch('/api/assessment-centre?'+query,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/octet-stream'},body:item.file});
+          const result=await response.json();
+          if(!response.ok)throw Error(result.error||'Upload failed.');
+        }catch(e){failed.push({...item,error:e.message})}
+      }
+      setFiles(failed);
+      setMessage(failed.length?failed.length+' script(s) could not be imported. Check the errors and retry.':'All selected scripts imported. Open each learner to review, or prepare AI suggestions for the class.');
+      await refresh();
+    }catch(e){setMessage(e.message)}
+    finally{setBusy(false)}
+  }
+  async function markBatch(){
+    const pending=imported.filter(s=>!s.script_suggestions?.length);
+    if(!pending.length || !confirm('Send the selected candidate scripts, paper and mark scheme to OpenAI'+(data.markingGateway?' via Vercel AI Gateway':'')+'? Confirm authorisation. Every mark must be reviewed by a teacher.'))return;
+    setBusy(true);let failed=[];
+    try{
+      for(let i=0;i<pending.length;i++){
+        const s=pending[i];setMessage('Preparing suggestions '+(i+1)+' of '+pending.length+'…');
+        try{await call('suggest-marks',{method:'POST',teacher:true,body:{id:data.assessment.id,submission_id:s.id,consent:true}})}
+        catch(e){failed.push(s.student_name+': '+e.message)}
+      }
+      setMessage(failed.length?'Some scripts could not be marked: '+failed.join('; '):'Draft marks ready. Review every question before reporting the results.');
+      await refresh();
+    }finally{setBusy(false)}
+  }
+  return <section className="acc-card no-print">
+    <h2>Mark completed papers</h2>
+    <p>Upload one PDF per candidate (or a single PNG, JPEG or WebP image). Use candidate references instead of names and remove identifying details from scripts. Maximum 4 MB per file.</p>
+    <label>Select completed scripts<input type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.webp" disabled={busy} onChange={e=>setFiles(Array.from(e.target.files).map((file,i)=>({file,reference:'Candidate '+(imported.length+i+1)})))}/></label>
+    {files.map((f,i)=><div key={i} className="acc-line"><label>{f.file.name}<input value={f.reference} maxLength={120} disabled={busy} onChange={e=>setFiles(a=>a.map((x,j)=>i===j?{...x,reference:e.target.value}:x))}/></label>{f.error&&<Notice tone="error">{f.error}</Notice>}</div>)}
+    <label className="acc-check"><input type="checkbox" checked={permission} disabled={busy} onChange={e=>setPermission(e.target.checked)}/> I am authorised to upload and process these scripts.</label>
+    <div className="acc-actions">
+      <button className="primary" disabled={busy||!permission||!files.length||files.some(f=>!f.reference.trim()||f.file.size>4000000||!f.file.size)} onClick={upload}>Import scripts</button>
+      <button disabled={busy||!data.markingKeyConfigured||!imported.some(s=>!s.script_suggestions?.length)} onClick={markBatch}>Prepare AI suggestions for unmarked scripts</button>
+    </div>
+    <p role="status" aria-live="polite">{message}</p>
+    {!!imported.length&&<p className="acc-muted">Imported papers have private teacher reports, not learner login codes. Results are provisional until every mark has been checked.</p>}
+  </section>
+}
 function toCsv(data) {
   const esc = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
   const head = ['Name', 'Status', 'Submitted', 'Total', 'Available', 'Percentage', 'Grade', 'Awaiting review', ...data.questions.map(q => `Q${q.question_number}`)];
   const rows = data.submissions.map(s => {
     const by = new Map(s.answers.map(a => [a.question_id, a]));
-    return [s.student_name, STATUS[s.status], s.submitted_at ? new Date(s.submitted_at).toLocaleString('en-GB') : '', s.total_mark, data.assessment.total_marks, s.percentage, s.grade, s.flagged_count,
+    return [s.student_name, s.work_key ? (s.flagged_count ? 'Imported - provisional' : 'Imported - reviewed') : STATUS[s.status], s.submitted_at ? new Date(s.submitted_at).toLocaleString('en-GB') : '', s.total_mark, data.assessment.total_marks, s.percentage, s.grade, s.flagged_count,
       ...data.questions.map(q => (by.get(q.id) ? markOf(by.get(q.id)) : ''))];
   });
   return [head, ...rows].map(r => r.map(esc).join(',')).join('\r\n');
@@ -225,6 +285,7 @@ export default function Results({ id }) {
       </div>
       <Notice tone="error">{error}</Notice>
 
+      {a.paper_url && a.mark_scheme_url && !current && <ScriptImports data={data} refresh={load}/>}
       <div className="acc-stats no-print">
         <div><b>{stats.submitted}</b><span>Submitted</span></div>
         <div><b>{stats.in_progress}</b><span>In progress</span></div>
@@ -247,7 +308,7 @@ export default function Results({ id }) {
                 {submissions.map(s => (
                   <tr key={s.id} className={s.id === selected ? 'acc-current-row' : ''}>
                     <td><button className="acc-link-btn acc-title" onClick={() => setSelected(s.id)}>{s.student_name}</button></td>
-                    <td>{STATUS[s.status]}<div className="acc-muted acc-small">{s.submitted_at ? formatDateTime(s.submitted_at) : `Started ${formatDateTime(s.started_at)}`}</div></td>
+                    <td>{s.work_key ? (s.flagged_count ? 'Imported · review required' : 'Imported · reviewed') : STATUS[s.status]}<div className="acc-muted acc-small">{s.submitted_at ? formatDateTime(s.submitted_at) : `Started ${formatDateTime(s.started_at)}`}</div></td>
                     <td>{s.status === 'in_progress' ? '–' : `${fmt(s.total_mark)} / ${fmt(a.total_marks)}`}</td>
                     <td>{s.percentage == null || s.status === 'in_progress' ? '–' : `${fmt(s.percentage)}%`}</td>
                     <td>{s.status === 'in_progress' ? '–' : s.grade || '–'}</td>

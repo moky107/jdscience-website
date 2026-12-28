@@ -217,7 +217,7 @@ function Finished({ state, onRefresh, refreshing }) {
           {result.provisional && <Notice tone="warn">Some of your answers are still being checked by your teacher, so these results may change.</Notice>}
           <div className="acc-table-wrap">
             <table className="acc-table">
-              <thead><tr><th>Question</th><th>Mark</th><th>Result</th></tr></thead>
+              <thead><tr><th>Question</th><th>Mark</th><th>Result and feedback</th></tr></thead>
               <tbody>
                 {questions.map(q => {
                   const m = marks[q.id];
@@ -226,13 +226,14 @@ function Finished({ state, onRefresh, refreshing }) {
                     <tr key={q.id}>
                       <td>Q{q.question_number}</td>
                       <td>{m ? `${fmt(m.mark)} / ${fmt(q.marks_available)}` : `– / ${fmt(q.marks_available)}`}</td>
-                      <td><span className={`acc-flag acc-flag-${flag}`}><i aria-hidden="true" />{FLAG_TEXT[flag] || FLAG_TEXT.none}</span>{m?.note && <div className="acc-small">Feedback: {m.note}</div>}</td>
+                      <td><span className={`acc-flag acc-flag-${flag}`}><i aria-hidden="true" />{FLAG_TEXT[flag] || FLAG_TEXT.none}</span>{(m?.feedback || m?.note) && <div className="acc-small">{m.feedback || m.note}</div>}</td>
                     </tr>
                   );
                 })}
               </tbody>
             </table>
           </div>
+          <button onClick={onRefresh} disabled={refreshing}><RefreshCw size={15} />{refreshing ? 'Checking…' : 'Refresh feedback'}</button>
         </div>
       ) : (
         <div className="acc-card">
