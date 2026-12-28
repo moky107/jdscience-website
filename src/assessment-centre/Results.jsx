@@ -85,7 +85,7 @@ function AnswerReview({ question, answer, onSaved, suggestion, imported }) {
   );
 }
 
-function LearnerReport({ data, submission, onSaved, onClose, onStep }) {
+function LearnerReport({ data, submission, onSaved, onClose, onStep, refresh }) {
   const [paper,setPaper]=useState('');
   const [suggestions,setSuggestions]=useState(submission.script_suggestions || []);
   const [working,setWorking]=useState(false);
@@ -138,13 +138,15 @@ function LearnerReport({ data, submission, onSaved, onClose, onStep }) {
           <button disabled={working} onClick={suggest}>{working?'Checking against scheme…':'Mark with AI using uploaded scheme'}</button> :
           <Notice tone="warn">AI marking is unavailable. The server needs an AI credential. You can still review and mark answers manually.</Notice>)}
       </div>
+      {submission.auto_ai_state==='pending'&&<button disabled={working} onClick={async()=>{setWorking(true);try{await call('teacher-auto-ai-mark',{method:'POST',teacher:true,body:{id,submission_id:submission.id}});await refresh()}catch(e){setError(e.message)}finally{setWorking(false)}}}>Run pending automatic marking</button>}
+      {submission.auto_ai_state&&<p className="acc-muted">Automatic AI marking: {submission.auto_ai_state.replaceAll('_',' ')}</p>}
       <Notice tone="error">{error}</Notice>
       {paper && <div className="acc-paper" style={{height:'75vh'}}><Paper url={paper} questions={data.questions}
         answers={Object.fromEntries(submission.answers.map(a=>[a.question_id,a.student_answer]))}/></div>}
       {flagged > 0 && <Notice tone="warn"><TriangleAlert size={15} /> {flagged} answer{flagged === 1 ? '' : 's'} flagged amber need{flagged === 1 ? 's' : ''} your decision. {submission.work_key ? 'The total is incomplete until you save all marks.' : 'The total includes the suggested marks until you decide.'}</Notice>}
       {submission.status === 'in_progress' && <Notice>This learner has not submitted yet.</Notice>}
       {data.questions.map(q => (
-        <AnswerReview imported={!!submission.work_key} suggestion={suggestions.find(r=>r.id===q.id)} key={q.id} question={q} answer={byQuestion.get(q.id)} onSaved={onSaved} />
+        <AnswerReview imported={!!submission.work_key} suggestion={suggestions.find(r=>r.id===q.id)||byQuestion.get(q.id)?.auto_ai_suggestion} key={q.id} question={q} answer={byQuestion.get(q.id)} onSaved={onSaved} />
       ))}
     </div>
   );
@@ -294,7 +296,7 @@ export default function Results({ id }) {
         <div className={stats.awaiting_review ? 'acc-stat-warn' : ''}><b>{stats.awaiting_review}</b><span>Answers to review</span></div>
       </div>
 
-      {current && <LearnerReport key={current.id} data={data} submission={current} onSaved={saved} onClose={() => setSelected(null)} onStep={step} />}
+      {current && <LearnerReport refresh={load} key={current.id} data={data} submission={current} onSaved={saved} onClose={() => setSelected(null)} onStep={step} />}
 
       <div className="acc-card no-print">
         <div className="acc-line"><h2><Users size={18} /> Learners</h2>

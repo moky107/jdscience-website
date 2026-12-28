@@ -1,3 +1,4 @@
+import WorksheetGenerator from './WorksheetGenerator.jsx';
 import PaperFields from './PaperFields.jsx';
 import PartImport from './PartImport.jsx';
 import React, { useEffect, useRef, useState } from 'react';
@@ -22,6 +23,7 @@ const ANSWER_HINTS = {
 };
 const pad = n => String(n).padStart(2, '0');
 const toLocalInput = ms => { const d = new Date(ms); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+const draftSignature=rows=>JSON.stringify(rows.map(q=>[q.question_number,q.question_type,q.prompt||'',Number(q.marks_available),q.expected_answer||'',Number(q.tolerance)||0]));
 const blankQuestion = i => ({ question_number: String(i + 1), question_type: 'short', marks_available: 1, expected_answer: '', tolerance: 0 });
 
 function DropZone({ label, hint, required, value, onChange }) {
@@ -65,10 +67,11 @@ export default function CreateAssessment({ id }) {
   const start = Math.ceil(Date.now() / 300000) * 300000;
   const [form, setForm] = useState({
     type: 'end_of_topic', title: '', subject: '', qualification: 'GCSE', exam_board: 'AQA', board_other: '',
-    start: toLocalInput(start), end: toLocalInput(start + 3600000), duration: '', results_release: 'teacher',
+    start: toLocalInput(start), end: toLocalInput(start + 3600000), duration: '', results_release: 'teacher', auto_ai_marking:false, auto_ai_limit:40,
   });
   const [mapping, setMapping] = useState(false);
   const [sourceFile, setSourceFile] = useState(null);
+  const [generatedSignature,setGeneratedSignature]=useState('');
   const [pending, setPending] = useState(false);
   const [started, setStarted] = useState(false);
   const [paper, setPaper] = useState(null);
@@ -95,7 +98,7 @@ export default function CreateAssessment({ id }) {
       setForm({
         exam_mode: !!a.exam_mode, type: a.type, title: a.title, subject: a.subject || '', qualification: a.qualification || '', exam_board: known ? a.exam_board : (a.exam_board ? 'Other' : ''),
         board_other: known ? '' : a.exam_board || '', start: toLocalInput(Date.parse(a.start_time)), end: toLocalInput(Date.parse(a.end_time)),
-        duration: a.duration_minutes || '', results_release: a.results_release,
+        duration: a.duration_minutes || '', results_release: a.results_release, auto_ai_marking:!!a.auto_ai_marking, auto_ai_limit:a.auto_ai_limit||40,
       });
       setPaper(a.paper_url ? { name: a.paper_name, existing: true } : null);
       setScheme(a.mark_scheme_url ? { name: a.mark_scheme_name, existing: true } : null);
@@ -131,6 +134,7 @@ export default function CreateAssessment({ id }) {
     e.preventDefault();
     setError('');
     if(assignment && (![paper,scheme].every(f=>/\.(pdf|docx)$/i.test(f?.name)) || !instructions.trim()))return setError('Enter instructions and upload both the brief and criteria as PDF or DOCX.');
+    if(!assignment && generatedSignature && draftSignature(questions)!==generatedSignature)return setError('The online questions differ from the generated PDF and scheme. Edit the worksheet draft and use it as an online assessment again to keep them aligned.');
     if (!assignment && pending) return setError('Review the answer booklet draft in section 3 first.');
     if (!id && !paper) return setError('Please upload the question paper.');
     const startMs = Date.parse(form.start), endMs = Date.parse(form.end);
@@ -141,6 +145,7 @@ export default function CreateAssessment({ id }) {
       exam_board: form.exam_board === 'Other' ? form.board_other : form.exam_board,
       start_time: new Date(startMs).toISOString(), end_time: new Date(endMs).toISOString(),
       duration_minutes: form.duration === '' ? null : Number(form.duration), results_release: form.results_release,
+      auto_ai_marking:!assignment&&!!form.auto_ai_marking, auto_ai_limit:Number(form.auto_ai_limit),
       grade_boundaries: parsedBoundaries, questions: questions.map(q => ({ ...q, marks_available: Number(q.marks_available), tolerance: Number(q.tolerance) || 0 })),
     };
     if(assignment)Object.assign(body,{duration_minutes:null,results_release:'teacher',grade_boundaries:null,exam_mode:false,
@@ -208,6 +213,11 @@ export default function CreateAssessment({ id }) {
             <datalist id="acc-subjects">{['Biology', 'Chemistry', 'Physics', 'Combined Science', 'Applied Science', 'Mathematics', 'English Language', 'English Literature', 'History', 'Geography', 'Psychology', 'Sociology', 'Computer Science', 'Business', 'Health and Social Care', 'Religious Studies', 'Modern Foreign Languages'].map(s => <option key={s} value={s} />)}</datalist>
           </div>
 
+          {!id&&!assignment&&<WorksheetGenerator subject={form.subject} qualification={form.qualification} onApply={({paper,scheme,questions,title,type})=>{
+            setPaper(paper);setScheme(scheme);setGeneratedSignature(draftSignature(questions));setQuestions(questions);setCount(questions.length);setSourceFile(null);setPending(false);setMapping(false);
+            setForm(f=>({...f,title,type,results_release:'immediately'}));
+            document.getElementById('edit-parts')?.scrollIntoView({behavior:'smooth'});
+          }}/>}
           {assignment ? <section className="acc-card">
             <h2>3. Assignment and assessment criteria</h2>
             <p>Both documents are visible to students. Use PDF or DOCX. Keep confidential marking notes out of these files.</p>
@@ -224,6 +234,7 @@ export default function CreateAssessment({ id }) {
           </section> : <>
           <div className="acc-card">
             <h2>3. Question paper and mark scheme</h2>
+            {generatedSignature&&<Notice>Generated worksheet and mark scheme are attached. To change the questions or marking criteria, edit the worksheet draft above and apply it again so both PDFs match.</Notice>}
             <p className="acc-muted">PDF works best. Word documents (DOC, DOCX) and images (PNG, JPG) are also accepted, up to 30 MB.</p>
             <div className="acc-grid2">
               {started ? <p>Original paper · {paper?.name}</p> : <DropZone label="Question paper" hint="Learners see this beside their answer boxes" required={!id} value={paper} onChange={(value, file) => { setPaper(value); setSourceFile(file || null); setMapping(false); setQuestions(rows => rows.map(q => ({ ...q, area: null }))); }} />}
@@ -249,7 +260,10 @@ export default function CreateAssessment({ id }) {
           </div>
 
           <div className="acc-card">
-            <h2>5. Releasing results to learners</h2>
+            <h2>5. Marking and releasing results</h2>
+            <label className="acc-check"><input type="checkbox" disabled={started} checked={!!form.auto_ai_marking} onChange={e=>setForm(f=>({...f,auto_ai_marking:e.target.checked}))}/> Automatically assess written responses with AI after submission</label>
+            <p className="acc-muted acc-small">The initial result is available instantly according to your release setting. AI then checks written work against the uploaded scheme and updates provisional marks. Only enable this if your institution authorises sending anonymised work and materials to the configured AI provider. Each submission can make one paid AI request.</p>
+            {form.auto_ai_marking&&<label>Maximum AI-marked submissions (1–100)<input type="number" min={1} max={100} required disabled={started} value={form.auto_ai_limit} onChange={set('auto_ai_limit')}/></label>}
             <div className="acc-radios">
               {RELEASE_OPTIONS.map(([value, label]) => (
                 <label key={value} className={form.results_release === value ? 'acc-selected' : ''}>
@@ -261,7 +275,7 @@ export default function CreateAssessment({ id }) {
 
           <div className="acc-card">
             <h2 id="edit-parts">6. Edit questions and marking criteria</h2>
-            <p className="acc-muted">Learners see the question text and marks. Expected answers stay private. Give every part a unique label. For AI marking, attach a scheme and choose teacher release. Review suggestions in each submitted learner report before releasing results.</p>
+            <p className="acc-muted">Learners see the question text and marks. Expected answers stay private. Give every part a unique label. For AI marking, attach a mark scheme. Choose immediate provisional results for practice or teacher release for formal assessments.</p>
             <div className="acc-inline">
               <label>Number of answer boxes<input disabled={started} type="number" min={1} max={300} value={count} onChange={e => setCount(e.target.value)} onBlur={e => resize(e.target.value)} /></label>
               <button type="button" disabled={started} onClick={() => resize(count)}>Update</button>

@@ -259,7 +259,9 @@ export function learnerFeedback(question,answer,closed=false) {
   const {text,items}=unpack(answer.student_answer||'');
   if(!text.trim()&&!items.some(a=>a.t?.trim()||a.d))return 'No response was submitted. Try to attempt every question next time.';
   const full=Number(markOf(answer))>=Number(question.marks_available);
+  if(closed&&answer.auto_ai_suggestion?.feedback)return answer.auto_ai_suggestion.feedback;
   if(closed&&answer.ai_reasoning)return answer.ai_reasoning;
+  if(answer.auto_ai_suggestion&&answer.auto_ai_suggestion.mark!==null)return full?'Your written response received the available marks in the AI review; your teacher may check them.':`AI review provisionally awarded ${markOf(answer)} of ${question.marks_available} marks. Add relevant reasoning, evidence and working; detailed feedback is available after the assessment closes.`;
   if(question.question_type==='mcq')return full?'Correct choice.':'Revisit the concept in the question and eliminate options that do not fit the evidence.';
   if(question.question_type==='numerical')return full?'Your numerical answer is within the accepted range.':'Check the formula, substitution, arithmetic and units. Show your working so your teacher can consider method marks.';
   if(question.question_type==='extended')return 'Provisional mark. Develop each relevant scientific point using clear reasoning and evidence. Your teacher may review the quality of the response.';
