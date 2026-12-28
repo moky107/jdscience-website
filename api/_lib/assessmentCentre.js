@@ -1,3 +1,4 @@
+import {hasWork} from '../../src/assessment-centre/response.js';
 import {markingProvider} from './markingProvider.js';
 import { pipeline } from 'node:stream/promises';
 import { Readable } from 'node:stream';
@@ -8,14 +9,14 @@ import {
 } from './assessmentCentreStore.js';
 import {
   ASSESSMENT_TYPES, RELEASE_OPTIONS, QUESTION_TYPES, ACCEPTED_EXTENSIONS, accessCode, normaliseCode, markAnswer,
-  summarise, defaultBoundaries, availability, deadlineFor, resultsVisible, markOf,
+  summarise, defaultBoundaries, availability, deadlineFor, resultsVisible, markOf, learnerFeedback,
 } from '../../src/assessment-centre/marking.js';
 
 const GRACE_MS = 90_000; // allowance for slow connections when time runs out
 const MAX_PROXY_UPLOAD = 4_200_000; // Vercel request bodies are limited to about 4.5 MB
 const MAX_FILE = 30 * 1024 * 1024;
 const TYPES = ASSESSMENT_TYPES.map(([v]) => v), RELEASES = RELEASE_OPTIONS.map(([v]) => v), QTYPES = QUESTION_TYPES.map(([v]) => v);
-const PUBLIC_FIELDS = ['exam_mode', 'id', 'title', 'type', 'subject', 'qualification', 'exam_board', 'start_time', 'end_time', 'duration_minutes', 'results_release', 'question_count', 'total_marks', 'paper_name', 'paper_mime', 'status'];
+const PUBLIC_FIELDS = ['exam_mode', 'auto_ai_marking', 'id', 'title', 'type', 'subject', 'qualification', 'exam_board', 'start_time', 'end_time', 'duration_minutes', 'results_release', 'question_count', 'total_marks', 'paper_name', 'paper_mime', 'status'];
 
 const fail = (message, status = 400) => { throw new StoreError(message, status); };
 const pick = (row, fields) => Object.fromEntries(fields.map(f => [f, row[f] ?? null]));
@@ -123,6 +124,7 @@ async function finalise(store, assessment, questions, submission, auto, atTime =
   const s = summarise(questions, rows, boundariesOf(assessment));
   const [row] = await store.db.update('submissions', { id: submission.id, status: 'in_progress' }, {
     status: auto ? 'auto_submitted' : 'submitted',
+    ...(assessment.auto_ai_marking ? {auto_ai_state:'pending'} : {}),
     submitted_at: new Date(auto ? Math.min(atTime, deadline) : atTime).toISOString(),
     total_mark: s.total, percentage: s.percentage, grade: s.grade, flagged_count: s.flagged,
   });
@@ -136,6 +138,12 @@ function assessmentFields(body, teacher, partial = false) {
   const out = {};
   const has = key => !partial || body[key] !== undefined;
   if (has('exam_mode')) out.exam_mode = body.exam_mode === true;
+  if(body.auto_ai_marking===true || (partial && body.auto_ai_marking===false))out.auto_ai_marking=body.auto_ai_marking;
+  if(body.auto_ai_marking===true){
+    const limit=Number(body.auto_ai_limit??40);
+    if(!Number.isSafeInteger(limit)||limit<1||limit>100)fail('Choose an AI marking allowance of 1–100 submissions.');
+    out.auto_ai_limit=limit;
+  }
   if (has('title')) out.title = text(body.title, 200, 'a title', true);
   if (has('type')) { if (!TYPES.includes(body.type)) fail('Please choose an assessment type.'); out.type = body.type; }
   if (has('subject')) out.subject = text(body.subject, 120, 'subject');
@@ -239,6 +247,12 @@ async function list({ store, teacher }) {
   };
 }
 
+function checkAutoMarking(a){
+  if(!a.auto_ai_marking)return;
+  if(a.type==='assignment')fail('Automatic AI marking is for online assessments only.');
+  if(![a.paper_name,a.mark_scheme_name].every(name=>/\.(pdf|docx|doc|png|jpe?g|webp)$/i.test(name||'')))
+    fail('Automatic AI marking requires an uploaded paper and mark scheme in a supported format.');
+}
 function checkAssignment(a,questions) {
   if(a.type!=='assignment')return;
   for(const kind of ['paper','mark_scheme']){
@@ -291,6 +305,8 @@ async function create({ store, teacher, body }) {
   if (Date.parse(fields.end_time) <= Date.parse(fields.start_time)) fail('The finish time must be after the start time.');
   const questions = questionRows(body.questions);
   checkAssignment(fields,questions);
+  checkAutoMarking(fields);
+  if(fields.auto_ai_marking)fields.auto_ai_used=0;
   let assessment;
   for (let attempt = 0; !assessment; attempt++) {
     try {
@@ -319,6 +335,12 @@ async function update({ store, teacher, body }) {
   if (Date.parse(end) <= Date.parse(start)) fail('The finish time must be after the start time.');
   let questions = await questionsOf(store, assessment.id);
   const started = (await store.db.select('submissions', { assessment_id: assessment.id }, { columns: 'id' })).length > 0;
+  if(!assessment.auto_ai_marking && fields.auto_ai_marking===false)delete fields.auto_ai_marking;
+  checkAutoMarking({...assessment,...fields});
+  if(started && (fields.auto_ai_marking!==undefined && fields.auto_ai_marking!==!!assessment.auto_ai_marking ||
+    fields.auto_ai_limit!==undefined && fields.auto_ai_limit!==assessment.auto_ai_limit))fail('AI marking permission and allowance are locked after learners start.',409);
+  if(fields.auto_ai_marking && !assessment.auto_ai_marking)fields.auto_ai_used=0;
+  if(started && assessment.auto_ai_marking && fields.mark_scheme_url!==undefined && fields.mark_scheme_url!==assessment.mark_scheme_url)fail('The AI marking scheme is locked after learners start.',409);
   if(fields.type && (fields.type==='assignment')!==(assessment.type==='assignment'))fail('Create a new assessment to switch assignment mode.');
   if(assessment.type==='assignment'){
     checkAssignment({...assessment,...fields},body.questions?questionRows(body.questions):questions);
@@ -330,6 +352,7 @@ async function update({ store, teacher, body }) {
     const rows = questionRows(body.questions);
     const sameSet = rows.length === questions.length && rows.every((r, i) => r.id === questions[i].id);
     if (started && sameSet && rows.some((q,i) => JSON.stringify(q.area) !== JSON.stringify(answerArea(questions[i].area)) || q.question_number !== questions[i].question_number || q.question_type !== questions[i].question_type || (q.prompt || '') !== (questions[i].prompt || ''))) fail('Question text and labels are locked after learners start.', 409);
+    if(started && assessment.auto_ai_marking && sameSet && rows.some((q,i)=>Number(q.marks_available)!==Number(questions[i].marks_available) || (q.expected_answer||'')!==(questions[i].expected_answer||'') || Number(q.tolerance)!==Number(questions[i].tolerance)))fail('Marking criteria are locked after learners start an AI-marked assessment.',409);
     if (started && !sameSet) fail('Learners have already started this assessment, so questions cannot be added or removed. You can still change answers and marks.', 409);
     if (sameSet) {
       for (const { id, ...r } of rows) await store.db.update('assessment_questions', { id, assessment_id: assessment.id }, r);
@@ -354,7 +377,7 @@ async function remarkAll(store, assessment, questions) {
   const subs = await store.db.select('submissions', { assessment_id: assessment.id });
   const answers = await store.db.select('submission_answers', {}, { in: ['submission_id', subs.map(s => s.id)] });
   const byId = new Map(questions.map(q => [q.id, q]));
-  const changed = answers.filter(a => !a.teacher_reviewed && byId.has(a.question_id) && subs.find(s => s.id === a.submission_id)?.status !== 'in_progress')
+  const changed = answers.filter(a => !a.teacher_reviewed && !a.auto_ai_suggestion && byId.has(a.question_id) && subs.some(s => s.id === a.submission_id && s.status !== 'in_progress' && !s.work_key))
     .map(a => ({ ...a, ...markAnswer(byId.get(a.question_id), a.student_answer), updated_at: new Date().toISOString() }));
   if (changed.length) await store.db.upsert('submission_answers', changed, 'submission_id,question_id');
   for (const s of subs) if (s.status !== 'in_progress') await recompute(store, assessment, questions, s);
@@ -362,7 +385,7 @@ async function remarkAll(store, assessment, questions) {
 
 async function remove({ store, teacher, body }) {
   const assessment = await owned(store, teacher, body.id);
-  const work=assessment.type==='assignment'?await store.db.select('submissions',{assessment_id:assessment.id}):[];
+  const work=await store.db.select('submissions',{assessment_id:assessment.id});
   await store.db.remove('assessments', { id: assessment.id, teacher_id: teacher.id });
   for(const s of work)if(s.work_key)await store.blobs.remove(s.work_key);
   for (const key of [assessment.paper_url, assessment.mark_scheme_url]) if (key) await store.blobs?.remove(blobKey(key));
@@ -393,6 +416,42 @@ async function fileLink(store, assessment, kind) {
   const stored = assessment[`${kind}_url`];
   if (!stored || !store.blobs) fail('No file has been uploaded.', 404);
   return { url: await store.blobs.getUrl(blobKey(stored), { type: assessment[`${kind}_mime`], name: assessment[`${kind}_name`] }), name: assessment[`${kind}_name`], mime: assessment[`${kind}_mime`] };
+}
+// Teacher imports are private, with no learner access token issued.
+async function importScript({store,teacher,req,query}) {
+  const assessment=await owned(store,teacher,query.id);
+  if(assessment.type==='assignment'||!assessment.paper_url||!assessment.mark_scheme_url)fail('Choose an assessment with a paper and mark scheme.');
+  if(query.permission!=='1')fail('Confirm permission to upload the candidate script.');
+  const name=text(query.candidate,120,'candidate reference',true);
+  const ext=String(query.ext||'').toLowerCase();
+  const bytes=await rawBody(req,4000000);
+  const valid=ext==='pdf'?bytes.subarray(0,5).toString()==='%PDF-':
+    ext==='png'?bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])):
+    ['jpg','jpeg'].includes(ext)?bytes[0]===255&&bytes[1]===216&&bytes[2]===255:
+    ext==='webp'?bytes.subarray(0,4).toString()==='RIFF'&&bytes.subarray(8,12).toString()==='WEBP':false;
+  if(!valid||bytes.length>4000000)fail('Choose a valid PDF, PNG, JPEG or WebP up to 4 MB.');
+  const questions=await questionsOf(store,assessment.id);
+  if(!questions.length)fail('Define the question labels and maximum marks first.');
+  const id=randomUUID(), key='assessments/work/'+id+'/'+randomUUID()+'.'+ext, now=new Date().toISOString();
+  await store.blobs.put(key,bytes,'application/octet-stream');
+  try {
+    await store.db.insert('submissions',{id,assessment_id:assessment.id,student_name:name,agreed_terms:true,agreed_at:now,
+      access_token_hash:sha256(randomBytes(32).toString('hex')),status:'submitted',started_at:now,submitted_at:now,work_key:key,flagged_count:questions.length});
+    await store.db.insert('submission_answers',questions.map(q=>({submission_id:id,question_id:q.id,student_answer:'',
+      suggested_mark:null,flag_status:'amber',teacher_reviewed:false})));
+    return {id};
+  } catch(error) {
+    await store.db.remove('submissions',{id,assessment_id:assessment.id});
+    await store.blobs.remove(key);
+    throw error;
+  }
+}
+async function scriptFile({store,teacher,query}) {
+  const assessment=await owned(store,teacher,query.id);
+  if(!uuidPattern.test(String(query.submission_id||'')))fail('Script not found.',404);
+  const [s]=await store.db.select('submissions',{id:query.submission_id,assessment_id:assessment.id});
+  if(assessment.type==='assignment'||!s?.work_key)fail('Script not found.',404);
+  return {url:await store.blobs.getUrl(s.work_key,{name:'candidate.'+s.work_key.split('.').pop(),seconds:600})};
 }
 // Teacher-only suggestions. Nothing is released until a teacher saves a decision.
 async function suggestMarks({store,teacher,body}) {
@@ -425,6 +484,17 @@ async function suggestMarks({store,teacher,body}) {
     await store.db.update('submissions',{id:submission.id},{feedback_draft});
     return {feedback_draft};
   }
+  if(submission.work_key){
+    const source=store.blobs.open?await store.blobs.open(submission.work_key):null;
+    if(source&&!source.ok)fail('Could not retrieve candidate script.',502);
+    const script={name:'candidate.'+submission.work_key.split('.').pop(),bytes:source?Buffer.from(await source.arrayBuffer()):store.blobs.read(submission.work_key)};
+    const paper=await read('paper'),scheme=await read('mark_scheme');
+    if(paper.bytes.length+scheme.bytes.length+script.bytes.length>45000000)fail('Combined documents exceed 45 MB.');
+    const {gradeScript}=await import('./schemeGrader.js');
+    const suggestions=await gradeScript({paper,scheme,script,questions,...provider});
+    await store.db.update('submissions',{id:submission.id},{script_suggestions:suggestions});
+    return {suggestions};
+  }
   const answers=await store.db.select('submission_answers',{submission_id:submission.id});
   const {grade}=await import('./schemeGrader.js');
   return {suggestions:await grade({paper:await read('paper'),scheme:await read('mark_scheme'),questions,answers,...provider})};
@@ -444,9 +514,11 @@ async function results({ store, teacher, query }) {
   const answers = await store.db.select('submission_answers', {}, { in: ['submission_id', subs.map(s => s.id)] });
   const done = subs.filter(s => s.status !== 'in_progress');
   const doneIds = new Set(done.map(s => s.id));
+  const importedIds=new Set(done.filter(s=>s.work_key).map(s=>s.id));
   const breakdown = questions.map(q => {
     const qa = answers.filter(a => a.question_id === q.id && doneIds.has(a.submission_id));
-    const avg = qa.length ? qa.reduce((n, a) => n + Number(markOf(a)), 0) / qa.length : null;
+    const reviewed=qa.filter(a=>!importedIds.has(a.submission_id)||a.teacher_reviewed);
+    const avg = reviewed.length ? reviewed.reduce((n, a) => n + Number(markOf(a)), 0) / reviewed.length : null;
     return {
       question_id: q.id, question_number: q.question_number, marks_available: q.marks_available,
       average: avg == null ? null : Math.round(avg * 100) / 100,
@@ -455,7 +527,7 @@ async function results({ store, teacher, query }) {
       red: qa.filter(a => a.flag_status === 'red').length, awaiting: qa.filter(a => a.flag_status === 'amber' && !a.teacher_reviewed).length,
     };
   });
-  const pct = done.map(s => Number(s.percentage) || 0);
+  const pct = done.filter(s=>!s.work_key||!s.flagged_count).map(s => Number(s.percentage) || 0);
   return {
     assessment: { ...assessment, availability: availability(assessment), boundaries: boundariesOf(assessment) },
     questions,
@@ -483,6 +555,7 @@ async function mark({ store, teacher, body }) {
   const patch = { updated_at: new Date().toISOString() };
   const locked = answer.flag_status !== 'amber' && !answer.teacher_reviewed && !body.unlocked;
   if (body.note !== undefined) patch.teacher_note = text(body.note, 2000, 'the note');
+  if (submission.work_key && assessment.type!=='assignment' && body.decision==='accept') fail('Enter and save the mark after checking the original script.');
   if (body.decision === 'accept') Object.assign(patch, { final_mark: answer.suggested_mark ?? 0, teacher_reviewed: true });
   else if (body.decision === 'set') {
     if (locked) fail('This answer is locked. Unlock it first if you want to change the mark.', 409);
@@ -557,18 +630,92 @@ async function learnerState(store, assessment, questions, submission) {
     answers: Object.fromEntries(answers.map(a => [a.question_id, a.student_answer])),
     submission: {
       tab_exits: submission.tab_exits || 0, id: submission.id, student_name: submission.student_name, status: submission.status, started_at: submission.started_at,
+      auto_ai_state: submission.auto_ai_state==='running' && Date.now()-Date.parse(submission.auto_ai_started_at)>90000 ? 'failed' : submission.auto_ai_state||null,
       submitted_at: submission.submitted_at, last_saved_at: submission.last_saved_at, deadline: new Date(deadlineFor(assessment, submission.started_at)).toISOString(),
     },
     server_time: new Date().toISOString(),
     ...(assessment.type==='assignment'?{feedback:submission.released_feedback || null}:{}),
     result: visible && assessment.type!=='assignment' ? {
       total: submission.total_mark, available: assessment.total_marks, percentage: submission.percentage, grade: submission.grade,
-      provisional: (submission.flagged_count || 0) > 0,
-      marks: Object.fromEntries(answers.map(a => [a.question_id, { mark: markOf(a), flag: a.flag_status, reviewed: a.teacher_reviewed, note: a.teacher_note || null }])),
+      provisional: (submission.flagged_count || 0) > 0 || ['pending','running'].includes(submission.auto_ai_state),
+      marks: Object.fromEntries(answers.map(a => [a.question_id, { mark: markOf(a), flag: a.flag_status, reviewed: a.teacher_reviewed, note: a.teacher_note || null, feedback: learnerFeedback(questions.find(q=>q.id===a.question_id)||{},a,Date.now()>=Date.parse(assessment.end_time)) }])),
     } : null,
     results_message: submission.status === 'in_progress' ? null : visible ? null
       : assessment.results_release === 'after_deadline' ? 'Your results will be available after the assessment closes.' : 'Your teacher will release your results.',
   };
+}
+
+// Run once per submitted script. The learner gets the rules-based result first.
+// The allowance is a compare-and-set counter, so concurrent submissions cannot overspend it.
+async function claimAutoAI(store,assessment){
+  for(let attempt=0;attempt<8;attempt++){
+    const [a]=await store.db.select('assessments',{id:assessment.id});
+    if(!a?.auto_ai_marking || a.auto_ai_used>=a.auto_ai_limit)return false;
+    const [claimed]=await store.db.update('assessments',{id:a.id,auto_ai_used:a.auto_ai_used},{auto_ai_used:a.auto_ai_used+1});
+    if(claimed)return true;
+  }
+  return false;
+}
+async function runAutoAI({store,body,teacher}){
+  let assessment,submission,questions;
+  if(teacher){
+    assessment=await owned(store,teacher,body.id);
+    if(!uuidPattern.test(String(body.submission_id||'')))fail('Invalid submission.');
+    [submission]=await store.db.select('submissions',{id:body.submission_id,assessment_id:assessment.id});
+    if(!submission)fail('Submission not found.',404);
+    questions=await questionsOf(store,assessment.id);
+  }else ({assessment,submission,questions}=await learner(store,body.s,body.t));
+  const response=async()=>{
+    const [latest]=await store.db.select('submissions',{id:submission.id});
+    return teacher?{status:latest.auto_ai_state}:learnerState(store,assessment,questions,latest);
+  };
+  if(assessment.type==='assignment'||!assessment.auto_ai_marking||submission.work_key||submission.status==='in_progress')fail('Automatic AI marking is not available for this submission.',409);
+  if(submission.auto_ai_state!=='pending')return response();
+  const [claimed]=await store.db.update('submissions',{id:submission.id,auto_ai_state:'pending'},{auto_ai_state:'running',auto_ai_started_at:new Date().toISOString()});
+  if(!claimed)return response();
+  const finish=async state=>store.db.update('submissions',{id:submission.id,auto_ai_state:'running'},{auto_ai_state:state});
+  try{
+    const answers=await store.db.select('submission_answers',{submission_id:submission.id});
+    const byId=new Map(answers.map(a=>[a.question_id,a]));
+    const eligible=questions.filter(q=>{
+      const a=byId.get(q.id);
+      return a&&!a.teacher_reviewed&&hasWork(a.student_answer)&&q.question_type!=='mcq'&&Number(q.marks_available)>0&&
+        (q.question_type!=='numerical'||Number(a.suggested_mark)<Number(q.marks_available));
+    });
+    if(!eligible.length){await finish('completed');return response();}
+    const provider=markingProvider();
+    if(!provider){await finish('unavailable');return response();}
+    if(!await claimAutoAI(store,assessment)){await finish('allowance_reached');return response();}
+    async function read(kind){
+      const path=blobKey(assessment[kind+'_url']);
+      const size=await store.blobs.size(path);
+      if(size==null||size>20000000)fail('Document unavailable or too large.',422);
+      const source=store.blobs.open?await store.blobs.open(path):null;
+      if(source&&!source.ok)fail('Document unavailable.',502);
+      return {name:assessment[kind+'_name'],bytes:source?Buffer.from(await source.arrayBuffer()):store.blobs.read(path)};
+    }
+    const paper=await read('paper'),scheme=await read('mark_scheme');
+    if(paper.bytes.length+scheme.bytes.length>20000000)fail('Combined documents exceed 20 MB.',422);
+    const {grade}=await import('./schemeGrader.js');
+    const suggestions=await grade({paper,scheme,questions:eligible,answers,...provider,detailed:true});
+    // No teacher decisions are overwritten, even if a teacher marks while the AI request runs.
+    for(const suggestion of suggestions){
+      const prior=byId.get(suggestion.id);
+      await store.db.update('submission_answers',{id:prior.id,teacher_reviewed:false,updated_at:prior.updated_at},{
+        flag_status:'amber',suggested_mark:suggestion.mark??prior.suggested_mark,
+        auto_ai_suggestion:{...suggestion,previous_mark:prior.suggested_mark,previous_reason:prior.ai_reasoning},
+        updated_at:new Date().toISOString()
+      });
+    }
+    await recompute(store,assessment,questions,submission);
+    await finish('completed');
+  }catch(e){
+    // Do not expose model/provider errors or exam materials to learners.
+    console.warn('Assessment automatic marking did not complete:',e?.status||'error');
+    await recompute(store,assessment,questions,submission).catch(()=>{});
+    await finish('failed');
+  }
+  return response();
 }
 
 async function sit({ store, query }) {
@@ -651,6 +798,17 @@ async function paper({ store, query }) {
 }
 
 const ACTIONS = {
+  'generate-worksheet': {method:'POST',teacher:true,run:async({body})=>{
+    if(body.consent!==true)fail('Confirm authorisation to process this teaching material.');
+    const provider=markingProvider();
+    if(!provider)fail('AI generation needs a configured server credential.',503);
+    const {generateWorksheet}=await import('./worksheetGenerator.js');
+    return {worksheet:await generateWorksheet({...body,...provider,request:fetch})};
+  }},
+  'auto-ai-mark': {method:'POST',run:runAutoAI},
+  'teacher-auto-ai-mark': {method:'POST',teacher:true,run:runAutoAI},
+  'import-script': {method:'POST',raw:true,teacher:true,run:importScript},
+  'script-file': {method:'GET',teacher:true,run:scriptFile},
   'submit-work': {method:'POST',raw:true,run:submitWork},
   'assignment-review': {method:'POST',teacher:true,run:assignmentReview},
   'suggest-marks': { method: 'POST', teacher: true, run: suggestMarks },

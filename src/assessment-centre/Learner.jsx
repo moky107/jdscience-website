@@ -193,6 +193,8 @@ function AnswerBox({ question, value, onChange, disabled }) {
 function Finished({ state, onRefresh, refreshing }) {
   const { assessment, submission, result, results_message, questions } = state;
   const marks = result?.marks || {};
+  const aiState=submission.auto_ai_state;
+  const processing=['pending','running'].includes(aiState);
   const learnerFlag = m => (!m ? 'none' : m.flag === 'amber' && !m.reviewed ? 'amber' : m.flag);
   const FLAG_TEXT = { green: 'Correct', red: 'Incorrect', amber: 'Being checked', none: 'Not marked' };
   return (
@@ -204,7 +206,10 @@ function Finished({ state, onRefresh, refreshing }) {
         <p><b>{assessment.title}</b></p>
         <p className="acc-muted">Submitted by {submission.student_name} on {formatDateTime(submission.submitted_at)}.</p>
         {submission.status === 'auto_submitted' && <Notice tone="info">The time ran out, so your saved answers were submitted automatically.</Notice>}
-        <p className="acc-muted acc-small">You can close this page now.</p>
+        {processing ? <Notice>Initial marking complete. AI is checking written responses against the marking scheme. Keep this page open for the updated provisional result.</Notice> :
+          ['failed','unavailable','allowance_reached'].includes(aiState) ? <Notice tone="warn">AI review could not complete. Your submitted answers and initial marking are saved for teacher review.</Notice> :
+          aiState==='completed' ? <Notice>Automatic marking complete. Suggested written-response marks remain provisional until reviewed by your teacher.</Notice> :
+          <p className="acc-muted acc-small">You can close this page now.</p>}
       </div>
       {result ? (
         <div className="acc-card">
@@ -217,7 +222,7 @@ function Finished({ state, onRefresh, refreshing }) {
           {result.provisional && <Notice tone="warn">Some of your answers are still being checked by your teacher, so these results may change.</Notice>}
           <div className="acc-table-wrap">
             <table className="acc-table">
-              <thead><tr><th>Question</th><th>Mark</th><th>Result</th></tr></thead>
+              <thead><tr><th>Question</th><th>Mark</th><th>Result and feedback</th></tr></thead>
               <tbody>
                 {questions.map(q => {
                   const m = marks[q.id];
@@ -226,13 +231,14 @@ function Finished({ state, onRefresh, refreshing }) {
                     <tr key={q.id}>
                       <td>Q{q.question_number}</td>
                       <td>{m ? `${fmt(m.mark)} / ${fmt(q.marks_available)}` : `– / ${fmt(q.marks_available)}`}</td>
-                      <td><span className={`acc-flag acc-flag-${flag}`}><i aria-hidden="true" />{FLAG_TEXT[flag] || FLAG_TEXT.none}</span>{m?.note && <div className="acc-small">Feedback: {m.note}</div>}</td>
+                      <td><span className={`acc-flag acc-flag-${flag}`}><i aria-hidden="true" />{FLAG_TEXT[flag] || FLAG_TEXT.none}</span>{(m?.feedback || m?.note) && <div className="acc-small">{m.feedback || m.note}</div>}</td>
                     </tr>
                   );
                 })}
               </tbody>
             </table>
           </div>
+          <button onClick={onRefresh} disabled={refreshing}><RefreshCw size={15} />{refreshing ? 'Checking…' : 'Refresh feedback'}</button>
         </div>
       ) : (
         <div className="acc-card">
@@ -257,6 +263,8 @@ export function Sit({ id }) {
   const [phase, setPhase] = useState(null); // null | 'manual' | 'auto'
   const [submitError, setSubmitError] = useState('');
   const [refreshing, setRefreshing] = useState(false);
+  const aiRequest=useRef('');
+  const [aiError,setAiError]=useState('');
   const [selected,setSelected]=useState('');
   const [booklet,setBooklet]=useState(false);
   const [pane, setPane] = useState('answers');
@@ -394,6 +402,20 @@ export function Sit({ id }) {
     };
   }, [inProgress]);
 
+  // Start the second stage only after the server has saved the initial result.
+  const aiState=state?.submission.auto_ai_state;
+  useEffect(()=>{
+    if(aiState!=='pending'||aiRequest.current===id)return;
+    aiRequest.current=id;setAiError('');
+    call('auto-ai-mark',{method:'POST',body:{s:id,t:token}}).then(apply).catch(()=>{
+      aiRequest.current='';setAiError('Unable to check AI marking. Refresh your feedback to retry; your answers are saved.');
+    });
+  },[id,aiState]);
+  useEffect(()=>{
+    if(aiState!=='running')return;
+    const tick=setInterval(load,5000);
+    return ()=>clearInterval(tick);
+  },[id,aiState]);
   // Submit when the time runs out, retrying every 15 seconds until the server confirms.
   const timeUpStep = remaining <= 0 ? Math.floor(-remaining / 15_000) : -1;
   useEffect(() => { if (inProgress && timeUpStep >= 0) submitRef.current(true); }, [inProgress, timeUpStep]);
@@ -412,7 +434,7 @@ export function Sit({ id }) {
   }
   if (!state) return <div className="assess acc"><TopBar /><p className="acc-muted">Loading your assessment…</p></div>;
   if(state.assessment.type==='assignment')return <AssignmentUpload state={state} token={token} paper={paper} refresh={load} apply={apply}/>;
-  if (!inProgress) return <Finished state={state} refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await load(); setRefreshing(false); }} />;
+  if (!inProgress) return <><Notice tone="warn">{aiError}</Notice><Finished state={state} refreshing={refreshing} onRefresh={async () => { setRefreshing(true); const refreshed=await load(); if(refreshed?.submission.auto_ai_state==='pending'&&aiRequest.current!==id){aiRequest.current=id;try{apply(await call('auto-ai-mark',{method:'POST',body:{s:id,t:token}}));setAiError('')}catch{aiRequest.current='';setAiError('Unable to check AI marking. Refresh to retry.')}} setRefreshing(false); }} /></>;
 
   const { assessment, questions, submission } = state;
   function blockTransfer(event) {
