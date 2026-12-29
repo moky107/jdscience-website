@@ -8,7 +8,7 @@ import {
 } from './assessmentCentreStore.js';
 import {
   ASSESSMENT_TYPES, RELEASE_OPTIONS, QUESTION_TYPES, ACCEPTED_EXTENSIONS, accessCode, normaliseCode, markAnswer,
-  summarise, defaultBoundaries, availability, deadlineFor, resultsVisible, markOf,
+  summarise, defaultBoundaries, availability, deadlineFor, resultsVisible, markOf, aiMarkPatch, learnerFeedback,
 } from '../../src/assessment-centre/marking.js';
 
 const GRACE_MS = 90_000; // allowance for slow connections when time runs out
@@ -394,7 +394,7 @@ async function fileLink(store, assessment, kind) {
   if (!stored || !store.blobs) fail('No file has been uploaded.', 404);
   return { url: await store.blobs.getUrl(blobKey(stored), { type: assessment[`${kind}_mime`], name: assessment[`${kind}_name`] }), name: assessment[`${kind}_name`], mime: assessment[`${kind}_mime`] };
 }
-// Teacher-only suggestions. Nothing is released until a teacher saves a decision.
+// Teacher-authorised AI marking. Uncertain suggestions stay provisional until reviewed.
 async function suggestMarks({store,teacher,body}) {
   const assessment=await owned(store,teacher,body.id);
   if(!uuidPattern.test(String(body.submission_id)))fail('Invalid submission.');
@@ -427,7 +427,17 @@ async function suggestMarks({store,teacher,body}) {
   }
   const answers=await store.db.select('submission_answers',{submission_id:submission.id});
   const {grade}=await import('./schemeGrader.js');
-  return {suggestions:await grade({paper:await read('paper'),scheme:await read('mark_scheme'),questions,answers,...provider})};
+  const suggestions=await grade({paper:await read('paper'),scheme:await read('mark_scheme'),questions,answers,...provider});
+  const byQuestion=new Map(questions.map(q=>[q.id,q]));
+  for(const suggestion of suggestions) {
+    const answer=answers.find(a=>a.question_id===suggestion.id);
+    if(!answer || answer.teacher_reviewed) continue;
+    // Do not overwrite a teacher decision or a concurrent edit while AI is running.
+    await store.db.update('submission_answers',{id:answer.id,teacher_reviewed:false,updated_at:answer.updated_at},
+      aiMarkPatch(byQuestion.get(suggestion.id),answer,suggestion));
+  }
+  await recompute(store,assessment,questions,submission);
+  return {suggestions};
 }
 
 async function file({ store, teacher, query }) {
@@ -483,7 +493,10 @@ async function mark({ store, teacher, body }) {
   const patch = { updated_at: new Date().toISOString() };
   const locked = answer.flag_status !== 'amber' && !answer.teacher_reviewed && !body.unlocked;
   if (body.note !== undefined) patch.teacher_note = text(body.note, 2000, 'the note');
-  if (body.decision === 'accept') Object.assign(patch, { final_mark: answer.suggested_mark ?? 0, teacher_reviewed: true });
+  if (body.decision === 'accept') {
+    if (answer.suggested_mark == null) fail('No reliable AI mark. Enter a mark after reviewing the answer.');
+    Object.assign(patch, { final_mark: answer.suggested_mark, teacher_reviewed: true });
+  }
   else if (body.decision === 'set') {
     if (locked) fail('This answer is locked. Unlock it first if you want to change the mark.', 409);
     const value = Number(body.mark);
@@ -564,7 +577,7 @@ async function learnerState(store, assessment, questions, submission) {
     result: visible && assessment.type!=='assignment' ? {
       total: submission.total_mark, available: assessment.total_marks, percentage: submission.percentage, grade: submission.grade,
       provisional: (submission.flagged_count || 0) > 0,
-      marks: Object.fromEntries(answers.map(a => [a.question_id, { mark: markOf(a), flag: a.flag_status, reviewed: a.teacher_reviewed, note: a.teacher_note || null }])),
+      marks: Object.fromEntries(answers.map(a => [a.question_id, { mark: a.suggested_mark == null && !a.teacher_reviewed ? null : markOf(a), flag: a.flag_status, reviewed: a.teacher_reviewed, note: learnerFeedback(a) }])),
     } : null,
     results_message: submission.status === 'in_progress' ? null : visible ? null
       : assessment.results_release === 'after_deadline' ? 'Your results will be available after the assessment closes.' : 'Your teacher will release your results.',
