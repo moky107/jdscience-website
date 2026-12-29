@@ -225,8 +225,8 @@ function Finished({ state, onRefresh, refreshing }) {
                   return (
                     <tr key={q.id}>
                       <td>Q{q.question_number}</td>
-                      <td>{m ? `${fmt(m.mark)} / ${fmt(q.marks_available)}` : `– / ${fmt(q.marks_available)}`}</td>
-                      <td><span className={`acc-flag acc-flag-${flag}`}><i aria-hidden="true" />{FLAG_TEXT[flag] || FLAG_TEXT.none}</span>{m?.note && <div className="acc-small">Feedback: {m.note}</div>}</td>
+                      <td>{m ? `${m.mark == null ? 'Pending' : fmt(m.mark)} / ${fmt(q.marks_available)}` : `– / ${fmt(q.marks_available)}`}</td>
+                      <td><span className={`acc-flag acc-flag-${flag}`}><i aria-hidden="true" />{m?.reviewed ? 'Reviewed' : flag === 'green' && Number(m?.mark) < Number(q.marks_available) ? 'Part credit' : FLAG_TEXT[flag] || FLAG_TEXT.none}</span>{m?.note && <div className="acc-small">Feedback: {m.note}</div>}</td>
                     </tr>
                   );
                 })}
