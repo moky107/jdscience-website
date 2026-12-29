@@ -19,7 +19,7 @@ test('AI request embeds annotated paper, exact scheme and answer, validates retu
   const doc=await PDFDocument.create(); doc.addPage().drawText('Name a gas');
   const bytes=Buffer.from(await doc.save());
   const scheme={name:'scheme.pdf',bytes};
-  const r={label:q.question_number,mark:1,feedback:'Explain the graph.',evidence:'One point'};
+  const r={label:q.question_number,mark:1,feedback:'Explain the graph.',evidence:'One point',confidence:'low',review_reason:'Unclear graph label'};
   const run=()=>grade({paper:{name:'test.pdf',bytes},scheme,questions:[q],key:'fake',
     answers:[{question_id:q.id,student_answer:pack('working',items)}],
     request:async(url,opts)=>{
@@ -31,7 +31,11 @@ test('AI request embeds annotated paper, exact scheme and answer, validates retu
       assert.ok(content[3].file_data.endsWith(bytes.toString('base64')));
       return {ok:true,json:async()=>({status:'completed',output:[{content:[{type:'output_text',text:JSON.stringify({results:[r]})}]}]})};
     }});
-  assert.equal((await run())[0].mark,1);
+  const result=(await run())[0];
+  assert.equal(result.mark,1);
+  assert.equal(result.confidence,'low');
+  assert.equal(result.review_reason,'Unclear graph label');
+  r.confidence='high'; r.mark=null; assert.equal((await run())[0].confidence,'low');
   r.mark=3; await assert.rejects(run,/Invalid AI/);
   r.mark=1; r.label='2'; await assert.rejects(run,/Invalid AI/);
 });
