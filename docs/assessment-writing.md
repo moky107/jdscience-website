@@ -20,7 +20,7 @@ For DOCX start a paragraph with the full label followed by a space, such as 1(a)
 
 Open Results, choose a submitted learner and use View annotated paper to check the original work. With a scheme attached, choose Mark with AI using uploaded scheme. Confirm permission to send the documents and responses to OpenAI directly or via Vercel AI Gateway. The request omits the separate learner name and uses store=false. Remove identifying information inside documents and answers before processing. Provider retention policies still apply.
 
-Review each proposed score, evidence and feedback. Applying an AI suggestion saves the score and feedback via the teacher marking route, keeping any existing teacher note. You can edit a mark and feedback manually. Unapplied suggestions only last while the report is open. Missing or uncertain marks require a teacher decision. Release results once checked. AI failure leaves the existing scores intact.
+AI marking saves provisional scores, evidence, feedback and confidence to the report. High-confidence marks are saved automatically; medium or low confidence, missing marks and disagreement with objective checks are flagged amber until reviewed. Confidence is a qualitative AI assessment, not a measured probability of correctness. A teacher can accept a proposed mark or enter a new one; a missing mark requires a manual decision. Previously reviewed marks and teacher notes are preserved. Use teacher-controlled release for formal assessments; immediate results with amber items are provisional. AI failure before a valid response leaves existing scores intact. Check against teacher-marked examples before relying on AI marking.
 
 ## Verify the integration
 
