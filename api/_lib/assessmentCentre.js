@@ -8,7 +8,7 @@ import {
 } from './assessmentCentreStore.js';
 import {
   ASSESSMENT_TYPES, RELEASE_OPTIONS, QUESTION_TYPES, ACCEPTED_EXTENSIONS, accessCode, normaliseCode, markAnswer,
-  summarise, defaultBoundaries, availability, deadlineFor, resultsVisible, markOf, aiMarkPatch, learnerFeedback,
+  summarise, defaultBoundaries, availability, deadlineFor, resultsVisible, markOf, aiMarkPatch, learnerFeedback, developmentSummary,
 } from '../../src/assessment-centre/marking.js';
 
 const GRACE_MS = 90_000; // allowance for slow connections when time runs out
@@ -579,6 +579,7 @@ async function learnerState(store, assessment, questions, submission) {
     result: visible && assessment.type!=='assignment' ? {
       total: submission.total_mark, available: assessment.total_marks, percentage: submission.percentage, grade: submission.grade,
       provisional: (submission.flagged_count || 0) > 0,
+      developmental_feedback:developmentSummary(questions,answers),
       marks: Object.fromEntries(answers.map(a => [a.question_id, { mark: a.suggested_mark == null && !a.teacher_reviewed ? null : markOf(a), flag: a.flag_status, reviewed: a.teacher_reviewed, note: learnerFeedback(a) }])),
     } : null,
     results_message: submission.status === 'in_progress' ? null : visible ? null
