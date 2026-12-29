@@ -222,7 +222,7 @@ export function aiMarkPatch(question, answer, suggestion) {
   }
   const flag_status = confidence !== 'high' ? 'amber' : suggestion.mark === 0 ? 'red' : 'green';
   return { suggested_mark: suggestion.mark, flag_status,
-    ai_reasoning: AI_PREFIX + JSON.stringify({confidence, reason, evidence:suggestion.evidence, feedback:suggestion.feedback,strength:suggestion.strength||null,improvement:suggestion.improvement||null,next_step:suggestion.next_step||null,sources:suggestion.sources||[]}),
+    ai_reasoning: AI_PREFIX + JSON.stringify({confidence, reason, evidence:suggestion.evidence, feedback:suggestion.feedback,strength:suggestion.strength||null,improvement:suggestion.improvement||null,next_step:suggestion.next_step||null,topic:suggestion.topic||null,sources:suggestion.sources||[]}),
     updated_at: new Date().toISOString() };
 }
 // Do not repeat outdated AI judgement after a teacher changes the mark.
@@ -249,7 +249,8 @@ const questionAction = q => ({
 export function developmentSummary(questions, answers) {
   const byQuestion=new Map((answers||[]).map(a=>[a.question_id,a]));
   const strengths=[], improvements=[], actions=[];
-  let pending=0, confirmed=0, aiCount=0;
+  let pending=0, confirmed=0, aiCount=0, earned=0, available=0;
+  const topics=new Map();
   for(const q of questions||[]) {
     const a=byQuestion.get(q.id), maximum=Number(q.marks_available);
     if(!Number.isFinite(maximum)||maximum<=0)continue;
@@ -258,11 +259,13 @@ export function developmentSummary(questions, answers) {
       (a.teacher_reviewed && a.final_mark==null)){pending++;continue;}
     const mark=Number(markOf(a));
     if(!Number.isFinite(mark)||mark<0||mark>maximum){pending++;continue;}
-    confirmed++;
+    confirmed++; earned+=mark; available+=maximum;
     const ai=currentAiFeedback(a);
     if(ai)aiCount++;
+    const topic=typeof ai?.topic==='string'?ai.topic.trim().replace(/\s+/g,' ').slice(0,100):'';
+    if(topic){const key=topic.toLowerCase(),entry=topics.get(key)||{topic,total:0,correct:0};entry.total++;if(mark===maximum)entry.correct++;topics.set(key,entry);}
     const question=String(q.question_number), attempted=hasWork(a.student_answer||'');
-    const base={question,mark,maximum};
+    const base={question,mark,maximum,...(topic?{topic}:{})};
     if(mark>0&&attempted){
       const fallback=mark===maximum?(q.question_type==='mcq'?'You selected the correct answer.':`Your response earned all ${maximum} marks.`):`Your response earned ${mark} of ${maximum} marks, showing some of the required evidence.`;
       strengths.push({...base,text:feedbackText(ai?.strength)||fallback,priority:mark/maximum});
@@ -275,7 +278,54 @@ export function developmentSummary(questions, answers) {
     }
   }
   const top=rows=>rows.sort((a,b)=>b.priority-a.priority).slice(0,3).map(({priority,...item})=>item);
-  return {strengths:top(strengths),improvements:top(improvements),next_steps:top(actions),pending,confirmed,ai_count:aiCount};
+  const selectedStrengths=top(strengths);
+  const establishedTopics=[...topics.values()].filter(t=>t.total>=2&&t.correct>t.total/2).sort((a,b)=>b.correct-a.correct).slice(0,2);
+  if(establishedTopics.length){const covered=new Set(establishedTopics.map(t=>t.topic.toLowerCase()));const different=strengths.find(s=>s.topic&&!covered.has(s.topic.toLowerCase()));if(different&&!selectedStrengths.some(s=>s.question===different.question)){const {priority,...item}=different;selectedStrengths[selectedStrengths.length-1]=item;}}
+  return {strengths:selectedStrengths,improvements:top(improvements),next_steps:top(actions),pending,confirmed,ai_count:aiCount,earned,available,topic_strengths:establishedTopics};
+}
+
+// Render the same evidence as a natural tutor-style comment, without another model call.
+// It is recomputed when teacher marks change, so it never relies on an outdated AI overview.
+export function feedbackNarrative(summary,studentName=''){
+  if(!summary)return '';
+  const {strengths=[],improvements=[],next_steps=[],topic_strengths=[],confirmed=0,pending=0,earned=0,available=0}=summary;
+  const first=String(studentName).trim().split(/\s+/)[0];
+  const address=first?first+', ':'';
+  const clean=value=>String(value||'').trim().replace(/\s+/g,' ').replace(/[.!?]+$/,'');
+  const end=value=>{const t=String(value||'').trim().replace(/\s+/g,' ');return t?(/[.!?]$/.test(t)?t:t+'.'):'';};
+  const lowerYou=t=>t.replace(/^(You|Your)\b/,m=>m.toLowerCase());
+  const atQuestion=item=>{
+    const t=clean(item.text);
+    return /^(You|Your)\b/i.test(t)?end('In question '+item.question+', '+lowerYou(t)):end(t+' (question '+item.question+')');
+  };
+  if(!confirmed)return address+(first?'your':'Your')+' work is still being marked. I will be able to give you specific feedback once your answers have been reviewed.';
+  const parts=[];
+  const ratio=available>0?earned/available:0;
+  const scope=pending?' in the answers marked so far':' in this assessment';
+  let opening=ratio>=.8?'you have done very well':ratio>=.6?'you have generally done well':ratio>=.4?'you have shown some understanding of the material':'there are several areas you can strengthen';
+  if(!first)opening=opening[0].toUpperCase()+opening.slice(1);
+  parts.push(end(address+opening+scope));
+  topic_strengths.forEach(t=>parts.push(end('You answered '+t.correct+' of the '+t.total+' marked questions on '+t.topic+' correctly')));
+  const grouped=new Set(topic_strengths.map(t=>t.topic.toLowerCase()));
+  const varied=strengths.filter(s=>!grouped.has(String(s.topic||'').toLowerCase()));
+  const positive=grouped.size?(varied.length?varied.slice(0,2):strengths.slice(0,1)):strengths.slice(0,2);
+  for(const item of positive)parts.push(atQuestion(item));
+  if(improvements.length){
+    for(const [i,item] of improvements.slice(0,2).entries()){
+      const sentence=atQuestion(item);
+      parts.push(i===0?'However, '+sentence[0].toLowerCase()+sentence.slice(1):sentence);
+    }
+    const actions=next_steps.filter(a=>improvements.slice(0,2).some(i=>i.question===a.question)).slice(0,2);
+    if(actions.length){
+      const firstAction=clean(actions[0].text);
+      if(firstAction)parts.push(end('To improve further, '+(firstAction.match(/^[A-Z][a-z]/)?firstAction[0].toLowerCase()+firstAction.slice(1):firstAction)));
+      if(actions[1])parts.push(end(actions[1].text));
+    }
+  }else if(!pending){
+    parts.push('Keep building on your progress by applying what you have learnt to new practice questions.');
+  }
+  if(pending)parts.push('I will update this feedback once the remaining answers have been reviewed.');
+  return parts.join(' ');
 }
 
 export function summarise(questions, answers, boundaries) {
