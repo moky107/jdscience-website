@@ -56,7 +56,7 @@ const CHEMICAL_CHANGES_SLUGS = [
   "chemical-changes-exam-practice",
 ];
 
-test("catalog publishes six foundations lessons plus five calculation lessons and Key Concepts", () => {
+test("catalog publishes foundations, calculation lessons and Key Concepts", () => {
   assert.equal(GCSE_CHEMISTRY_FOUNDATION_VIDEOS.length, 6);
   assert.deepEqual(GCSE_CHEMISTRY_FOUNDATION_VIDEOS.map((item) => item.title), FOUNDATION_TITLES);
   assert.deepEqual(GCSE_CHEMISTRY_CALCULATION_VIDEOS.map((item) => item.topicSlug), CALC_SLUGS);

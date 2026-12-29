@@ -1,0 +1,90 @@
+{
+  "slug": "the-periodic-table",
+  "duration": 147.67,
+  "slides": [
+    {
+      "id": "intro",
+      "t": 0.116,
+      "aligned": true,
+      "cue": "Hello and welcome back to JD Science"
+    },
+    {
+      "id": "aims",
+      "t": 5.19,
+      "aligned": true,
+      "cue": "how the periodic table is organised"
+    },
+    {
+      "id": "mendeleev",
+      "t": 12.922,
+      "aligned": true,
+      "cue": "Dmitri Mendeleev arranged the known elements"
+    },
+    {
+      "id": "order",
+      "t": 24.335,
+      "aligned": true,
+      "cue": "in order of increasing atomic number"
+    },
+    {
+      "id": "box",
+      "t": 27.33,
+      "aligned": true,
+      "cue": "Each box shows the element symbol"
+    },
+    {
+      "id": "periods",
+      "t": 46.3,
+      "aligned": true,
+      "cue": "Those rows are periods"
+    },
+    {
+      "id": "groups",
+      "t": 48.297,
+      "aligned": true,
+      "cue": "The vertical columns are groups"
+    },
+    {
+      "id": "outer",
+      "t": 72.76,
+      "aligned": true,
+      "cue": "same number of electrons in the outer shell"
+    },
+    {
+      "id": "g1",
+      "t": 81.955,
+      "aligned": true,
+      "cue": "Group one metals have one outer electron"
+    },
+    {
+      "id": "g7",
+      "t": 90.453,
+      "aligned": true,
+      "cue": "Group seven, the halogens"
+    },
+    {
+      "id": "g0",
+      "t": 97.907,
+      "aligned": true,
+      "cue": "Group zero, the noble gases"
+    },
+    {
+      "id": "metals",
+      "t": 116.924,
+      "aligned": true,
+      "cue": "separates metals on the left from non-metals"
+    },
+    {
+      "id": "exam",
+      "t": 130.264,
+      "aligned": true,
+      "cue": "Atomic number is always the smaller of the two numbers"
+    },
+    {
+      "id": "outro",
+      "t": 135.21,
+      "aligned": true,
+      "cue": "please subscribe to JD Science"
+    }
+  ]
+}

@@ -1,0 +1,72 @@
+{
+  "slug": "ions-and-ionic-bonding",
+  "duration": 111.491,
+  "slides": [
+    {
+      "id": "intro",
+      "t": 0.116,
+      "aligned": true,
+      "cue": "Hello and welcome back to JD Science"
+    },
+    {
+      "id": "aims",
+      "t": 4.447,
+      "aligned": true,
+      "cue": "how atoms form ions by losing or gaining electrons"
+    },
+    {
+      "id": "def",
+      "t": 11.343,
+      "aligned": true,
+      "cue": "Ions form when atoms lose or gain electrons"
+    },
+    {
+      "id": "na",
+      "t": 15.256,
+      "aligned": true,
+      "cue": "Sodium has one electron in its outer shell"
+    },
+    {
+      "id": "cl",
+      "t": 25.519,
+      "aligned": true,
+      "cue": "Chlorine has seven outer electrons"
+    },
+    {
+      "id": "transfer",
+      "t": 35.028,
+      "aligned": true,
+      "cue": "the electron is transferred from a metal atom"
+    },
+    {
+      "id": "draw",
+      "t": 47.288,
+      "aligned": true,
+      "cue": "put large square brackets around the particle"
+    },
+    {
+      "id": "bond",
+      "t": 54.498,
+      "aligned": true,
+      "cue": "That electrostatic attraction is the ionic bond"
+    },
+    {
+      "id": "dotcross",
+      "t": 58.666,
+      "aligned": true,
+      "cue": "In a dot-and-cross diagram"
+    },
+    {
+      "id": "mgcl",
+      "t": 76.034,
+      "aligned": true,
+      "cue": "Magnesium chloride is M g C l two"
+    },
+    {
+      "id": "outro",
+      "t": 99.452,
+      "aligned": true,
+      "cue": "please subscribe to JD Science"
+    }
+  ]
+}

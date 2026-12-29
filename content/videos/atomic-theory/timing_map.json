@@ -1,0 +1,72 @@
+{
+  "slug": "atomic-theory",
+  "duration": 143.961,
+  "slides": [
+    {
+      "id": "intro",
+      "t": 0.151,
+      "aligned": true,
+      "cue": "Hello and welcome back to JD Science"
+    },
+    {
+      "id": "aims",
+      "t": 4.934,
+      "aligned": true,
+      "cue": "how experiments changed our picture of the atom"
+    },
+    {
+      "id": "demo",
+      "t": 14.362,
+      "aligned": true,
+      "cue": "Democritus suggested that matter is made of tiny particles"
+    },
+    {
+      "id": "dalton",
+      "t": 29.141,
+      "aligned": true,
+      "cue": "John Dalton described atoms as solid spheres"
+    },
+    {
+      "id": "thomson",
+      "t": 44.419,
+      "aligned": true,
+      "cue": "J J Thomson found negatively charged particles"
+    },
+    {
+      "id": "plum",
+      "t": 55.936,
+      "aligned": true,
+      "cue": "ball of positive charge with electrons stuck in it"
+    },
+    {
+      "id": "gold",
+      "t": 65.317,
+      "aligned": true,
+      "cue": "fired positively charged alpha particles"
+    },
+    {
+      "id": "nucleus",
+      "t": 85.715,
+      "aligned": true,
+      "cue": "packed into a tiny nucleus"
+    },
+    {
+      "id": "bohr",
+      "t": 105.893,
+      "aligned": true,
+      "cue": "electrons occupy fixed shells around the nucleus"
+    },
+    {
+      "id": "chadwick",
+      "t": 118.885,
+      "aligned": true,
+      "cue": "James Chadwick gave evidence for neutral particles"
+    },
+    {
+      "id": "outro",
+      "t": 131.4,
+      "aligned": true,
+      "cue": "please subscribe to JD Science"
+    }
+  ]
+}

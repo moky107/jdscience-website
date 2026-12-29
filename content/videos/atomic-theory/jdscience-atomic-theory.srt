@@ -1,0 +1,184 @@
+1
+00:00:00,151 --> 00:00:02,844
+Hello and welcome back to J D Science.
+
+2
+00:00:03,297 --> 00:00:06,920
+In this lesson we follow how experiments changed our picture
+
+3
+00:00:06,943 --> 00:00:10,925
+of the atom, from an indivisible particle to the nuclear model
+
+4
+00:00:11,006 --> 00:00:11,947
+we use today.
+
+5
+00:00:12,469 --> 00:00:16,335
+Around four hundred B C, Democritus suggested that matter
+
+6
+00:00:16,405 --> 00:00:20,236
+is made of tiny particles that cannot be cut any further, with
+
+7
+00:00:20,306 --> 00:00:21,676
+empty space between them.
+
+8
+00:00:22,012 --> 00:00:23,696
+The idea came from reasoning.
+
+9
+00:00:24,148 --> 00:00:27,005
+It would take a long time before anyone could test it.
+
+10
+00:00:27,457 --> 00:00:31,404
+In the early eighteen hundreds, John Dalton described atoms as solid
+
+11
+00:00:31,428 --> 00:00:32,055
+spheres.
+
+12
+00:00:32,391 --> 00:00:35,236
+Each element had its own type of atom.
+
+13
+00:00:35,480 --> 00:00:39,183
+Combining those spheres in fixed ratios helped explain why
+
+14
+00:00:39,264 --> 00:00:42,736
+a compound always has the same proportions of its elements.
+
+15
+00:00:43,014 --> 00:00:46,788
+In eighteen ninety seven, J J Thomson found negatively charged
+
+16
+00:00:46,834 --> 00:00:50,573
+particles inside atoms, which we now call electrons.
+
+17
+00:00:50,909 --> 00:00:53,556
+Atoms were not solid spheres after all.
+
+18
+00:00:54,009 --> 00:00:57,794
+Thomson pictured the atom as a ball of positive charge with
+
+19
+00:00:57,864 --> 00:00:59,129
+electrons stuck in it.
+
+20
+00:00:59,466 --> 00:01:02,333
+People later nicknamed this the plum pudding model.
+
+21
+00:01:02,426 --> 00:01:06,478
+In nineteen oh nine, Ernest Rutherford fired positively
+
+22
+00:01:06,536 --> 00:01:10,542
+charged alpha particles at a very thin sheet of gold.
+
+23
+00:01:10,693 --> 00:01:14,373
+If the plum pudding idea was right, most particles should
+
+24
+00:01:14,443 --> 00:01:15,650
+have gone straight through.
+
+25
+00:01:15,824 --> 00:01:19,539
+Some alpha particles did go through, but some were deflected,
+
+26
+00:01:19,655 --> 00:01:21,095
+and a few bounced back.
+
+27
+00:01:21,710 --> 00:01:25,390
+That only makes sense if almost all the positive charge and mass
+
+28
+00:01:25,472 --> 00:01:27,538
+is packed into a tiny nucleus.
+
+29
+00:01:27,991 --> 00:01:31,682
+Rutherford's nuclear model put a compact positive nucleus at
+
+30
+00:01:31,740 --> 00:01:34,213
+the centre, with electrons around it.
+
+31
+00:01:34,422 --> 00:01:38,091
+There was a problem: opposite charges attract, so the
+
+32
+00:01:38,149 --> 00:01:42,306
+electrons should fall into the nucleus and the atom should collapse.
+
+33
+00:01:42,642 --> 00:01:46,427
+In nineteen thirteen, Niels Bohr suggested that electrons
+
+34
+00:01:46,508 --> 00:01:49,028
+occupy fixed shells around the nucleus.
+
+35
+00:01:49,272 --> 00:01:52,337
+Moving in those shells stops the atom collapsing.
+
+36
+00:01:52,580 --> 00:01:56,272
+Later work showed that the positive charge in the nucleus is carried
+
+37
+00:01:56,319 --> 00:01:57,155
+by protons.
+
+38
+00:01:57,399 --> 00:02:01,474
+In nineteen thirty two, James Chadwick gave evidence for neutral
+
+39
+00:02:01,566 --> 00:02:04,573
+particles in the nucleus: neutrons.
+
+40
+00:02:05,026 --> 00:02:08,521
+That is the particle picture we still teach at G C S
+
+41
+00:02:08,672 --> 00:02:09,032
+E.
+
+42
+00:02:09,241 --> 00:02:13,420
+If this explanation has helped, please subscribe to J D Science
+
+43
+00:02:13,467 --> 00:02:17,298
+and visit j d science dot co dot u k for further
+
+44
+00:02:17,368 --> 00:02:19,829
+explanations and revision resources.
+
+45
+00:02:19,980 --> 00:02:22,836
+Thank you for watching, and I look forward to seeing you in
+
+46
+00:02:22,894 --> 00:02:23,742
+the next lesson.
+

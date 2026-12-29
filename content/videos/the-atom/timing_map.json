@@ -1,0 +1,84 @@
+{
+  "slug": "the-atom",
+  "duration": 168.333,
+  "slides": [
+    {
+      "id": "intro",
+      "t": 0.046,
+      "aligned": true,
+      "cue": "Hello and welcome back to JD Science"
+    },
+    {
+      "id": "aims",
+      "t": 4.644,
+      "aligned": true,
+      "cue": "structure of the atom, nuclear symbols"
+    },
+    {
+      "id": "structure",
+      "t": 12.69,
+      "aligned": true,
+      "cue": "Every atom has a nucleus at the centre"
+    },
+    {
+      "id": "particles",
+      "t": 22.187,
+      "aligned": true,
+      "cue": "A proton has a relative charge of plus one"
+    },
+    {
+      "id": "symbol",
+      "t": 43.376,
+      "aligned": true,
+      "cue": "The nuclear symbol shows the element"
+    },
+    {
+      "id": "mass",
+      "t": 60.477,
+      "aligned": true,
+      "cue": "The mass number sits at the top left"
+    },
+    {
+      "id": "neutral",
+      "t": 70.729,
+      "aligned": true,
+      "cue": "A normal atom is electrically neutral"
+    },
+    {
+      "id": "isotopes",
+      "t": 79.97,
+      "aligned": true,
+      "cue": "Isotopes are atoms with the same number of protons"
+    },
+    {
+      "id": "decay",
+      "t": 99.371,
+      "aligned": true,
+      "cue": "Unstable isotopes can change into other elements"
+    },
+    {
+      "id": "shells",
+      "t": 108.032,
+      "aligned": true,
+      "cue": "Electrons sit in energy levels"
+    },
+    {
+      "id": "excited",
+      "t": 116.252,
+      "aligned": true,
+      "cue": "If an electron takes in enough energy"
+    },
+    {
+      "id": "ionise",
+      "t": 134.189,
+      "aligned": true,
+      "cue": "If an outer electron takes in even more energy"
+    },
+    {
+      "id": "outro",
+      "t": 153.497,
+      "aligned": true,
+      "cue": "please subscribe to JD Science"
+    }
+  ]
+}

@@ -1,0 +1,144 @@
+1
+00:00:00,116 --> 00:00:02,775
+Hello and welcome back to J D Science.
+
+2
+00:00:02,891 --> 00:00:06,803
+In this lesson we look at how atoms form ions by losing
+
+3
+00:00:06,920 --> 00:00:10,588
+or gaining electrons, and how opposite charges make an ionic
+
+4
+00:00:10,658 --> 00:00:11,099
+bond.
+
+5
+00:00:11,343 --> 00:00:14,733
+Ions form when atoms lose or gain electrons.
+
+6
+00:00:15,256 --> 00:00:18,205
+Sodium has one electron in its outer shell.
+
+7
+00:00:18,333 --> 00:00:21,502
+It needs to lose that electron to get a full outer shell.
+
+8
+00:00:21,676 --> 00:00:25,275
+Sodium becomes N a plus, and an electron is released.
+
+9
+00:00:25,519 --> 00:00:27,783
+Chlorine has seven outer electrons.
+
+10
+00:00:27,934 --> 00:00:30,221
+It needs one more to become stable.
+
+11
+00:00:30,430 --> 00:00:33,890
+Chlorine takes an electron and becomes C l minus.
+
+12
+00:00:34,227 --> 00:00:38,012
+In practice the electron is transferred from a metal atom to
+
+13
+00:00:38,105 --> 00:00:39,219
+a non-metal atom.
+
+14
+00:00:39,614 --> 00:00:43,469
+The metal forms a positive ion and the non-metal
+
+15
+00:00:43,538 --> 00:00:45,384
+forms a negative ion.
+
+16
+00:00:45,721 --> 00:00:49,482
+When you draw an ion, put large square brackets around
+
+17
+00:00:49,517 --> 00:00:52,385
+the particle and write the charge at the top right.
+
+18
+00:00:52,536 --> 00:00:54,323
+Opposite charges attract.
+
+19
+00:00:54,498 --> 00:00:58,457
+That electrostatic attraction is the ionic bond, and it is strong.
+
+20
+00:00:58,666 --> 00:01:02,300
+In a dot-and-cross diagram we use dots for one atom's
+
+21
+00:01:02,358 --> 00:01:05,910
+electrons and crosses for the other, so you can see where each
+
+22
+00:01:05,980 --> 00:01:07,095
+electron came from.
+
+23
+00:01:07,373 --> 00:01:10,183
+An arrow can show the transfer.
+
+24
+00:01:10,334 --> 00:01:13,596
+In an exam you are often asked to draw only the outer
+
+25
+00:01:13,666 --> 00:01:15,698
+shells, which saves time.
+
+26
+00:01:16,034 --> 00:01:19,529
+Magnesium chloride is M g C l two.
+
+27
+00:01:19,866 --> 00:01:23,720
+Magnesium has two outer electrons and each chlorine needs one.
+
+28
+00:01:24,243 --> 00:01:27,168
+Magnesium transfers one electron to each chlorine.
+
+29
+00:01:27,412 --> 00:01:31,185
+You get one magnesium two plus ion and two chloride ions.
+
+30
+00:01:31,522 --> 00:01:34,796
+Draw the magnesium ion in the middle and a chloride ion on
+
+31
+00:01:34,854 --> 00:01:37,223
+each side, as they sit in the compound.
+
+32
+00:01:37,676 --> 00:01:41,356
+If this explanation has helped, please subscribe to J D Science
+
+33
+00:01:41,391 --> 00:01:44,885
+and visit j d science dot co dot u k for further
+
+34
+00:01:44,944 --> 00:01:47,335
+explanations and revision resources.
+
+35
+00:01:47,509 --> 00:01:50,365
+Thank you for watching, and I look forward to seeing you in
+
+36
+00:01:50,412 --> 00:01:51,271
+the next lesson.
+

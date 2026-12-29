@@ -1,0 +1,216 @@
+1
+00:00:00,046 --> 00:00:03,100
+Hello and welcome back to J D Science.
+
+2
+00:00:03,181 --> 00:00:06,502
+In this lesson we look at the structure of the atom, nuclear
+
+3
+00:00:06,571 --> 00:00:10,275
+symbols, isotopes, electron energy levels, and how
+
+4
+00:00:10,333 --> 00:00:12,632
+an atom can form a positive ion.
+
+5
+00:00:12,690 --> 00:00:15,441
+Every atom has a nucleus at the centre.
+
+6
+00:00:15,499 --> 00:00:18,437
+The nucleus contains protons and neutrons.
+
+7
+00:00:18,774 --> 00:00:21,850
+Electrons occupy shells around the nucleus.
+
+8
+00:00:22,187 --> 00:00:26,088
+A proton has a relative charge of plus one and a relative
+
+9
+00:00:26,146 --> 00:00:27,028
+mass of one.
+
+10
+00:00:27,365 --> 00:00:30,802
+A neutron has no charge and a relative mass of one.
+
+11
+00:00:31,196 --> 00:00:34,865
+An electron has a relative charge of minus one, and it
+
+12
+00:00:34,935 --> 00:00:39,091
+is about two thousand times smaller than a proton or a neutron,
+
+13
+00:00:39,335 --> 00:00:42,981
+so we treat its relative mass as nearly zero.
+
+14
+00:00:43,376 --> 00:00:45,930
+The nuclear symbol shows the element.
+
+15
+00:00:46,139 --> 00:00:48,623
+The atomic number sits at the bottom left.
+
+16
+00:00:48,960 --> 00:00:52,733
+It is the number of protons, and that number decides which
+
+17
+00:00:52,814 --> 00:00:54,486
+element the atom is.
+
+18
+00:00:54,823 --> 00:00:56,657
+Lithium has three protons.
+
+19
+00:00:56,831 --> 00:01:00,024
+An atom with four protons would not be lithium.
+
+20
+00:01:00,477 --> 00:01:03,077
+The mass number sits at the top left.
+
+21
+00:01:03,356 --> 00:01:06,224
+It is the total number of protons and neutrons.
+
+22
+00:01:06,561 --> 00:01:10,450
+For lithium-seven that total is seven, so there are four neutrons.
+
+23
+00:01:10,729 --> 00:01:14,409
+A normal atom is electrically neutral, so the number
+
+24
+00:01:14,479 --> 00:01:17,045
+of electrons equals the number of protons.
+
+25
+00:01:17,439 --> 00:01:19,761
+Lithium therefore has three electrons.
+
+26
+00:01:19,970 --> 00:01:24,150
+Isotopes are atoms with the same number of protons but different
+
+27
+00:01:24,219 --> 00:01:27,993
+numbers of neutrons, so they have the same atomic number and
+
+28
+00:01:28,086 --> 00:01:29,606
+different mass numbers.
+
+29
+00:01:29,885 --> 00:01:32,103
+Lithium-seven has four neutrons.
+
+30
+00:01:32,381 --> 00:01:34,866
+Lithium-six has three neutrons.
+
+31
+00:01:35,040 --> 00:01:38,686
+Usually only one or two isotopes of an element are
+
+32
+00:01:38,709 --> 00:01:39,255
+stable.
+
+33
+00:01:39,371 --> 00:01:42,529
+Unstable isotopes can change into other elements.
+
+34
+00:01:42,773 --> 00:01:46,418
+They may give out neutrons, or they may give out alpha, beta
+
+35
+00:01:46,511 --> 00:01:47,788
+or gamma radiation.
+
+36
+00:01:48,032 --> 00:01:52,235
+Electrons sit in energy levels, which we also call shells.
+
+37
+00:01:52,571 --> 00:01:55,799
+Shells further from the nucleus have more energy.
+
+38
+00:01:56,252 --> 00:01:59,897
+If an electron takes in enough energy, for example
+
+39
+00:01:59,955 --> 00:02:03,578
+from electromagnetic radiation, it can jump to a higher
+
+40
+00:02:03,636 --> 00:02:04,100
+shell.
+
+41
+00:02:04,553 --> 00:02:06,503
+We say the electron is excited.
+
+42
+00:02:06,782 --> 00:02:10,695
+Soon afterwards it falls back down and gives that energy
+
+43
+00:02:10,788 --> 00:02:13,853
+out again as electromagnetic radiation.
+
+44
+00:02:14,189 --> 00:02:17,800
+If an outer electron takes in even more energy, it can
+
+45
+00:02:17,893 --> 00:02:19,484
+leave the atom completely.
+
+46
+00:02:19,820 --> 00:02:23,454
+The particle then has more protons than electrons, so
+
+47
+00:02:23,547 --> 00:02:25,161
+it is a positive ion.
+
+48
+00:02:25,556 --> 00:02:29,178
+Radiation that can knock electrons off atoms is called
+
+49
+00:02:29,294 --> 00:02:30,838
+ionising radiation.
+
+50
+00:02:31,291 --> 00:02:34,937
+If this explanation has helped, please subscribe to J
+
+51
+00:02:35,053 --> 00:02:38,756
+D Science and visit j d science dot co
+
+52
+00:02:39,093 --> 00:02:43,389
+dot u k for further explanations and revision resources.
+
+53
+00:02:43,842 --> 00:02:47,174
+Thank you for watching, and I look forward to seeing you in
+
+54
+00:02:47,232 --> 00:02:48,184
+the next lesson.
+

@@ -1,0 +1,1844 @@
+{
+  "slug": "atomic-theory",
+  "title": "Atomic Theory",
+  "audio": "/agent/repos/jdscience-website/content/videos/atomic-theory/source/narration_master.mp3",
+  "duration": 143.961,
+  "full_text": "Hello and welcome back to JD Science.\n\nIn this lesson we follow how experiments changed our picture of the atom, from an indivisible particle to the nuclear model we use today.\n\nAround four hundred B C, Democritus suggested that matter is made of tiny particles that cannot be cut any further, with empty space between them. The idea came from reasoning. It would take a long time before anyone could test it.\n\nIn the early eighteen hundreds, John Dalton described atoms as solid spheres. Each element had its own type of atom. Combining those spheres in fixed ratios helped explain why a compound always has the same proportions of its elements.\n\nIn eighteen ninety seven, J J Thomson found negatively charged particles inside atoms, which we now call electrons. Atoms were not solid spheres after all.\n\nThomson pictured the atom as a ball of positive charge with electrons stuck in it. People later nicknamed this the plum pudding model.\n\nIn nineteen oh nine, Ernest Rutherford fired positively charged alpha particles at a very thin sheet of gold. If the plum pudding idea was right, most particles should have gone straight through.\n\nSome alpha particles did go through, but some were deflected, and a few bounced back. That only makes sense if almost all the positive charge and mass is packed into a tiny nucleus.\n\nRutherford\u2019s nuclear model put a compact positive nucleus at the centre, with electrons around it. There was a problem: opposite charges attract, so the electrons should fall into the nucleus and the atom should collapse.\n\nIn nineteen thirteen, Niels Bohr suggested that electrons occupy fixed shells around the nucleus. Moving in those shells stops the atom collapsing.\n\nLater work showed that the positive charge in the nucleus is carried by protons. In nineteen thirty two, James Chadwick gave evidence for neutral particles in the nucleus: neutrons. That is the particle picture we still teach at G C S E.\n\nIf this explanation has helped, please subscribe to JD Science and visit j d science dot co dot u k for further explanations and revision resources. Thank you for watching, and I look forward to seeing you in the next lesson.",
+  "words": [
+    {
+      "word": "Hello",
+      "start": 0.151,
+      "end": 0.546
+    },
+    {
+      "word": "and",
+      "start": 0.662,
+      "end": 0.859
+    },
+    {
+      "word": "welcome",
+      "start": 0.917,
+      "end": 1.289
+    },
+    {
+      "word": "back",
+      "start": 1.312,
+      "end": 1.474
+    },
+    {
+      "word": "to",
+      "start": 1.533,
+      "end": 1.614
+    },
+    {
+      "word": "J",
+      "start": 1.707,
+      "end": 1.881
+    },
+    {
+      "word": "D",
+      "start": 1.962,
+      "end": 2.032
+    },
+    {
+      "word": "Science.",
+      "start": 2.159,
+      "end": 2.844
+    },
+    {
+      "word": "In",
+      "start": 3.297,
+      "end": 3.46
+    },
+    {
+      "word": "this",
+      "start": 3.506,
+      "end": 3.669
+    },
+    {
+      "word": "lesson",
+      "start": 3.738,
+      "end": 4.145
+    },
+    {
+      "word": "we",
+      "start": 4.296,
+      "end": 4.447
+    },
+    {
+      "word": "follow",
+      "start": 4.528,
+      "end": 4.841
+    },
+    {
+      "word": "how",
+      "start": 4.934,
+      "end": 5.085
+    },
+    {
+      "word": "experiments",
+      "start": 5.155,
+      "end": 5.793
+    },
+    {
+      "word": "changed",
+      "start": 5.863,
+      "end": 6.316
+    },
+    {
+      "word": "our",
+      "start": 6.385,
+      "end": 6.536
+    },
+    {
+      "word": "picture",
+      "start": 6.606,
+      "end": 6.92
+    },
+    {
+      "word": "of",
+      "start": 6.943,
+      "end": 6.989
+    },
+    {
+      "word": "the",
+      "start": 7.036,
+      "end": 7.117
+    },
+    {
+      "word": "atom,",
+      "start": 7.187,
+      "end": 7.732
+    },
+    {
+      "word": "from",
+      "start": 7.848,
+      "end": 8.057
+    },
+    {
+      "word": "an",
+      "start": 8.127,
+      "end": 8.197
+    },
+    {
+      "word": "indivisible",
+      "start": 8.266,
+      "end": 8.905
+    },
+    {
+      "word": "particle",
+      "start": 8.951,
+      "end": 9.601
+    },
+    {
+      "word": "to",
+      "start": 9.671,
+      "end": 9.81
+    },
+    {
+      "word": "the",
+      "start": 9.892,
+      "end": 9.961
+    },
+    {
+      "word": "nuclear",
+      "start": 10.043,
+      "end": 10.495
+    },
+    {
+      "word": "model",
+      "start": 10.553,
+      "end": 10.925
+    },
+    {
+      "word": "we",
+      "start": 11.006,
+      "end": 11.157
+    },
+    {
+      "word": "use",
+      "start": 11.227,
+      "end": 11.436
+    },
+    {
+      "word": "today.",
+      "start": 11.482,
+      "end": 11.947
+    },
+    {
+      "word": "Around",
+      "start": 12.469,
+      "end": 12.806
+    },
+    {
+      "word": "four",
+      "start": 12.899,
+      "end": 13.131
+    },
+    {
+      "word": "hundred",
+      "start": 13.189,
+      "end": 13.537
+    },
+    {
+      "word": "B",
+      "start": 13.584,
+      "end": 13.653
+    },
+    {
+      "word": "C,",
+      "start": 13.769,
+      "end": 14.187
+    },
+    {
+      "word": "Democritus",
+      "start": 14.362,
+      "end": 15.07
+    },
+    {
+      "word": "suggested",
+      "start": 15.116,
+      "end": 15.708
+    },
+    {
+      "word": "that",
+      "start": 15.778,
+      "end": 15.952
+    },
+    {
+      "word": "matter",
+      "start": 16.021,
+      "end": 16.335
+    },
+    {
+      "word": "is",
+      "start": 16.405,
+      "end": 16.509
+    },
+    {
+      "word": "made",
+      "start": 16.59,
+      "end": 16.799
+    },
+    {
+      "word": "of",
+      "start": 16.857,
+      "end": 16.95
+    },
+    {
+      "word": "tiny",
+      "start": 17.02,
+      "end": 17.299
+    },
+    {
+      "word": "particles",
+      "start": 17.368,
+      "end": 17.926
+    },
+    {
+      "word": "that",
+      "start": 17.984,
+      "end": 18.158
+    },
+    {
+      "word": "cannot",
+      "start": 18.227,
+      "end": 18.541
+    },
+    {
+      "word": "be",
+      "start": 18.599,
+      "end": 18.703
+    },
+    {
+      "word": "cut",
+      "start": 18.75,
+      "end": 18.947
+    },
+    {
+      "word": "any",
+      "start": 19.017,
+      "end": 19.179
+    },
+    {
+      "word": "further,",
+      "start": 19.249,
+      "end": 19.83
+    },
+    {
+      "word": "with",
+      "start": 20.039,
+      "end": 20.236
+    },
+    {
+      "word": "empty",
+      "start": 20.306,
+      "end": 20.619
+    },
+    {
+      "word": "space",
+      "start": 20.665,
+      "end": 20.956
+    },
+    {
+      "word": "between",
+      "start": 20.991,
+      "end": 21.304
+    },
+    {
+      "word": "them.",
+      "start": 21.339,
+      "end": 21.676
+    },
+    {
+      "word": "The",
+      "start": 22.012,
+      "end": 22.152
+    },
+    {
+      "word": "idea",
+      "start": 22.221,
+      "end": 22.535
+    },
+    {
+      "word": "came",
+      "start": 22.604,
+      "end": 22.837
+    },
+    {
+      "word": "from",
+      "start": 22.871,
+      "end": 23.022
+    },
+    {
+      "word": "reasoning.",
+      "start": 23.104,
+      "end": 23.696
+    },
+    {
+      "word": "It",
+      "start": 24.148,
+      "end": 24.288
+    },
+    {
+      "word": "would",
+      "start": 24.323,
+      "end": 24.497
+    },
+    {
+      "word": "take",
+      "start": 24.52,
+      "end": 24.717
+    },
+    {
+      "word": "a",
+      "start": 24.752,
+      "end": 24.787
+    },
+    {
+      "word": "long",
+      "start": 24.845,
+      "end": 25.054
+    },
+    {
+      "word": "time",
+      "start": 25.124,
+      "end": 25.414
+    },
+    {
+      "word": "before",
+      "start": 25.449,
+      "end": 25.762
+    },
+    {
+      "word": "anyone",
+      "start": 25.809,
+      "end": 26.203
+    },
+    {
+      "word": "could",
+      "start": 26.238,
+      "end": 26.401
+    },
+    {
+      "word": "test",
+      "start": 26.436,
+      "end": 26.703
+    },
+    {
+      "word": "it.",
+      "start": 26.749,
+      "end": 27.005
+    },
+    {
+      "word": "In",
+      "start": 27.457,
+      "end": 27.608
+    },
+    {
+      "word": "the",
+      "start": 27.655,
+      "end": 27.724
+    },
+    {
+      "word": "early",
+      "start": 27.806,
+      "end": 28.049
+    },
+    {
+      "word": "eighteen",
+      "start": 28.119,
+      "end": 28.502
+    },
+    {
+      "word": "hundreds,",
+      "start": 28.572,
+      "end": 29.048
+    },
+    {
+      "word": "John",
+      "start": 29.141,
+      "end": 29.338
+    },
+    {
+      "word": "Dalton",
+      "start": 29.385,
+      "end": 29.721
+    },
+    {
+      "word": "described",
+      "start": 29.767,
+      "end": 30.22
+    },
+    {
+      "word": "atoms",
+      "start": 30.29,
+      "end": 30.708
+    },
+    {
+      "word": "as",
+      "start": 30.778,
+      "end": 30.952
+    },
+    {
+      "word": "solid",
+      "start": 31.033,
+      "end": 31.404
+    },
+    {
+      "word": "spheres.",
+      "start": 31.428,
+      "end": 32.055
+    },
+    {
+      "word": "Each",
+      "start": 32.391,
+      "end": 32.647
+    },
+    {
+      "word": "element",
+      "start": 32.74,
+      "end": 33.285
+    },
+    {
+      "word": "had",
+      "start": 33.459,
+      "end": 33.68
+    },
+    {
+      "word": "its",
+      "start": 33.75,
+      "end": 33.935
+    },
+    {
+      "word": "own",
+      "start": 34.017,
+      "end": 34.226
+    },
+    {
+      "word": "type",
+      "start": 34.284,
+      "end": 34.562
+    },
+    {
+      "word": "of",
+      "start": 34.609,
+      "end": 34.678
+    },
+    {
+      "word": "atom.",
+      "start": 34.771,
+      "end": 35.236
+    },
+    {
+      "word": "Combining",
+      "start": 35.48,
+      "end": 36.037
+    },
+    {
+      "word": "those",
+      "start": 36.106,
+      "end": 36.374
+    },
+    {
+      "word": "spheres",
+      "start": 36.397,
+      "end": 36.826
+    },
+    {
+      "word": "in",
+      "start": 36.896,
+      "end": 36.977
+    },
+    {
+      "word": "fixed",
+      "start": 37.047,
+      "end": 37.326
+    },
+    {
+      "word": "ratios",
+      "start": 37.384,
+      "end": 37.941
+    },
+    {
+      "word": "helped",
+      "start": 38.115,
+      "end": 38.405
+    },
+    {
+      "word": "explain",
+      "start": 38.463,
+      "end": 38.904
+    },
+    {
+      "word": "why",
+      "start": 38.963,
+      "end": 39.183
+    },
+    {
+      "word": "a",
+      "start": 39.264,
+      "end": 39.311
+    },
+    {
+      "word": "compound",
+      "start": 39.404,
+      "end": 39.88
+    },
+    {
+      "word": "always",
+      "start": 39.949,
+      "end": 40.333
+    },
+    {
+      "word": "has",
+      "start": 40.402,
+      "end": 40.634
+    },
+    {
+      "word": "the",
+      "start": 40.727,
+      "end": 40.843
+    },
+    {
+      "word": "same",
+      "start": 40.901,
+      "end": 41.145
+    },
+    {
+      "word": "proportions",
+      "start": 41.18,
+      "end": 41.761
+    },
+    {
+      "word": "of",
+      "start": 41.83,
+      "end": 41.9
+    },
+    {
+      "word": "its",
+      "start": 41.958,
+      "end": 42.074
+    },
+    {
+      "word": "elements.",
+      "start": 42.12,
+      "end": 42.736
+    },
+    {
+      "word": "In",
+      "start": 43.014,
+      "end": 43.154
+    },
+    {
+      "word": "eighteen",
+      "start": 43.2,
+      "end": 43.502
+    },
+    {
+      "word": "ninety",
+      "start": 43.537,
+      "end": 43.827
+    },
+    {
+      "word": "seven,",
+      "start": 43.885,
+      "end": 44.303
+    },
+    {
+      "word": "J",
+      "start": 44.419,
+      "end": 44.628
+    },
+    {
+      "word": "J",
+      "start": 44.698,
+      "end": 44.849
+    },
+    {
+      "word": "Thomson",
+      "start": 44.93,
+      "end": 45.36
+    },
+    {
+      "word": "found",
+      "start": 45.453,
+      "end": 45.731
+    },
+    {
+      "word": "negatively",
+      "start": 45.813,
+      "end": 46.381
+    },
+    {
+      "word": "charged",
+      "start": 46.439,
+      "end": 46.788
+    },
+    {
+      "word": "particles",
+      "start": 46.834,
+      "end": 47.368
+    },
+    {
+      "word": "inside",
+      "start": 47.45,
+      "end": 47.926
+    },
+    {
+      "word": "atoms,",
+      "start": 47.972,
+      "end": 48.529
+    },
+    {
+      "word": "which",
+      "start": 48.68,
+      "end": 48.901
+    },
+    {
+      "word": "we",
+      "start": 48.947,
+      "end": 49.04
+    },
+    {
+      "word": "now",
+      "start": 49.11,
+      "end": 49.296
+    },
+    {
+      "word": "call",
+      "start": 49.388,
+      "end": 49.621
+    },
+    {
+      "word": "electrons.",
+      "start": 49.714,
+      "end": 50.573
+    },
+    {
+      "word": "Atoms",
+      "start": 50.909,
+      "end": 51.351
+    },
+    {
+      "word": "were",
+      "start": 51.42,
+      "end": 51.594
+    },
+    {
+      "word": "not",
+      "start": 51.652,
+      "end": 51.861
+    },
+    {
+      "word": "solid",
+      "start": 51.931,
+      "end": 52.326
+    },
+    {
+      "word": "spheres",
+      "start": 52.384,
+      "end": 52.825
+    },
+    {
+      "word": "after",
+      "start": 52.883,
+      "end": 53.162
+    },
+    {
+      "word": "all.",
+      "start": 53.231,
+      "end": 53.556
+    },
+    {
+      "word": "Thomson",
+      "start": 54.009,
+      "end": 54.439
+    },
+    {
+      "word": "pictured",
+      "start": 54.52,
+      "end": 54.926
+    },
+    {
+      "word": "the",
+      "start": 54.961,
+      "end": 55.054
+    },
+    {
+      "word": "atom",
+      "start": 55.124,
+      "end": 55.472
+    },
+    {
+      "word": "as",
+      "start": 55.553,
+      "end": 55.716
+    },
+    {
+      "word": "a",
+      "start": 55.786,
+      "end": 55.82
+    },
+    {
+      "word": "ball",
+      "start": 55.936,
+      "end": 56.238
+    },
+    {
+      "word": "of",
+      "start": 56.308,
+      "end": 56.378
+    },
+    {
+      "word": "positive",
+      "start": 56.459,
+      "end": 56.935
+    },
+    {
+      "word": "charge",
+      "start": 56.97,
+      "end": 57.481
+    },
+    {
+      "word": "with",
+      "start": 57.597,
+      "end": 57.794
+    },
+    {
+      "word": "electrons",
+      "start": 57.864,
+      "end": 58.409
+    },
+    {
+      "word": "stuck",
+      "start": 58.433,
+      "end": 58.711
+    },
+    {
+      "word": "in",
+      "start": 58.781,
+      "end": 58.839
+    },
+    {
+      "word": "it.",
+      "start": 58.909,
+      "end": 59.129
+    },
+    {
+      "word": "People",
+      "start": 59.466,
+      "end": 59.779
+    },
+    {
+      "word": "later",
+      "start": 59.826,
+      "end": 60.104
+    },
+    {
+      "word": "nicknamed",
+      "start": 60.151,
+      "end": 60.638
+    },
+    {
+      "word": "this",
+      "start": 60.661,
+      "end": 60.824
+    },
+    {
+      "word": "the",
+      "start": 60.905,
+      "end": 61.01
+    },
+    {
+      "word": "plum",
+      "start": 61.091,
+      "end": 61.416
+    },
+    {
+      "word": "pudding",
+      "start": 61.509,
+      "end": 61.846
+    },
+    {
+      "word": "model.",
+      "start": 61.915,
+      "end": 62.333
+    },
+    {
+      "word": "In",
+      "start": 62.426,
+      "end": 62.624
+    },
+    {
+      "word": "nineteen",
+      "start": 62.716,
+      "end": 63.251
+    },
+    {
+      "word": "oh",
+      "start": 63.367,
+      "end": 63.622
+    },
+    {
+      "word": "nine,",
+      "start": 63.703,
+      "end": 64.191
+    },
+    {
+      "word": "Ernest",
+      "start": 64.307,
+      "end": 64.702
+    },
+    {
+      "word": "Rutherford",
+      "start": 64.771,
+      "end": 65.236
+    },
+    {
+      "word": "fired",
+      "start": 65.317,
+      "end": 65.712
+    },
+    {
+      "word": "positively",
+      "start": 65.793,
+      "end": 66.478
+    },
+    {
+      "word": "charged",
+      "start": 66.536,
+      "end": 66.931
+    },
+    {
+      "word": "alpha",
+      "start": 67.024,
+      "end": 67.326
+    },
+    {
+      "word": "particles",
+      "start": 67.395,
+      "end": 68.034
+    },
+    {
+      "word": "at",
+      "start": 68.115,
+      "end": 68.312
+    },
+    {
+      "word": "a",
+      "start": 68.371,
+      "end": 68.405
+    },
+    {
+      "word": "very",
+      "start": 68.521,
+      "end": 68.835
+    },
+    {
+      "word": "thin",
+      "start": 68.928,
+      "end": 69.299
+    },
+    {
+      "word": "sheet",
+      "start": 69.415,
+      "end": 69.775
+    },
+    {
+      "word": "of",
+      "start": 69.857,
+      "end": 69.973
+    },
+    {
+      "word": "gold.",
+      "start": 70.066,
+      "end": 70.542
+    },
+    {
+      "word": "If",
+      "start": 70.693,
+      "end": 70.855
+    },
+    {
+      "word": "the",
+      "start": 70.913,
+      "end": 71.006
+    },
+    {
+      "word": "plum",
+      "start": 71.076,
+      "end": 71.354
+    },
+    {
+      "word": "pudding",
+      "start": 71.436,
+      "end": 71.772
+    },
+    {
+      "word": "idea",
+      "start": 71.83,
+      "end": 72.109
+    },
+    {
+      "word": "was",
+      "start": 72.167,
+      "end": 72.306
+    },
+    {
+      "word": "right,",
+      "start": 72.422,
+      "end": 72.91
+    },
+    {
+      "word": "most",
+      "start": 73.084,
+      "end": 73.374
+    },
+    {
+      "word": "particles",
+      "start": 73.444,
+      "end": 74.036
+    },
+    {
+      "word": "should",
+      "start": 74.106,
+      "end": 74.373
+    },
+    {
+      "word": "have",
+      "start": 74.443,
+      "end": 74.605
+    },
+    {
+      "word": "gone",
+      "start": 74.652,
+      "end": 74.895
+    },
+    {
+      "word": "straight",
+      "start": 74.93,
+      "end": 75.278
+    },
+    {
+      "word": "through.",
+      "start": 75.301,
+      "end": 75.65
+    },
+    {
+      "word": "Some",
+      "start": 75.824,
+      "end": 76.102
+    },
+    {
+      "word": "alpha",
+      "start": 76.172,
+      "end": 76.485
+    },
+    {
+      "word": "particles",
+      "start": 76.555,
+      "end": 77.112
+    },
+    {
+      "word": "did",
+      "start": 77.17,
+      "end": 77.368
+    },
+    {
+      "word": "go",
+      "start": 77.437,
+      "end": 77.612
+    },
+    {
+      "word": "through,",
+      "start": 77.681,
+      "end": 78.006
+    },
+    {
+      "word": "but",
+      "start": 78.076,
+      "end": 78.262
+    },
+    {
+      "word": "some",
+      "start": 78.32,
+      "end": 78.564
+    },
+    {
+      "word": "were",
+      "start": 78.61,
+      "end": 78.784
+    },
+    {
+      "word": "deflected,",
+      "start": 78.819,
+      "end": 79.539
+    },
+    {
+      "word": "and",
+      "start": 79.655,
+      "end": 79.829
+    },
+    {
+      "word": "a",
+      "start": 79.899,
+      "end": 79.922
+    },
+    {
+      "word": "few",
+      "start": 80.003,
+      "end": 80.212
+    },
+    {
+      "word": "bounced",
+      "start": 80.282,
+      "end": 80.619
+    },
+    {
+      "word": "back.",
+      "start": 80.688,
+      "end": 81.095
+    },
+    {
+      "word": "That",
+      "start": 81.71,
+      "end": 81.896
+    },
+    {
+      "word": "only",
+      "start": 81.954,
+      "end": 82.151
+    },
+    {
+      "word": "makes",
+      "start": 82.221,
+      "end": 82.465
+    },
+    {
+      "word": "sense",
+      "start": 82.511,
+      "end": 82.883
+    },
+    {
+      "word": "if",
+      "start": 82.917,
+      "end": 83.045
+    },
+    {
+      "word": "almost",
+      "start": 83.103,
+      "end": 83.417
+    },
+    {
+      "word": "all",
+      "start": 83.475,
+      "end": 83.66
+    },
+    {
+      "word": "the",
+      "start": 83.718,
+      "end": 83.788
+    },
+    {
+      "word": "positive",
+      "start": 83.846,
+      "end": 84.287
+    },
+    {
+      "word": "charge",
+      "start": 84.334,
+      "end": 84.752
+    },
+    {
+      "word": "and",
+      "start": 84.798,
+      "end": 84.949
+    },
+    {
+      "word": "mass",
+      "start": 85.03,
+      "end": 85.39
+    },
+    {
+      "word": "is",
+      "start": 85.472,
+      "end": 85.634
+    },
+    {
+      "word": "packed",
+      "start": 85.715,
+      "end": 86.029
+    },
+    {
+      "word": "into",
+      "start": 86.087,
+      "end": 86.296
+    },
+    {
+      "word": "a",
+      "start": 86.389,
+      "end": 86.412
+    },
+    {
+      "word": "tiny",
+      "start": 86.482,
+      "end": 86.807
+    },
+    {
+      "word": "nucleus.",
+      "start": 86.865,
+      "end": 87.538
+    },
+    {
+      "word": "Rutherford's",
+      "start": 87.991,
+      "end": 88.653
+    },
+    {
+      "word": "nuclear",
+      "start": 88.734,
+      "end": 89.129
+    },
+    {
+      "word": "model",
+      "start": 89.187,
+      "end": 89.535
+    },
+    {
+      "word": "put",
+      "start": 89.651,
+      "end": 89.895
+    },
+    {
+      "word": "a",
+      "start": 89.965,
+      "end": 89.999
+    },
+    {
+      "word": "compact",
+      "start": 90.08,
+      "end": 90.475
+    },
+    {
+      "word": "positive",
+      "start": 90.533,
+      "end": 91.021
+    },
+    {
+      "word": "nucleus",
+      "start": 91.067,
+      "end": 91.508
+    },
+    {
+      "word": "at",
+      "start": 91.566,
+      "end": 91.682
+    },
+    {
+      "word": "the",
+      "start": 91.74,
+      "end": 91.833
+    },
+    {
+      "word": "centre,",
+      "start": 91.891,
+      "end": 92.542
+    },
+    {
+      "word": "with",
+      "start": 92.716,
+      "end": 92.913
+    },
+    {
+      "word": "electrons",
+      "start": 92.983,
+      "end": 93.54
+    },
+    {
+      "word": "around",
+      "start": 93.586,
+      "end": 93.888
+    },
+    {
+      "word": "it.",
+      "start": 93.958,
+      "end": 94.213
+    },
+    {
+      "word": "There",
+      "start": 94.422,
+      "end": 94.643
+    },
+    {
+      "word": "was",
+      "start": 94.689,
+      "end": 94.864
+    },
+    {
+      "word": "a",
+      "start": 94.922,
+      "end": 94.956
+    },
+    {
+      "word": "problem:",
+      "start": 95.015,
+      "end": 95.537
+    },
+    {
+      "word": "opposite",
+      "start": 95.874,
+      "end": 96.373
+    },
+    {
+      "word": "charges",
+      "start": 96.408,
+      "end": 96.814
+    },
+    {
+      "word": "attract,",
+      "start": 96.895,
+      "end": 97.604
+    },
+    {
+      "word": "so",
+      "start": 97.778,
+      "end": 97.963
+    },
+    {
+      "word": "the",
+      "start": 98.021,
+      "end": 98.091
+    },
+    {
+      "word": "electrons",
+      "start": 98.149,
+      "end": 98.614
+    },
+    {
+      "word": "should",
+      "start": 98.648,
+      "end": 98.869
+    },
+    {
+      "word": "fall",
+      "start": 98.927,
+      "end": 99.182
+    },
+    {
+      "word": "into",
+      "start": 99.264,
+      "end": 99.496
+    },
+    {
+      "word": "the",
+      "start": 99.577,
+      "end": 99.647
+    },
+    {
+      "word": "nucleus",
+      "start": 99.717,
+      "end": 100.216
+    },
+    {
+      "word": "and",
+      "start": 100.367,
+      "end": 100.564
+    },
+    {
+      "word": "the",
+      "start": 100.622,
+      "end": 100.703
+    },
+    {
+      "word": "atom",
+      "start": 100.796,
+      "end": 101.168
+    },
+    {
+      "word": "should",
+      "start": 101.342,
+      "end": 101.655
+    },
+    {
+      "word": "collapse.",
+      "start": 101.725,
+      "end": 102.306
+    },
+    {
+      "word": "In",
+      "start": 102.642,
+      "end": 102.84
+    },
+    {
+      "word": "nineteen",
+      "start": 102.909,
+      "end": 103.281
+    },
+    {
+      "word": "thirteen,",
+      "start": 103.327,
+      "end": 103.954
+    },
+    {
+      "word": "Niels",
+      "start": 104.163,
+      "end": 104.488
+    },
+    {
+      "word": "Bohr",
+      "start": 104.581,
+      "end": 104.883
+    },
+    {
+      "word": "suggested",
+      "start": 104.999,
+      "end": 105.614
+    },
+    {
+      "word": "that",
+      "start": 105.673,
+      "end": 105.823
+    },
+    {
+      "word": "electrons",
+      "start": 105.893,
+      "end": 106.427
+    },
+    {
+      "word": "occupy",
+      "start": 106.508,
+      "end": 107.043
+    },
+    {
+      "word": "fixed",
+      "start": 107.135,
+      "end": 107.437
+    },
+    {
+      "word": "shells",
+      "start": 107.472,
+      "end": 107.82
+    },
+    {
+      "word": "around",
+      "start": 107.89,
+      "end": 108.238
+    },
+    {
+      "word": "the",
+      "start": 108.285,
+      "end": 108.354
+    },
+    {
+      "word": "nucleus.",
+      "start": 108.401,
+      "end": 109.028
+    },
+    {
+      "word": "Moving",
+      "start": 109.272,
+      "end": 109.655
+    },
+    {
+      "word": "in",
+      "start": 109.724,
+      "end": 109.806
+    },
+    {
+      "word": "those",
+      "start": 109.887,
+      "end": 110.131
+    },
+    {
+      "word": "shells",
+      "start": 110.166,
+      "end": 110.525
+    },
+    {
+      "word": "stops",
+      "start": 110.653,
+      "end": 111.002
+    },
+    {
+      "word": "the",
+      "start": 111.048,
+      "end": 111.129
+    },
+    {
+      "word": "atom",
+      "start": 111.199,
+      "end": 111.524
+    },
+    {
+      "word": "collapsing.",
+      "start": 111.605,
+      "end": 112.337
+    },
+    {
+      "word": "Later",
+      "start": 112.58,
+      "end": 112.929
+    },
+    {
+      "word": "work",
+      "start": 112.987,
+      "end": 113.196
+    },
+    {
+      "word": "showed",
+      "start": 113.254,
+      "end": 113.602
+    },
+    {
+      "word": "that",
+      "start": 113.66,
+      "end": 113.846
+    },
+    {
+      "word": "the",
+      "start": 113.881,
+      "end": 113.95
+    },
+    {
+      "word": "positive",
+      "start": 114.02,
+      "end": 114.508
+    },
+    {
+      "word": "charge",
+      "start": 114.543,
+      "end": 114.868
+    },
+    {
+      "word": "in",
+      "start": 114.914,
+      "end": 114.995
+    },
+    {
+      "word": "the",
+      "start": 115.042,
+      "end": 115.111
+    },
+    {
+      "word": "nucleus",
+      "start": 115.158,
+      "end": 115.634
+    },
+    {
+      "word": "is",
+      "start": 115.704,
+      "end": 115.854
+    },
+    {
+      "word": "carried",
+      "start": 115.924,
+      "end": 116.272
+    },
+    {
+      "word": "by",
+      "start": 116.319,
+      "end": 116.447
+    },
+    {
+      "word": "protons.",
+      "start": 116.528,
+      "end": 117.155
+    },
+    {
+      "word": "In",
+      "start": 117.399,
+      "end": 117.561
+    },
+    {
+      "word": "nineteen",
+      "start": 117.631,
+      "end": 118.037
+    },
+    {
+      "word": "thirty",
+      "start": 118.095,
+      "end": 118.374
+    },
+    {
+      "word": "two,",
+      "start": 118.42,
+      "end": 118.769
+    },
+    {
+      "word": "James",
+      "start": 118.885,
+      "end": 119.233
+    },
+    {
+      "word": "Chadwick",
+      "start": 119.302,
+      "end": 119.767
+    },
+    {
+      "word": "gave",
+      "start": 119.825,
+      "end": 120.08
+    },
+    {
+      "word": "evidence",
+      "start": 120.162,
+      "end": 120.731
+    },
+    {
+      "word": "for",
+      "start": 120.777,
+      "end": 120.951
+    },
+    {
+      "word": "neutral",
+      "start": 121.044,
+      "end": 121.474
+    },
+    {
+      "word": "particles",
+      "start": 121.566,
+      "end": 122.24
+    },
+    {
+      "word": "in",
+      "start": 122.356,
+      "end": 122.53
+    },
+    {
+      "word": "the",
+      "start": 122.611,
+      "end": 122.716
+    },
+    {
+      "word": "nucleus:",
+      "start": 122.809,
+      "end": 123.621
+    },
+    {
+      "word": "neutrons.",
+      "start": 123.865,
+      "end": 124.573
+    },
+    {
+      "word": "That",
+      "start": 125.026,
+      "end": 125.305
+    },
+    {
+      "word": "is",
+      "start": 125.386,
+      "end": 125.525
+    },
+    {
+      "word": "the",
+      "start": 125.583,
+      "end": 125.676
+    },
+    {
+      "word": "particle",
+      "start": 125.746,
+      "end": 126.21
+    },
+    {
+      "word": "picture",
+      "start": 126.257,
+      "end": 126.64
+    },
+    {
+      "word": "we",
+      "start": 126.698,
+      "end": 126.861
+    },
+    {
+      "word": "still",
+      "start": 126.93,
+      "end": 127.255
+    },
+    {
+      "word": "teach",
+      "start": 127.325,
+      "end": 127.604
+    },
+    {
+      "word": "at",
+      "start": 127.673,
+      "end": 127.824
+    },
+    {
+      "word": "G",
+      "start": 127.882,
+      "end": 128.01
+    },
+    {
+      "word": "C",
+      "start": 128.103,
+      "end": 128.219
+    },
+    {
+      "word": "S",
+      "start": 128.393,
+      "end": 128.521
+    },
+    {
+      "word": "E.",
+      "start": 128.672,
+      "end": 129.032
+    },
+    {
+      "word": "If",
+      "start": 129.241,
+      "end": 129.45
+    },
+    {
+      "word": "this",
+      "start": 129.519,
+      "end": 129.763
+    },
+    {
+      "word": "explanation",
+      "start": 129.844,
+      "end": 130.564
+    },
+    {
+      "word": "has",
+      "start": 130.634,
+      "end": 130.785
+    },
+    {
+      "word": "helped,",
+      "start": 130.854,
+      "end": 131.226
+    },
+    {
+      "word": "please",
+      "start": 131.4,
+      "end": 131.667
+    },
+    {
+      "word": "subscribe",
+      "start": 131.69,
+      "end": 132.282
+    },
+    {
+      "word": "to",
+      "start": 132.317,
+      "end": 132.399
+    },
+    {
+      "word": "J",
+      "start": 132.515,
+      "end": 132.689
+    },
+    {
+      "word": "D",
+      "start": 132.747,
+      "end": 132.828
+    },
+    {
+      "word": "Science",
+      "start": 132.979,
+      "end": 133.42
+    },
+    {
+      "word": "and",
+      "start": 133.467,
+      "end": 133.641
+    },
+    {
+      "word": "visit",
+      "start": 133.757,
+      "end": 134.128
+    },
+    {
+      "word": "j",
+      "start": 134.186,
+      "end": 134.337
+    },
+    {
+      "word": "d",
+      "start": 134.384,
+      "end": 134.512
+    },
+    {
+      "word": "science",
+      "start": 134.581,
+      "end": 135.022
+    },
+    {
+      "word": "dot",
+      "start": 135.069,
+      "end": 135.266
+    },
+    {
+      "word": "co",
+      "start": 135.347,
+      "end": 135.556
+    },
+    {
+      "word": "dot",
+      "start": 135.626,
+      "end": 135.847
+    },
+    {
+      "word": "u",
+      "start": 135.928,
+      "end": 136.044
+    },
+    {
+      "word": "k",
+      "start": 136.102,
+      "end": 136.439
+    },
+    {
+      "word": "for",
+      "start": 136.683,
+      "end": 136.88
+    },
+    {
+      "word": "further",
+      "start": 136.961,
+      "end": 137.298
+    },
+    {
+      "word": "explanations",
+      "start": 137.368,
+      "end": 138.239
+    },
+    {
+      "word": "and",
+      "start": 138.308,
+      "end": 138.517
+    },
+    {
+      "word": "revision",
+      "start": 138.61,
+      "end": 139.074
+    },
+    {
+      "word": "resources.",
+      "start": 139.144,
+      "end": 139.829
+    },
+    {
+      "word": "Thank",
+      "start": 139.98,
+      "end": 140.27
+    },
+    {
+      "word": "you",
+      "start": 140.305,
+      "end": 140.386
+    },
+    {
+      "word": "for",
+      "start": 140.444,
+      "end": 140.572
+    },
+    {
+      "word": "watching,",
+      "start": 140.63,
+      "end": 141.095
+    },
+    {
+      "word": "and",
+      "start": 141.118,
+      "end": 141.28
+    },
+    {
+      "word": "I",
+      "start": 141.338,
+      "end": 141.362
+    },
+    {
+      "word": "look",
+      "start": 141.42,
+      "end": 141.582
+    },
+    {
+      "word": "forward",
+      "start": 141.64,
+      "end": 141.954
+    },
+    {
+      "word": "to",
+      "start": 142.0,
+      "end": 142.058
+    },
+    {
+      "word": "seeing",
+      "start": 142.139,
+      "end": 142.441
+    },
+    {
+      "word": "you",
+      "start": 142.499,
+      "end": 142.616
+    },
+    {
+      "word": "in",
+      "start": 142.732,
+      "end": 142.836
+    },
+    {
+      "word": "the",
+      "start": 142.894,
+      "end": 142.964
+    },
+    {
+      "word": "next",
+      "start": 143.022,
+      "end": 143.242
+    },
+    {
+      "word": "lesson.",
+      "start": 143.3,
+      "end": 143.742
+    }
+  ],
+  "chunks": 1,
+  "model": "eleven_multilingual_v2",
+  "temporary_voice": false,
+  "engine": "elevenlabs-cloned",
+  "voice": "account-clone"
+}

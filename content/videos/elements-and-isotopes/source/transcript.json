@@ -1,0 +1,1664 @@
+{
+  "slug": "elements-and-isotopes",
+  "title": "Elements and Isotopes",
+  "audio": "/agent/repos/jdscience-website/content/videos/elements-and-isotopes/source/narration_master.mp3",
+  "duration": 136.333,
+  "full_text": "Hello and welcome back to JD Science.\n\nIn this lesson we use proton number to identify elements, compare isotopes, and calculate relative atomic mass.\n\nThe number of protons decides which element an atom is. Hydrogen has one proton. A neutral hydrogen atom has one electron.\n\nHelium has two protons, so its atomic number is two. A common helium atom also has two neutrons, and a neutral helium atom has two electrons, filling the first shell.\n\nThere are just over one hundred known elements. Each has a one or two letter symbol, such as C for carbon, N a for sodium, and F e for iron.\n\nIsotopes are different forms of the same element. They have the same number of protons, but a different number of neutrons, so they have different masses. Chemically they behave in the same way.\n\nCarbon-twelve has six protons and six neutrons. Carbon-thirteen has six protons and seven neutrons. Carbon-thirteen is rarer.\n\nThe relative atomic mass of an element is the average mass of its isotopes, taking into account how common each one is.\n\nYou add up each isotope mass times its abundance, then divide by the total abundance. If the abundances are percentages, you divide by one hundred.\n\nHere is copper. Copper-sixty three has an abundance of sixty nine point two percent. Copper-sixty five has an abundance of thirty point eight percent.\n\nSixty nine point two times sixty three is four thousand three hundred and fifty nine point six. Thirty point eight times sixty five is two thousand and two. Add them to get six thousand three hundred and sixty one point six. Divide by one hundred, and the relative atomic mass of copper is sixty three point six, to one decimal place.\n\nIf this explanation has helped, please subscribe to JD Science and visit j d science dot co dot u k for further explanations and revision resources. Thank you for watching, and I look forward to seeing you in the next lesson.",
+  "words": [
+    {
+      "word": "Hello",
+      "start": 0.046,
+      "end": 0.36
+    },
+    {
+      "word": "and",
+      "start": 0.441,
+      "end": 0.58
+    },
+    {
+      "word": "welcome",
+      "start": 0.65,
+      "end": 1.045
+    },
+    {
+      "word": "back",
+      "start": 1.091,
+      "end": 1.335
+    },
+    {
+      "word": "to",
+      "start": 1.405,
+      "end": 1.509
+    },
+    {
+      "word": "J",
+      "start": 1.625,
+      "end": 1.834
+    },
+    {
+      "word": "D",
+      "start": 1.927,
+      "end": 2.043
+    },
+    {
+      "word": "Science.",
+      "start": 2.194,
+      "end": 2.763
+    },
+    {
+      "word": "In",
+      "start": 3.042,
+      "end": 3.204
+    },
+    {
+      "word": "this",
+      "start": 3.251,
+      "end": 3.425
+    },
+    {
+      "word": "lesson",
+      "start": 3.506,
+      "end": 3.913
+    },
+    {
+      "word": "we",
+      "start": 4.005,
+      "end": 4.191
+    },
+    {
+      "word": "use",
+      "start": 4.261,
+      "end": 4.481
+    },
+    {
+      "word": "proton",
+      "start": 4.551,
+      "end": 4.969
+    },
+    {
+      "word": "number",
+      "start": 5.016,
+      "end": 5.399
+    },
+    {
+      "word": "to",
+      "start": 5.492,
+      "end": 5.608
+    },
+    {
+      "word": "identify",
+      "start": 5.724,
+      "end": 6.327
+    },
+    {
+      "word": "elements,",
+      "start": 6.409,
+      "end": 7.024
+    },
+    {
+      "word": "compare",
+      "start": 7.082,
+      "end": 7.512
+    },
+    {
+      "word": "isotopes,",
+      "start": 7.593,
+      "end": 8.29
+    },
+    {
+      "word": "and",
+      "start": 8.324,
+      "end": 8.487
+    },
+    {
+      "word": "calculate",
+      "start": 8.568,
+      "end": 9.114
+    },
+    {
+      "word": "relative",
+      "start": 9.172,
+      "end": 9.694
+    },
+    {
+      "word": "atomic",
+      "start": 9.752,
+      "end": 10.263
+    },
+    {
+      "word": "mass.",
+      "start": 10.333,
+      "end": 10.786
+    },
+    {
+      "word": "The",
+      "start": 11.238,
+      "end": 11.366
+    },
+    {
+      "word": "number",
+      "start": 11.447,
+      "end": 11.749
+    },
+    {
+      "word": "of",
+      "start": 11.819,
+      "end": 11.889
+    },
+    {
+      "word": "protons",
+      "start": 11.97,
+      "end": 12.423
+    },
+    {
+      "word": "decides",
+      "start": 12.469,
+      "end": 12.934
+    },
+    {
+      "word": "which",
+      "start": 13.003,
+      "end": 13.224
+    },
+    {
+      "word": "element",
+      "start": 13.34,
+      "end": 13.839
+    },
+    {
+      "word": "an",
+      "start": 13.909,
+      "end": 14.036
+    },
+    {
+      "word": "atom",
+      "start": 14.129,
+      "end": 14.466
+    },
+    {
+      "word": "is.",
+      "start": 14.582,
+      "end": 15.058
+    },
+    {
+      "word": "Hydrogen",
+      "start": 15.232,
+      "end": 15.871
+    },
+    {
+      "word": "has",
+      "start": 15.964,
+      "end": 16.149
+    },
+    {
+      "word": "one",
+      "start": 16.266,
+      "end": 16.451
+    },
+    {
+      "word": "proton.",
+      "start": 16.498,
+      "end": 17.02
+    },
+    {
+      "word": "A",
+      "start": 17.299,
+      "end": 17.415
+    },
+    {
+      "word": "neutral",
+      "start": 17.531,
+      "end": 17.903
+    },
+    {
+      "word": "hydrogen",
+      "start": 17.984,
+      "end": 18.541
+    },
+    {
+      "word": "atom",
+      "start": 18.623,
+      "end": 18.982
+    },
+    {
+      "word": "has",
+      "start": 19.099,
+      "end": 19.354
+    },
+    {
+      "word": "one",
+      "start": 19.47,
+      "end": 19.842
+    },
+    {
+      "word": "electron.",
+      "start": 19.923,
+      "end": 20.596
+    },
+    {
+      "word": "Helium",
+      "start": 20.933,
+      "end": 21.421
+    },
+    {
+      "word": "has",
+      "start": 21.502,
+      "end": 21.653
+    },
+    {
+      "word": "two",
+      "start": 21.734,
+      "end": 21.908
+    },
+    {
+      "word": "protons,",
+      "start": 21.978,
+      "end": 22.628
+    },
+    {
+      "word": "so",
+      "start": 22.779,
+      "end": 22.93
+    },
+    {
+      "word": "its",
+      "start": 22.988,
+      "end": 23.092
+    },
+    {
+      "word": "atomic",
+      "start": 23.15,
+      "end": 23.557
+    },
+    {
+      "word": "number",
+      "start": 23.626,
+      "end": 23.951
+    },
+    {
+      "word": "is",
+      "start": 24.033,
+      "end": 24.172
+    },
+    {
+      "word": "two.",
+      "start": 24.242,
+      "end": 24.625
+    },
+    {
+      "word": "A",
+      "start": 24.962,
+      "end": 25.054
+    },
+    {
+      "word": "common",
+      "start": 25.147,
+      "end": 25.426
+    },
+    {
+      "word": "helium",
+      "start": 25.484,
+      "end": 25.809
+    },
+    {
+      "word": "atom",
+      "start": 25.89,
+      "end": 26.204
+    },
+    {
+      "word": "also",
+      "start": 26.32,
+      "end": 26.633
+    },
+    {
+      "word": "has",
+      "start": 26.703,
+      "end": 26.866
+    },
+    {
+      "word": "two",
+      "start": 26.935,
+      "end": 27.075
+    },
+    {
+      "word": "neutrons,",
+      "start": 27.144,
+      "end": 27.794
+    },
+    {
+      "word": "and",
+      "start": 28.131,
+      "end": 28.317
+    },
+    {
+      "word": "a",
+      "start": 28.386,
+      "end": 28.41
+    },
+    {
+      "word": "neutral",
+      "start": 28.491,
+      "end": 28.851
+    },
+    {
+      "word": "helium",
+      "start": 28.921,
+      "end": 29.292
+    },
+    {
+      "word": "atom",
+      "start": 29.373,
+      "end": 29.652
+    },
+    {
+      "word": "has",
+      "start": 29.733,
+      "end": 29.907
+    },
+    {
+      "word": "two",
+      "start": 29.977,
+      "end": 30.151
+    },
+    {
+      "word": "electrons,",
+      "start": 30.267,
+      "end": 31.022
+    },
+    {
+      "word": "filling",
+      "start": 31.196,
+      "end": 31.544
+    },
+    {
+      "word": "the",
+      "start": 31.602,
+      "end": 31.684
+    },
+    {
+      "word": "first",
+      "start": 31.742,
+      "end": 32.032
+    },
+    {
+      "word": "shell.",
+      "start": 32.102,
+      "end": 32.601
+    },
+    {
+      "word": "There",
+      "start": 32.938,
+      "end": 33.147
+    },
+    {
+      "word": "are",
+      "start": 33.181,
+      "end": 33.286
+    },
+    {
+      "word": "just",
+      "start": 33.332,
+      "end": 33.588
+    },
+    {
+      "word": "over",
+      "start": 33.68,
+      "end": 33.994
+    },
+    {
+      "word": "one",
+      "start": 34.11,
+      "end": 34.354
+    },
+    {
+      "word": "hundred",
+      "start": 34.412,
+      "end": 34.865
+    },
+    {
+      "word": "known",
+      "start": 34.923,
+      "end": 35.225
+    },
+    {
+      "word": "elements.",
+      "start": 35.306,
+      "end": 35.956
+    },
+    {
+      "word": "Each",
+      "start": 36.293,
+      "end": 36.56
+    },
+    {
+      "word": "has",
+      "start": 36.629,
+      "end": 36.908
+    },
+    {
+      "word": "a",
+      "start": 36.989,
+      "end": 37.082
+    },
+    {
+      "word": "one",
+      "start": 37.21,
+      "end": 37.454
+    },
+    {
+      "word": "or",
+      "start": 37.512,
+      "end": 37.663
+    },
+    {
+      "word": "two",
+      "start": 37.732,
+      "end": 37.895
+    },
+    {
+      "word": "letter",
+      "start": 37.988,
+      "end": 38.324
+    },
+    {
+      "word": "symbol,",
+      "start": 38.394,
+      "end": 38.905
+    },
+    {
+      "word": "such",
+      "start": 38.951,
+      "end": 39.242
+    },
+    {
+      "word": "as",
+      "start": 39.311,
+      "end": 39.578
+    },
+    {
+      "word": "C",
+      "start": 39.694,
+      "end": 39.903
+    },
+    {
+      "word": "for",
+      "start": 40.112,
+      "end": 40.263
+    },
+    {
+      "word": "carbon,",
+      "start": 40.333,
+      "end": 41.03
+    },
+    {
+      "word": "N",
+      "start": 41.146,
+      "end": 41.32
+    },
+    {
+      "word": "a",
+      "start": 41.436,
+      "end": 41.552
+    },
+    {
+      "word": "for",
+      "start": 41.668,
+      "end": 41.796
+    },
+    {
+      "word": "sodium,",
+      "start": 41.854,
+      "end": 42.504
+    },
+    {
+      "word": "and",
+      "start": 42.539,
+      "end": 42.771
+    },
+    {
+      "word": "F",
+      "start": 42.887,
+      "end": 43.061
+    },
+    {
+      "word": "e",
+      "start": 43.177,
+      "end": 43.328
+    },
+    {
+      "word": "for",
+      "start": 43.41,
+      "end": 43.584
+    },
+    {
+      "word": "iron.",
+      "start": 43.665,
+      "end": 44.164
+    },
+    {
+      "word": "Isotopes",
+      "start": 44.501,
+      "end": 45.314
+    },
+    {
+      "word": "are",
+      "start": 45.395,
+      "end": 45.639
+    },
+    {
+      "word": "different",
+      "start": 45.708,
+      "end": 46.126
+    },
+    {
+      "word": "forms",
+      "start": 46.208,
+      "end": 46.753
+    },
+    {
+      "word": "of",
+      "start": 46.869,
+      "end": 47.078
+    },
+    {
+      "word": "the",
+      "start": 47.171,
+      "end": 47.276
+    },
+    {
+      "word": "same",
+      "start": 47.357,
+      "end": 47.717
+    },
+    {
+      "word": "element.",
+      "start": 47.787,
+      "end": 48.402
+    },
+    {
+      "word": "They",
+      "start": 48.553,
+      "end": 48.773
+    },
+    {
+      "word": "have",
+      "start": 48.843,
+      "end": 49.087
+    },
+    {
+      "word": "the",
+      "start": 49.145,
+      "end": 49.249
+    },
+    {
+      "word": "same",
+      "start": 49.319,
+      "end": 49.621
+    },
+    {
+      "word": "number",
+      "start": 49.667,
+      "end": 50.016
+    },
+    {
+      "word": "of",
+      "start": 50.097,
+      "end": 50.167
+    },
+    {
+      "word": "protons,",
+      "start": 50.283,
+      "end": 51.119
+    },
+    {
+      "word": "but",
+      "start": 51.328,
+      "end": 51.513
+    },
+    {
+      "word": "a",
+      "start": 51.56,
+      "end": 51.595
+    },
+    {
+      "word": "different",
+      "start": 51.665,
+      "end": 52.059
+    },
+    {
+      "word": "number",
+      "start": 52.117,
+      "end": 52.466
+    },
+    {
+      "word": "of",
+      "start": 52.547,
+      "end": 52.64
+    },
+    {
+      "word": "neutrons,",
+      "start": 52.756,
+      "end": 53.395
+    },
+    {
+      "word": "so",
+      "start": 53.476,
+      "end": 53.638
+    },
+    {
+      "word": "they",
+      "start": 53.696,
+      "end": 53.813
+    },
+    {
+      "word": "have",
+      "start": 53.882,
+      "end": 54.08
+    },
+    {
+      "word": "different",
+      "start": 54.138,
+      "end": 54.532
+    },
+    {
+      "word": "masses.",
+      "start": 54.614,
+      "end": 55.241
+    },
+    {
+      "word": "Chemically",
+      "start": 55.763,
+      "end": 56.39
+    },
+    {
+      "word": "they",
+      "start": 56.506,
+      "end": 56.692
+    },
+    {
+      "word": "behave",
+      "start": 56.761,
+      "end": 57.237
+    },
+    {
+      "word": "in",
+      "start": 57.307,
+      "end": 57.435
+    },
+    {
+      "word": "the",
+      "start": 57.481,
+      "end": 57.563
+    },
+    {
+      "word": "same",
+      "start": 57.632,
+      "end": 57.911
+    },
+    {
+      "word": "way.",
+      "start": 57.969,
+      "end": 58.34
+    },
+    {
+      "word": "Carbon-twelve",
+      "start": 58.619,
+      "end": 59.478
+    },
+    {
+      "word": "has",
+      "start": 59.571,
+      "end": 59.745
+    },
+    {
+      "word": "six",
+      "start": 59.803,
+      "end": 60.024
+    },
+    {
+      "word": "protons",
+      "start": 60.105,
+      "end": 60.593
+    },
+    {
+      "word": "and",
+      "start": 60.651,
+      "end": 60.813
+    },
+    {
+      "word": "six",
+      "start": 60.883,
+      "end": 61.104
+    },
+    {
+      "word": "neutrons.",
+      "start": 61.185,
+      "end": 61.754
+    },
+    {
+      "word": "Carbon-thirteen",
+      "start": 61.998,
+      "end": 62.926
+    },
+    {
+      "word": "has",
+      "start": 63.1,
+      "end": 63.286
+    },
+    {
+      "word": "six",
+      "start": 63.356,
+      "end": 63.588
+    },
+    {
+      "word": "protons",
+      "start": 63.658,
+      "end": 64.18
+    },
+    {
+      "word": "and",
+      "start": 64.238,
+      "end": 64.412
+    },
+    {
+      "word": "seven",
+      "start": 64.482,
+      "end": 64.807
+    },
+    {
+      "word": "neutrons.",
+      "start": 64.865,
+      "end": 65.481
+    },
+    {
+      "word": "Carbon-thirteen",
+      "start": 65.817,
+      "end": 66.653
+    },
+    {
+      "word": "is",
+      "start": 66.734,
+      "end": 66.897
+    },
+    {
+      "word": "rarer.",
+      "start": 67.013,
+      "end": 67.593
+    },
+    {
+      "word": "The",
+      "start": 67.872,
+      "end": 67.999
+    },
+    {
+      "word": "relative",
+      "start": 68.069,
+      "end": 68.522
+    },
+    {
+      "word": "atomic",
+      "start": 68.568,
+      "end": 69.068
+    },
+    {
+      "word": "mass",
+      "start": 69.149,
+      "end": 69.427
+    },
+    {
+      "word": "of",
+      "start": 69.497,
+      "end": 69.602
+    },
+    {
+      "word": "an",
+      "start": 69.671,
+      "end": 69.753
+    },
+    {
+      "word": "element",
+      "start": 69.822,
+      "end": 70.275
+    },
+    {
+      "word": "is",
+      "start": 70.368,
+      "end": 70.565
+    },
+    {
+      "word": "the",
+      "start": 70.623,
+      "end": 70.716
+    },
+    {
+      "word": "average",
+      "start": 70.797,
+      "end": 71.192
+    },
+    {
+      "word": "mass",
+      "start": 71.25,
+      "end": 71.54
+    },
+    {
+      "word": "of",
+      "start": 71.599,
+      "end": 71.691
+    },
+    {
+      "word": "its",
+      "start": 71.761,
+      "end": 71.889
+    },
+    {
+      "word": "isotopes,",
+      "start": 71.97,
+      "end": 72.574
+    },
+    {
+      "word": "taking",
+      "start": 72.632,
+      "end": 72.957
+    },
+    {
+      "word": "into",
+      "start": 73.015,
+      "end": 73.212
+    },
+    {
+      "word": "account",
+      "start": 73.294,
+      "end": 73.77
+    },
+    {
+      "word": "how",
+      "start": 73.944,
+      "end": 74.13
+    },
+    {
+      "word": "common",
+      "start": 74.222,
+      "end": 74.547
+    },
+    {
+      "word": "each",
+      "start": 74.617,
+      "end": 74.803
+    },
+    {
+      "word": "one",
+      "start": 74.873,
+      "end": 75.047
+    },
+    {
+      "word": "is.",
+      "start": 75.093,
+      "end": 75.441
+    },
+    {
+      "word": "You",
+      "start": 75.778,
+      "end": 75.917
+    },
+    {
+      "word": "add",
+      "start": 76.01,
+      "end": 76.219
+    },
+    {
+      "word": "up",
+      "start": 76.277,
+      "end": 76.393
+    },
+    {
+      "word": "each",
+      "start": 76.51,
+      "end": 76.73
+    },
+    {
+      "word": "isotope",
+      "start": 76.811,
+      "end": 77.369
+    },
+    {
+      "word": "mass",
+      "start": 77.427,
+      "end": 77.74
+    },
+    {
+      "word": "times",
+      "start": 77.868,
+      "end": 78.263
+    },
+    {
+      "word": "its",
+      "start": 78.321,
+      "end": 78.46
+    },
+    {
+      "word": "abundance,",
+      "start": 78.506,
+      "end": 79.11
+    },
+    {
+      "word": "then",
+      "start": 79.18,
+      "end": 79.4
+    },
+    {
+      "word": "divide",
+      "start": 79.47,
+      "end": 79.876
+    },
+    {
+      "word": "by",
+      "start": 79.923,
+      "end": 80.085
+    },
+    {
+      "word": "the",
+      "start": 80.167,
+      "end": 80.248
+    },
+    {
+      "word": "total",
+      "start": 80.306,
+      "end": 80.654
+    },
+    {
+      "word": "abundance.",
+      "start": 80.701,
+      "end": 81.374
+    },
+    {
+      "word": "If",
+      "start": 81.897,
+      "end": 82.129
+    },
+    {
+      "word": "the",
+      "start": 82.198,
+      "end": 82.303
+    },
+    {
+      "word": "abundances",
+      "start": 82.361,
+      "end": 83.127
+    },
+    {
+      "word": "are",
+      "start": 83.197,
+      "end": 83.382
+    },
+    {
+      "word": "percentages,",
+      "start": 83.429,
+      "end": 84.427
+    },
+    {
+      "word": "you",
+      "start": 84.601,
+      "end": 84.729
+    },
+    {
+      "word": "divide",
+      "start": 84.799,
+      "end": 85.205
+    },
+    {
+      "word": "by",
+      "start": 85.251,
+      "end": 85.437
+    },
+    {
+      "word": "one",
+      "start": 85.53,
+      "end": 85.739
+    },
+    {
+      "word": "hundred.",
+      "start": 85.797,
+      "end": 86.412
+    },
+    {
+      "word": "Here",
+      "start": 86.691,
+      "end": 86.923
+    },
+    {
+      "word": "is",
+      "start": 86.981,
+      "end": 87.086
+    },
+    {
+      "word": "copper.",
+      "start": 87.167,
+      "end": 87.678
+    },
+    {
+      "word": "Copper-sixty",
+      "start": 88.073,
+      "end": 88.804
+    },
+    {
+      "word": "three",
+      "start": 88.874,
+      "end": 89.234
+    },
+    {
+      "word": "has",
+      "start": 89.303,
+      "end": 89.512
+    },
+    {
+      "word": "an",
+      "start": 89.57,
+      "end": 89.652
+    },
+    {
+      "word": "abundance",
+      "start": 89.698,
+      "end": 90.244
+    },
+    {
+      "word": "of",
+      "start": 90.302,
+      "end": 90.418
+    },
+    {
+      "word": "sixty",
+      "start": 90.499,
+      "end": 90.917
+    },
+    {
+      "word": "nine",
+      "start": 90.987,
+      "end": 91.219
+    },
+    {
+      "word": "point",
+      "start": 91.277,
+      "end": 91.521
+    },
+    {
+      "word": "two",
+      "start": 91.556,
+      "end": 91.741
+    },
+    {
+      "word": "percent.",
+      "start": 91.823,
+      "end": 92.426
+    },
+    {
+      "word": "Copper-sixty",
+      "start": 92.821,
+      "end": 93.564
+    },
+    {
+      "word": "five",
+      "start": 93.622,
+      "end": 93.924
+    },
+    {
+      "word": "has",
+      "start": 93.959,
+      "end": 94.133
+    },
+    {
+      "word": "an",
+      "start": 94.191,
+      "end": 94.261
+    },
+    {
+      "word": "abundance",
+      "start": 94.319,
+      "end": 94.853
+    },
+    {
+      "word": "of",
+      "start": 94.899,
+      "end": 94.992
+    },
+    {
+      "word": "thirty",
+      "start": 95.073,
+      "end": 95.41
+    },
+    {
+      "word": "point",
+      "start": 95.48,
+      "end": 95.735
+    },
+    {
+      "word": "eight",
+      "start": 95.816,
+      "end": 96.014
+    },
+    {
+      "word": "percent.",
+      "start": 96.06,
+      "end": 96.664
+    },
+    {
+      "word": "Sixty",
+      "start": 97.279,
+      "end": 97.674
+    },
+    {
+      "word": "nine",
+      "start": 97.744,
+      "end": 97.976
+    },
+    {
+      "word": "point",
+      "start": 98.022,
+      "end": 98.255
+    },
+    {
+      "word": "two",
+      "start": 98.289,
+      "end": 98.464
+    },
+    {
+      "word": "times",
+      "start": 98.533,
+      "end": 98.847
+    },
+    {
+      "word": "sixty",
+      "start": 98.905,
+      "end": 99.276
+    },
+    {
+      "word": "three",
+      "start": 99.334,
+      "end": 99.659
+    },
+    {
+      "word": "is",
+      "start": 99.729,
+      "end": 99.891
+    },
+    {
+      "word": "four",
+      "start": 99.961,
+      "end": 100.158
+    },
+    {
+      "word": "thousand",
+      "start": 100.216,
+      "end": 100.658
+    },
+    {
+      "word": "three",
+      "start": 100.716,
+      "end": 100.948
+    },
+    {
+      "word": "hundred",
+      "start": 100.994,
+      "end": 101.296
+    },
+    {
+      "word": "and",
+      "start": 101.331,
+      "end": 101.412
+    },
+    {
+      "word": "fifty",
+      "start": 101.47,
+      "end": 101.772
+    },
+    {
+      "word": "nine",
+      "start": 101.83,
+      "end": 102.051
+    },
+    {
+      "word": "point",
+      "start": 102.097,
+      "end": 102.341
+    },
+    {
+      "word": "six.",
+      "start": 102.411,
+      "end": 102.968
+    },
+    {
+      "word": "Thirty",
+      "start": 103.421,
+      "end": 103.792
+    },
+    {
+      "word": "point",
+      "start": 103.85,
+      "end": 104.083
+    },
+    {
+      "word": "eight",
+      "start": 104.141,
+      "end": 104.35
+    },
+    {
+      "word": "times",
+      "start": 104.384,
+      "end": 104.698
+    },
+    {
+      "word": "sixty",
+      "start": 104.744,
+      "end": 105.069
+    },
+    {
+      "word": "five",
+      "start": 105.139,
+      "end": 105.487
+    },
+    {
+      "word": "is",
+      "start": 105.557,
+      "end": 105.731
+    },
+    {
+      "word": "two",
+      "start": 105.778,
+      "end": 105.929
+    },
+    {
+      "word": "thousand",
+      "start": 105.998,
+      "end": 106.405
+    },
+    {
+      "word": "and",
+      "start": 106.451,
+      "end": 106.544
+    },
+    {
+      "word": "two.",
+      "start": 106.602,
+      "end": 107.113
+    },
+    {
+      "word": "Add",
+      "start": 107.566,
+      "end": 107.856
+    },
+    {
+      "word": "them",
+      "start": 107.914,
+      "end": 108.158
+    },
+    {
+      "word": "to",
+      "start": 108.332,
+      "end": 108.46
+    },
+    {
+      "word": "get",
+      "start": 108.552,
+      "end": 108.727
+    },
+    {
+      "word": "six",
+      "start": 108.819,
+      "end": 109.11
+    },
+    {
+      "word": "thousand",
+      "start": 109.179,
+      "end": 109.667
+    },
+    {
+      "word": "three",
+      "start": 109.725,
+      "end": 109.957
+    },
+    {
+      "word": "hundred",
+      "start": 110.004,
+      "end": 110.294
+    },
+    {
+      "word": "and",
+      "start": 110.329,
+      "end": 110.398
+    },
+    {
+      "word": "sixty",
+      "start": 110.456,
+      "end": 110.793
+    },
+    {
+      "word": "one",
+      "start": 110.874,
+      "end": 111.083
+    },
+    {
+      "word": "point",
+      "start": 111.141,
+      "end": 111.432
+    },
+    {
+      "word": "six.",
+      "start": 111.513,
+      "end": 112.152
+    },
+    {
+      "word": "Divide",
+      "start": 112.604,
+      "end": 113.115
+    },
+    {
+      "word": "by",
+      "start": 113.162,
+      "end": 113.289
+    },
+    {
+      "word": "one",
+      "start": 113.371,
+      "end": 113.545
+    },
+    {
+      "word": "hundred,",
+      "start": 113.591,
+      "end": 114.206
+    },
+    {
+      "word": "and",
+      "start": 114.357,
+      "end": 114.532
+    },
+    {
+      "word": "the",
+      "start": 114.578,
+      "end": 114.647
+    },
+    {
+      "word": "relative",
+      "start": 114.705,
+      "end": 115.123
+    },
+    {
+      "word": "atomic",
+      "start": 115.158,
+      "end": 115.565
+    },
+    {
+      "word": "mass",
+      "start": 115.634,
+      "end": 115.878
+    },
+    {
+      "word": "of",
+      "start": 115.936,
+      "end": 116.006
+    },
+    {
+      "word": "copper",
+      "start": 116.099,
+      "end": 116.482
+    },
+    {
+      "word": "is",
+      "start": 116.61,
+      "end": 116.807
+    },
+    {
+      "word": "sixty",
+      "start": 116.877,
+      "end": 117.271
+    },
+    {
+      "word": "three",
+      "start": 117.318,
+      "end": 117.562
+    },
+    {
+      "word": "point",
+      "start": 117.62,
+      "end": 117.863
+    },
+    {
+      "word": "six,",
+      "start": 117.933,
+      "end": 118.397
+    },
+    {
+      "word": "to",
+      "start": 118.606,
+      "end": 118.746
+    },
+    {
+      "word": "one",
+      "start": 118.862,
+      "end": 119.106
+    },
+    {
+      "word": "decimal",
+      "start": 119.152,
+      "end": 119.605
+    },
+    {
+      "word": "place.",
+      "start": 119.686,
+      "end": 120.243
+    },
+    {
+      "word": "If",
+      "start": 120.58,
+      "end": 120.766
+    },
+    {
+      "word": "this",
+      "start": 120.824,
+      "end": 121.033
+    },
+    {
+      "word": "explanation",
+      "start": 121.149,
+      "end": 121.822
+    },
+    {
+      "word": "has",
+      "start": 121.88,
+      "end": 122.02
+    },
+    {
+      "word": "helped,",
+      "start": 122.089,
+      "end": 122.449
+    },
+    {
+      "word": "please",
+      "start": 122.658,
+      "end": 122.925
+    },
+    {
+      "word": "subscribe",
+      "start": 122.949,
+      "end": 123.494
+    },
+    {
+      "word": "to",
+      "start": 123.529,
+      "end": 123.61
+    },
+    {
+      "word": "J",
+      "start": 123.703,
+      "end": 123.877
+    },
+    {
+      "word": "D",
+      "start": 123.993,
+      "end": 124.11
+    },
+    {
+      "word": "Science",
+      "start": 124.284,
+      "end": 124.899
+    },
+    {
+      "word": "and",
+      "start": 124.957,
+      "end": 125.166
+    },
+    {
+      "word": "visit",
+      "start": 125.236,
+      "end": 125.63
+    },
+    {
+      "word": "j",
+      "start": 125.781,
+      "end": 125.99
+    },
+    {
+      "word": "d",
+      "start": 126.072,
+      "end": 126.188
+    },
+    {
+      "word": "science",
+      "start": 126.304,
+      "end": 126.803
+    },
+    {
+      "word": "dot",
+      "start": 126.838,
+      "end": 127.047
+    },
+    {
+      "word": "co",
+      "start": 127.128,
+      "end": 127.488
+    },
+    {
+      "word": "dot",
+      "start": 127.639,
+      "end": 127.918
+    },
+    {
+      "word": "u",
+      "start": 128.034,
+      "end": 128.15
+    },
+    {
+      "word": "k",
+      "start": 128.231,
+      "end": 128.44
+    },
+    {
+      "word": "for",
+      "start": 128.835,
+      "end": 129.021
+    },
+    {
+      "word": "further",
+      "start": 129.102,
+      "end": 129.45
+    },
+    {
+      "word": "explanations",
+      "start": 129.508,
+      "end": 130.344
+    },
+    {
+      "word": "and",
+      "start": 130.414,
+      "end": 130.588
+    },
+    {
+      "word": "revision",
+      "start": 130.658,
+      "end": 131.099
+    },
+    {
+      "word": "resources.",
+      "start": 131.168,
+      "end": 131.946
+    },
+    {
+      "word": "Thank",
+      "start": 132.19,
+      "end": 132.445
+    },
+    {
+      "word": "you",
+      "start": 132.492,
+      "end": 132.573
+    },
+    {
+      "word": "for",
+      "start": 132.643,
+      "end": 132.759
+    },
+    {
+      "word": "watching,",
+      "start": 132.817,
+      "end": 133.304
+    },
+    {
+      "word": "and",
+      "start": 133.328,
+      "end": 133.513
+    },
+    {
+      "word": "I",
+      "start": 133.583,
+      "end": 133.606
+    },
+    {
+      "word": "look",
+      "start": 133.676,
+      "end": 133.85
+    },
+    {
+      "word": "forward",
+      "start": 133.897,
+      "end": 134.233
+    },
+    {
+      "word": "to",
+      "start": 134.28,
+      "end": 134.338
+    },
+    {
+      "word": "seeing",
+      "start": 134.419,
+      "end": 134.779
+    },
+    {
+      "word": "you",
+      "start": 134.849,
+      "end": 134.988
+    },
+    {
+      "word": "in",
+      "start": 135.104,
+      "end": 135.197
+    },
+    {
+      "word": "the",
+      "start": 135.243,
+      "end": 135.313
+    },
+    {
+      "word": "next",
+      "start": 135.371,
+      "end": 135.603
+    },
+    {
+      "word": "lesson.",
+      "start": 135.673,
+      "end": 136.137
+    }
+  ],
+  "chunks": 1,
+  "model": "eleven_multilingual_v2",
+  "temporary_voice": false,
+  "engine": "elevenlabs-cloned",
+  "voice": "account-clone"
+}

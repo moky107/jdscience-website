@@ -1,0 +1,164 @@
+1
+00:00:00,046 --> 00:00:02,763
+Hello and welcome back to J D Science.
+
+2
+00:00:03,042 --> 00:00:07,024
+In this lesson we use proton number to identify elements,
+
+3
+00:00:07,082 --> 00:00:10,786
+compare isotopes, and calculate relative atomic mass.
+
+4
+00:00:11,238 --> 00:00:15,058
+The number of protons decides which element an atom is.
+
+5
+00:00:15,232 --> 00:00:17,020
+Hydrogen has one proton.
+
+6
+00:00:17,299 --> 00:00:20,596
+A neutral hydrogen atom has one electron.
+
+7
+00:00:20,933 --> 00:00:24,625
+Helium has two protons, so its atomic number is two.
+
+8
+00:00:24,962 --> 00:00:28,851
+A common helium atom also has two neutrons, and a neutral
+
+9
+00:00:28,921 --> 00:00:32,601
+helium atom has two electrons, filling the first shell.
+
+10
+00:00:32,938 --> 00:00:35,956
+There are just over one hundred known elements.
+
+11
+00:00:36,293 --> 00:00:39,903
+Each has a one or two letter symbol, such as C
+
+12
+00:00:40,112 --> 00:00:44,164
+for carbon, N a for sodium, and F e for iron.
+
+13
+00:00:44,501 --> 00:00:48,402
+Isotopes are different forms of the same element.
+
+14
+00:00:48,553 --> 00:00:52,466
+They have the same number of protons, but a different number
+
+15
+00:00:52,547 --> 00:00:55,241
+of neutrons, so they have different masses.
+
+16
+00:00:55,763 --> 00:00:58,340
+Chemically they behave in the same way.
+
+17
+00:00:58,619 --> 00:01:01,754
+Carbon-twelve has six protons and six neutrons.
+
+18
+00:01:01,998 --> 00:01:05,481
+Carbon-thirteen has six protons and seven neutrons.
+
+19
+00:01:05,817 --> 00:01:07,593
+Carbon-thirteen is rarer.
+
+20
+00:01:07,872 --> 00:01:11,540
+The relative atomic mass of an element is the average mass
+
+21
+00:01:11,599 --> 00:01:15,441
+of its isotopes, taking into account how common each one is.
+
+22
+00:01:15,778 --> 00:01:19,400
+You add up each isotope mass times its abundance, then
+
+23
+00:01:19,470 --> 00:01:21,374
+divide by the total abundance.
+
+24
+00:01:21,897 --> 00:01:25,739
+If the abundances are percentages, you divide by one
+
+25
+00:01:25,797 --> 00:01:26,412
+hundred.
+
+26
+00:01:26,691 --> 00:01:27,678
+Here is copper.
+
+27
+00:01:28,073 --> 00:01:31,741
+Copper-sixty three has an abundance of sixty nine point two
+
+28
+00:01:31,823 --> 00:01:32,426
+percent.
+
+29
+00:01:32,821 --> 00:01:36,664
+Copper-sixty five has an abundance of thirty point eight percent.
+
+30
+00:01:37,279 --> 00:01:40,948
+Sixty nine point two times sixty three is four thousand three
+
+31
+00:01:40,994 --> 00:01:42,968
+hundred and fifty nine point six.
+
+32
+00:01:43,421 --> 00:01:47,113
+Thirty point eight times sixty five is two thousand and two.
+
+33
+00:01:47,566 --> 00:01:51,432
+Add them to get six thousand three hundred and sixty one point
+
+34
+00:01:51,513 --> 00:01:52,152
+six.
+
+35
+00:01:52,604 --> 00:01:56,482
+Divide by one hundred, and the relative atomic mass of copper
+
+36
+00:01:56,610 --> 00:02:00,243
+is sixty three point six, to one decimal place.
+
+37
+00:02:00,580 --> 00:02:04,899
+If this explanation has helped, please subscribe to J D Science
+
+38
+00:02:04,957 --> 00:02:09,021
+and visit j d science dot co dot u k for
+
+39
+00:02:09,102 --> 00:02:11,946
+further explanations and revision resources.
+
+40
+00:02:12,190 --> 00:02:15,197
+Thank you for watching, and I look forward to seeing you in
+
+41
+00:02:15,243 --> 00:02:16,137
+the next lesson.
+
