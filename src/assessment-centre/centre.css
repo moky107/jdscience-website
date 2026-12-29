@@ -399,3 +399,18 @@ h1 .acc-badge { font-size:13px; margin-left:6px; letter-spacing:0 }
 .acc-development-comment {line-height:1.75;font-size:16px;overflow-wrap:anywhere;margin:8px 0}
 .acc-feedback-pending {color:#805500;background:#fff2cf;padding:10px;border-radius:8px}
 @media print{.acc-development-comment{orphans:3;widows:3}}
+
+/* The original paper must not disappear when a learner answers. */
+.acc-paper-jumps {position:sticky;top:0;z-index:4}
+.acc-with-original .acc-paper {min-width:0}
+.acc-with-original .acc-back-to-paper {display:none}
+.acc-word-paper {position:relative;overflow:auto;padding:16px;min-width:0;flex:1;background:white}
+.acc-word-paper img {max-width:100%;height:auto;display:inline-block;vertical-align:middle}
+.acc-word-paper table {border-collapse:collapse;width:100%;table-layout:auto;margin:12px 0}
+.acc-word-paper td {border:1px solid #243746;padding:7px;vertical-align:top;overflow-wrap:anywhere}
+.acc-word-paper p {white-space:pre-wrap;margin:6px 0}
+@media(max-width:900px){
+  .acc-with-original .acc-paper {display:flex;height:62dvh;min-height:300px;scroll-margin-top:60px}
+  .acc-with-original .acc-answers {display:block;scroll-margin-top:60px}
+  .acc-with-original .acc-back-to-paper {display:inline-flex;margin:4px 0}
+}
