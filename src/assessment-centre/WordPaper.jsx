@@ -1,50 +1,86 @@
-import {pack,unpack} from './response.js';
-import React,{useEffect,useState} from 'react';
+import React,{useEffect,useState,useRef} from 'react';
 import {unzipSync,strFromU8} from 'fflate';
 
-export function matchParts(lines,questions) {
-  const labels=new Map(questions.map(q=>[q.question_number.toLowerCase(),q]));
-  const seen=new Set();
-  return lines.map(line=>{
-    const label=line.replace(/^q(?:uestion)?\s*(?=\d)/i,'').split(/\s/)[0].replace(/[.:]$/,'').toLowerCase();
-    const q=labels.get(label);
-    if(!q || seen.has(q.id))return {line};
-    seen.add(q.id);
-    return {line,q};
-  });
+const children=node=>Array.from(node?.children||[]);
+const first=(node,name)=>children(node).find(n=>n.localName===name);
+const descendants=(node,name)=>Array.from(node.getElementsByTagNameNS('*',name));
+const attr=(node,name)=>Array.from(node?.attributes||[]).find(a=>a.localName===name)?.value;
+const mediaType={png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',gif:'image/gif',webp:'image/webp'};
+function xml(bytes){const doc=new DOMParser().parseFromString(strFromU8(bytes),'application/xml');if(doc.getElementsByTagName('parsererror').length)throw Error('Invalid Word document');return doc;}
+
+// Render the uploaded document locally. Never send its private file URL to an external viewer.
+// Only internal raster images and known Word elements are rendered, never arbitrary HTML or scripts.
+export function readWordStructure(buffer, makeImage, urls=[]){
+  let total=0;
+  const archive=unzipSync(new Uint8Array(buffer),{filter:f=>{
+    const allowed=f.name==='word/document.xml'||f.name==='word/_rels/document.xml.rels'||(/^word\/media\/[\w .-]+$/i.test(f.name)&&mediaType[f.name.split('.').pop().toLowerCase()]);
+    if(!allowed)return false;
+    total+=f.originalSize;
+    if(f.originalSize>16000000||total>64000000)throw Error('Word paper is too large to display safely');
+    return true;
+  }});
+  if(!archive['word/document.xml'])throw Error('Word document is missing');
+  const doc=xml(archive['word/document.xml']);
+  const relationships=new Map();
+  if(archive['word/_rels/document.xml.rels']) for(const r of descendants(xml(archive['word/_rels/document.xml.rels']),'Relationship')){
+    if(attr(r,'TargetMode')==='External'||!String(attr(r,'Type')).endsWith('/image'))continue;
+    const target=String(attr(r,'Target')||'').replace(/^\/word\//,'');
+    if(/^media\/[\w .-]+$/i.test(target)&&archive['word/'+target])relationships.set(attr(r,'Id'),'word/'+target);
+  }
+  const images=new Map();let unsupported=false;
+  function picture(node,key){
+    const blip=descendants(node,'blip')[0], vml=descendants(node,'imagedata')[0];
+    const id=attr(blip,'embed')||attr(vml,'id');const file=relationships.get(id);
+    if(!file){unsupported=true;return null;}
+    if(!images.has(file)){const src=makeImage(archive[file],mediaType[file.split('.').pop().toLowerCase()]);images.set(file,src);urls.push(src);}
+    return <img key={key} src={images.get(file)} alt={attr(descendants(node,'docPr')[0],'descr')||'Diagram from question paper'}/>;
+  }
+  function render(node,key){
+    const content=()=>children(node).map((n,i)=>render(n,`${key}-${i}`));
+    switch(node.localName){
+      case 'p': return <p key={key}>{content()}</p>;
+      case 'r': {const props=first(node,'rPr');const style={fontWeight:first(props,'b')?'bold':undefined,fontStyle:first(props,'i')?'italic':undefined,verticalAlign:attr(first(props,'vertAlign'),'val')==='superscript'?'super':attr(first(props,'vertAlign'),'val')==='subscript'?'sub':undefined};return <span key={key} style={style}>{content()}</span>}
+      case 't': return node.textContent;
+      case 'tab': return '\t';
+      case 'br': return <br key={key}/>;
+      case 'drawing': case 'pict': return picture(node,key);
+      case 'tbl': return <table key={key}><tbody>{children(node).filter(n=>n.localName==='tr').map((n,i)=>render(n,`${key}-${i}`))}</tbody></table>;
+      case 'tr': return <tr key={key}>{children(node).filter(n=>n.localName==='tc').map((n,i)=>render(n,`${key}-${i}`))}</tr>;
+      case 'tc': {const span=Math.min(100,Math.max(1,Number(attr(first(first(node,'tcPr'),'gridSpan'),'val'))||1));return <td key={key} colSpan={span}>{content()}</td>}
+      case 'hyperlink': case 'sdt': case 'sdtContent': case 'smartTag': return <React.Fragment key={key}>{content()}</React.Fragment>;
+      case 'oMath': case 'oMathPara': case 'object': case 'AlternateContent': unsupported=true;return <React.Fragment key={key}>{descendants(node,'t').map(n=>n.textContent).join('')}</React.Fragment>;
+      default: return null;
+    }
+  }
+  const body=descendants(doc,'body')[0];if(!body)throw Error('Word document has no body');
+  const blocks=children(body).map((n,i)=>({key:i,element:render(n,`word-${i}`),text:descendants(n,'t').map(t=>t.textContent).join('')}));
+  return {blocks,unsupported};
 }
 
-export default function WordPaper({url,office,questions,answers,change,disabled}) {
-  const [lines,setLines]=useState(null);
-  const [original,setOriginal]=useState(false);
+export default function WordPaper({url,questions,selected}){
+  const [paper,setPaper]=useState(null),[error,setError]=useState('');
+  const scroll=useRef();
   useEffect(()=>{
-    let live=true;
-    fetch(url).then(r=>r.arrayBuffer()).then(buffer=>{
-      const name='word/document.xml';
-      const files=unzipSync(new Uint8Array(buffer),{filter:f=>f.name===name && f.originalSize<8000000});
-      const xml=new DOMParser().parseFromString(strFromU8(files[name]),'application/xml');
-      const text=Array.from(xml.getElementsByTagNameNS('*','p'),p=>
-        Array.from(p.getElementsByTagNameNS('*','t'),t=>t.textContent).join('').trim()).filter(Boolean);
-      if(live)setLines(text);
-    }).catch(()=>{if(live)setLines([])});
-    return ()=>{live=false};
+    let live=true;const urls=[];const abort=new AbortController();setPaper(null);setError('');
+    fetch(url,{signal:abort.signal}).then(r=>{if(!r.ok)throw Error('Unable to retrieve Word paper');return r.arrayBuffer()}).then(buffer=>{
+      if(!live)return;
+      setPaper(readWordStructure(buffer,(bytes,type)=>URL.createObjectURL(new Blob([bytes],{type})),urls));
+    }).catch(e=>{if(live)setError(e.message)});
+    return ()=>{live=false;abort.abort();urls.forEach(u=>URL.revokeObjectURL(u))};
   },[url]);
-  const parts=matchParts(lines || [],questions);
+  useEffect(()=>{
+    const q=questions.find(q=>q.id===selected);if(!q||!paper)return;
+    const label=String(q.question_number).replace(/\s+/g,'').toLowerCase();
+    const candidates=paper.blocks.filter(b=>b.text.trim().replace(/^q(?:uestion)?\s*(?=\d)/i,'').split(/\s/)[0].replace(/[.:]$/,'').toLowerCase()===label);
+    if(candidates.length===1){const target=scroll.current?.querySelector(`[data-block="${candidates[0].key}"]`);if(target)scroll.current.scrollTop=target.offsetTop;}
+  },[selected,paper]);
   return <>
-    <div className="paper-tools">
-      <button onClick={()=>setOriginal(!original)}>{original?'Show answer spaces':'Original with diagrams'}</button>
-    </div>
-    {original ? <iframe className="acc-paper-frame" title="Original Word paper" src={office}/> :
-      <div style={{overflow:'auto',padding:18}}>
-        {!lines ? 'Reading Word paper…' : !lines.length && 'No editable text detected.'}
-        {parts.map(({line,q},i)=><div key={i}>
-          <p>{line}</p>
-          {q && <label>Answer {q.question_number} · {q.marks_available} marks
-            <textarea rows={q.question_type==='extended'?7:3} disabled={disabled} maxLength={20000}
-              value={unpack(answers[q.id]).text} onChange={e=>change(q.id,pack(e.target.value,unpack(answers[q.id]).items))}/>
-          </label>}
-        </div>)}
-      </div>}
+    <div className="paper-tools"><strong>Original Word question paper</strong></div>
+    {error&&<p role="alert">{error}. Please ask your teacher for a PDF copy.</p>}
+    {!error&&!paper&&<p>Opening question paper…</p>}
+    {paper&&<div className="acc-word-paper" ref={scroll}>
+      {paper.unsupported&&<p role="alert">Some advanced Word drawing or equation objects cannot be displayed. Please ask your teacher for a PDF copy.</p>}
+      {paper.blocks.map(b=><div data-block={b.key} key={b.key}>{b.element}</div>)}
+    </div>}
   </>;
 }
-
