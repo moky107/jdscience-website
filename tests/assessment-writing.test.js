@@ -46,10 +46,14 @@ test('AI request embeds annotated paper, exact scheme and answer, validates retu
 import {markingProvider} from '../api/_lib/markingProvider.js';
 test('provider keys are scoped to the intended endpoint',()=>{
   const oidc={VERCEL_OIDC_TOKEN:'temporary',VERCEL_ENV:'production'};
-  assert.equal(markingProvider(oidc),null);
+  assert.deepEqual(markingProvider(oidc),{key:'temporary',gateway:true});
   assert.deepEqual(markingProvider({...oidc,VERCEL_ENV:'preview'}),{key:'temporary',gateway:true});
-  assert.deepEqual(markingProvider({...oidc,ASSESSMENT_AI_GATEWAY:'1'}),{key:'temporary',gateway:true});
+  assert.equal(markingProvider({VERCEL_ENV:'production'}),null);
+  assert.equal(markingProvider({...oidc,ASSESSMENT_AI_GATEWAY:'0'}),null);
+  assert.deepEqual(markingProvider({VERCEL_OIDC_TOKEN:'temporary',ASSESSMENT_AI_GATEWAY:'1'}),{key:'temporary',gateway:true});
   assert.deepEqual(markingProvider({...oidc,OPENAI_API_KEY:'direct',AI_GATEWAY_API_KEY:'gateway'}),{key:'direct',gateway:false});
+  assert.deepEqual(markingProvider({VERCEL:'1',VERCEL_ENV:'production'},{headers:{'x-vercel-oidc-token':'from-request'}}),{key:'from-request',gateway:true});
+  assert.equal(markingProvider({},{headers:{'x-vercel-oidc-token':'spoofed'}}),null);
 });
 
 test('gateway activation errors preserve the manual workflow and do not expose provider data',async()=>{
