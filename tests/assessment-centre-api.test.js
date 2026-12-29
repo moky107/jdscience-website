@@ -195,3 +195,36 @@ test('time limit: overdue work is auto-submitted on the next request', async () 
   assert.match(state.body.results_message, /after the assessment closes/);
 });
 
+
+test('every question-based assessment type shares marking and personalised developmental feedback', async () => {
+  const {feedbackNarrative,ASSESSMENT_TYPES}=await import('../src/assessment-centre/marking.js');
+  const {token}=(await call('signup',{method:'POST',body:{email:'alltypes@example.com',password:'longpassword',name:'Teacher'}})).body;
+  for(const [type] of ASSESSMENT_TYPES.filter(([t])=>t!=='assignment')){
+    const created=await call('create',{method:'POST',token,body:{type,title:`${type} feedback`,results_release:'immediately',start_time:iso(-60000),end_time:iso(3600000),questions:[
+      {question_number:'1',prompt:'Choose the correct answer',question_type:'mcq',expected_answer:'B',marks_available:1},
+      {question_number:'2',prompt:'Explain your answer',question_type:'extended',expected_answer:'protons; nucleus',marks_available:2}
+    ]}});
+    assert.equal(created.status,200,`${type}: ${JSON.stringify(created.body)}`);
+    const a=created.body.assessment;
+    const joined=await call('join',{method:'POST',body:{code:a.access_code,name:'Jamie Learner',agreed:true}});
+    assert.equal(joined.status,200,type);
+    const {submission_id:s,token:t}=joined.body;
+    const {questions}= (await call('sit',{query:{s,t}})).body;
+    const submitted=await call('submit',{method:'POST',body:{s,t,answers:{[questions[0].id]:'B',[questions[1].id]:'protons'}}});
+    assert.equal(submitted.status,200,type);
+    const summary=submitted.body.result.developmental_feedback;
+    assert.equal(summary.confirmed,1,type);
+    assert.equal(summary.pending,1,type);
+    assert.match(feedbackNarrative(summary,'Jamie Learner'),/^Jamie, /,type);
+    const teacherResults=(await call('results',{token,query:{id:a.id}})).body;
+    const pending=teacherResults.submissions[0].answers.find(x=>x.question_id===questions[1].id);
+    assert.equal(pending.flag_status,'amber',type);
+    const checked=await call('mark',{method:'POST',token,body:{answer_id:pending.id,decision:'set',mark:1,note:'Explain how proton number identifies an element.'}});
+    assert.equal(checked.status,200,type);
+    const result=(await call('sit',{query:{s,t}})).body.result;
+    assert.equal(result.developmental_feedback.pending,0,type);
+    assert.equal(result.developmental_feedback.confirmed,2,type);
+    assert.match(feedbackNarrative(result.developmental_feedback,'Jamie Learner'),/However, /,type);
+    assert.match(feedbackNarrative(result.developmental_feedback,'Jamie Learner'),/To improve further, /,type);
+  }
+});
