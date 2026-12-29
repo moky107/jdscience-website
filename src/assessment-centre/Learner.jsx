@@ -1,3 +1,4 @@
+import DevelopmentFeedback from './DevelopmentFeedback.jsx';
 import {AssignmentUpload} from './Assignment.jsx';
 import {choiceOptions} from './questionParts.js';
 import SketchPad,{SketchImage} from './SketchPad.jsx';
@@ -216,6 +217,7 @@ function Finished({ state, onRefresh, refreshing }) {
         <p className="acc-muted acc-small">You can close this page now.</p>
       </div>
       {result ? (
+        <>
         <div className="acc-card">
           <h2>Your results</h2>
           <div className="acc-summary acc-summary-left">
@@ -242,7 +244,10 @@ function Finished({ state, onRefresh, refreshing }) {
               </tbody>
             </table>
           </div>
+          <button type="button" onClick={onRefresh} disabled={refreshing}><RefreshCw size={15}/>{refreshing?'Checking…':'Refresh results and feedback'}</button>
         </div>
+        <DevelopmentFeedback summary={result.developmental_feedback} studentName={submission.student_name}/>
+        </>
       ) : (
         <div className="acc-card">
           <h2>Results</h2>
