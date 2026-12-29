@@ -7,9 +7,9 @@ import {
 } from 'lucide-react';
 import { call, formatDateTime } from './api.js';
 import { Link, Notice, SharePanel, StatusBadge, TopBar, useCentre } from './AssessmentCentre.jsx';
-import { markOf, needsReview, releaseLabel, typeLabel } from './marking.js';
+import { markOf, needsReview, releaseLabel, typeLabel, aiMarkDetails } from './marking.js';
 
-const FLAG_LABEL = { green: 'Correct', amber: 'Check', red: 'Incorrect' };
+const FLAG_LABEL = { green: 'Marked', amber: 'Needs review', red: 'No marks' };
 export const Flag = ({ value, reviewed }) => (
   <span className={`acc-flag acc-flag-${value || 'none'}`} title={FLAG_LABEL[value] || 'Not marked'}>
     <i aria-hidden="true" />{reviewed && value === 'amber' ? 'Checked' : FLAG_LABEL[value] || 'Not marked'}
@@ -18,7 +18,7 @@ export const Flag = ({ value, reviewed }) => (
 const STATUS = { in_progress: 'In progress', submitted: 'Submitted', auto_submitted: 'Submitted (time up)' };
 const fmt = n => (n == null ? '–' : Number.isInteger(Number(n)) ? String(n) : Number(n).toFixed(1));
 
-function AnswerReview({ question, answer, onSaved, suggestion }) {
+function AnswerReview({ question, answer, onSaved }) {
   const [unlocked, setUnlocked] = useState(false);
   const [mark, setMark] = useState(answer ? String(markOf(answer)) : '0');
   const [note, setNote] = useState(answer?.teacher_note || '');
@@ -29,6 +29,7 @@ function AnswerReview({ question, answer, onSaved, suggestion }) {
   const {text,items}=unpack(answer.student_answer);
   const locked = answer.flag_status !== 'amber' && !answer.teacher_reviewed && !unlocked;
   const awaiting = needsReview(answer);
+  const ai = aiMarkDetails(answer);
   async function send(body) {
     setBusy(true); setError('');
     try { onSaved(await call('mark', { method: 'POST', teacher: true, body: { answer_id: answer.id, unlocked, ...body } })); }
@@ -40,23 +41,19 @@ function AnswerReview({ question, answer, onSaved, suggestion }) {
       <div className="acc-review-head">
         <b>Question {question.question_number}</b>
         <Flag value={answer.flag_status} reviewed={answer.teacher_reviewed} />
-        <span className="acc-score">{fmt(markOf(answer))} / {fmt(question.marks_available)}</span>
+        <span className="acc-score">{answer.suggested_mark == null && !answer.teacher_reviewed ? 'Pending' : fmt(markOf(answer))} / {fmt(question.marks_available)}</span>
       </div>
       {question.prompt && <p className="acc-stem">{question.prompt}</p>}
       <div className="acc-review-cols">
         <div><small className="acc-eyebrow">Learner’s answer</small><blockquote>{[text,...items.map(a=>'Page '+a.p+': '+(a.d?'Drawing':a.t))].filter(Boolean).filter((t,i,l)=>l.indexOf(t)===i).join('\n') || <i className="acc-muted">No answer</i>}</blockquote></div>
         <div><small className="acc-eyebrow">Mark scheme</small><blockquote className="acc-scheme">{question.expected_answer || <i className="acc-muted">No expected answer entered</i>}</blockquote></div>
       </div>
-      {suggestion && <div className="acc-card">
-        <b>AI suggestion · {suggestion.mark ?? 'Manual review'} / {question.marks_available}</b>
-        <p>{suggestion.evidence}</p>
-        <p>Suggested feedback · {suggestion.feedback}</p>
-        {suggestion.mark!==null && !answer.teacher_reviewed &&
-          <button disabled={busy} onClick={()=>send({decision:'set',unlocked:true,mark:suggestion.mark,note:note || suggestion.feedback})}>
-            {note ? 'Apply AI mark and keep my feedback' : 'Apply AI mark and feedback'}
-          </button>}
-      </div>}
-      {answer.ai_reasoning && <p className="acc-reason">{answer.ai_reasoning}</p>}
+      {ai ? <div className="acc-card acc-ai-evidence">
+        <b>AI marking · {ai.confidence} confidence</b>
+        {ai.reason && <p>{ai.reason}</p>}
+        <p>{ai.evidence}</p>
+        <p>Feedback · {ai.feedback}</p>
+      </div> : answer.ai_reasoning && <p className="acc-reason">{answer.ai_reasoning}</p>}
       <div className="acc-review-actions no-print">
         {locked ? (
           <>
@@ -65,7 +62,7 @@ function AnswerReview({ question, answer, onSaved, suggestion }) {
           </>
         ) : (
           <>
-            {awaiting && <button type="button" className="primary" disabled={busy} onClick={() => send({ decision: 'accept' })}>Accept suggested mark ({fmt(answer.suggested_mark)})</button>}
+            {awaiting && answer.suggested_mark != null && <button type="button" className="primary" disabled={busy} onClick={() => send({ decision: 'accept' })}>Accept suggested mark ({fmt(answer.suggested_mark)})</button>}
             <label className="acc-inline-label">Mark
               <input type="number" min={0} max={question.marks_available} step="0.5" value={mark} onChange={e => setMark(e.target.value)} />
               <span>/ {fmt(question.marks_available)}</span>
@@ -84,18 +81,17 @@ function AnswerReview({ question, answer, onSaved, suggestion }) {
   );
 }
 
-function LearnerReport({ data, submission, onSaved, onClose, onStep }) {
+function LearnerReport({ data, submission, onSaved, onClose, onStep, refresh }) {
   const [paper,setPaper]=useState('');
-  const [suggestions,setSuggestions]=useState([]);
   const [working,setWorking]=useState(false);
   const [error,setError]=useState('');
   const id=data.assessment.id;
   async function suggest(){
-    if(!window.confirm('Send the paper, scheme and this learner’s answers to OpenAI' + (data.markingGateway ? ' via Vercel AI Gateway' : '') + ' for marking? Confirm that you have permission. Review suggestions before applying them.'))return;
+    if(!window.confirm('Send the paper, scheme and this learner’s answers to OpenAI' + (data.markingGateway ? ' via Vercel AI Gateway' : '') + ' for marking? Confirm that you have permission. Clear marks will be saved automatically; uncertain marks will be flagged amber for review.'))return;
     setWorking(true); setError('');
     try {
-      const out=await call('suggest-marks',{method:'POST',teacher:true,body:{id,submission_id:submission.id,consent:true}});
-      setSuggestions(out.suggestions);
+      await call('suggest-marks',{method:'POST',teacher:true,body:{id,submission_id:submission.id,consent:true}});
+      await refresh();
     } catch(e){setError(e.message)}
     finally {setWorking(false)}
   }
@@ -138,7 +134,7 @@ function LearnerReport({ data, submission, onSaved, onClose, onStep }) {
       {flagged > 0 && <Notice tone="warn"><TriangleAlert size={15} /> {flagged} answer{flagged === 1 ? '' : 's'} flagged amber need{flagged === 1 ? 's' : ''} your decision. The total includes the suggested marks until you decide.</Notice>}
       {submission.status === 'in_progress' && <Notice>This learner has not submitted yet.</Notice>}
       {data.questions.map(q => (
-        <AnswerReview suggestion={suggestions.find(r=>r.id===q.id)} key={q.id} question={q} answer={byQuestion.get(q.id)} onSaved={onSaved} />
+        <AnswerReview key={q.id} question={q} answer={byQuestion.get(q.id)} onSaved={onSaved} />
       ))}
     </div>
   );
@@ -173,6 +169,7 @@ export default function Results({ id }) {
       ...d,
       submissions: d.submissions.map(s => (s.id !== submission.id ? s : { ...s, ...submission, answers: s.answers.map(a => (a.id === answer.id ? answer : a)) })),
     }));
+    load();
   }
   const step = dir => {
     const list = data.submissions;
@@ -233,7 +230,7 @@ export default function Results({ id }) {
         <div className={stats.awaiting_review ? 'acc-stat-warn' : ''}><b>{stats.awaiting_review}</b><span>Answers to review</span></div>
       </div>
 
-      {current && <LearnerReport key={current.id} data={data} submission={current} onSaved={saved} onClose={() => setSelected(null)} onStep={step} />}
+      {current && <LearnerReport key={current.id} data={data} submission={current} onSaved={saved} refresh={load} onClose={() => setSelected(null)} onStep={step} />}
 
       <div className="acc-card no-print">
         <div className="acc-line"><h2><Users size={18} /> Learners</h2>
