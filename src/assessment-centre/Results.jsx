@@ -1,3 +1,4 @@
+import DevelopmentFeedback from './DevelopmentFeedback.jsx';
 import {AssignmentResults} from './Assignment.jsx';
 import {SketchImage} from './SketchPad.jsx';
 import Paper from './Paper.jsx';
@@ -8,7 +9,7 @@ import {
 } from 'lucide-react';
 import { call, formatDateTime } from './api.js';
 import { Link, Notice, SharePanel, StatusBadge, TopBar, useCentre } from './AssessmentCentre.jsx';
-import { markOf, needsReview, releaseLabel, typeLabel, aiMarkDetails } from './marking.js';
+import { markOf, needsReview, releaseLabel, typeLabel, aiMarkDetails, developmentSummary } from './marking.js';
 
 const FLAG_LABEL = { green: 'Marked', amber: 'Needs review', red: 'No marks' };
 export const Flag = ({ value, reviewed }) => (
@@ -55,6 +56,9 @@ function AnswerReview({ question, answer, onSaved }) {
         <p>{ai.evidence}</p>
         {!!ai.sources?.length&&<details><summary>Online reference sources (not an official scheme)</summary><ul>{ai.sources.filter(url=>typeof url==='string'&&url.startsWith('https://')).map(url=><li key={url}><a href={url} target="_blank" rel="noreferrer">{url}</a></li>)}</ul></details>}
         <p>Feedback · {ai.feedback}</p>
+        {ai.strength&&<p><b>Strength:</b> {ai.strength}</p>}
+        {ai.improvement&&<p><b>Improve:</b> {ai.improvement}</p>}
+        {ai.next_step&&<p><b>Next step:</b> {ai.next_step}</p>}
       </div> : answer.ai_reasoning && <p className="acc-reason">{answer.ai_reasoning}</p>}
       <div className="acc-review-actions no-print">
         {locked ? (
@@ -136,6 +140,7 @@ function LearnerReport({ data, submission, onSaved, onClose, onStep, refresh }) 
         answers={Object.fromEntries(submission.answers.map(a=>[a.question_id,a.student_answer]))}/></div>}
       {flagged > 0 && <Notice tone="warn"><TriangleAlert size={15} /> {flagged} answer{flagged === 1 ? '' : 's'} flagged amber need{flagged === 1 ? 's' : ''} your decision. The total includes the suggested marks until you decide.</Notice>}
       {submission.status === 'in_progress' && <Notice>This learner has not submitted yet.</Notice>}
+      {submission.status!=='in_progress'&&<DevelopmentFeedback summary={developmentSummary(data.questions,submission.answers)} studentName={submission.student_name} teacher/>}
       {submission.status!=='in_progress' && data.questions.map(q => (
         <AnswerReview key={q.id} question={q} answer={byQuestion.get(q.id)} onSaved={onSaved} />
       ))}
