@@ -2,20 +2,35 @@ import React, {useEffect,useRef,useState} from 'react';
 import {getDocument,GlobalWorkerOptions} from 'pdfjs-dist';
 import worker from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import {pack,unpack} from './response.js';
+import {pdfPageText} from './readPaper.js';
+import {questionPageHints} from './questionParts.js';
 GlobalWorkerOptions.workerSrc = worker;
 
 export default function PaperWriter({url,questions,answers,change,disabled,selected,onSelect,reload}) {
   const [pdf,setPdf]=useState(null), [page,setPage]=useState(1), [zoom,setZoom]=useState(1);
   const [mode,setMode]=useState('Scroll'), [error,setError]=useState(''), [ready,setReady]=useState(false);
   const [draft,setDraft]=useState(null);
+  const [pageHints,setPageHints]=useState({});
   const canvas=useRef(), stroke=useRef();
   const id=selected || questions[0]?.id;
   const editable=change && !disabled;
-  useEffect(()=>{const target=questions.find(q=>q.id===id)?.area?.page;if(pdf&&target&&target<=pdf.numPages)setPage(target)},[id,pdf]);
+  useEffect(()=>{const target=questions.find(q=>q.id===id)?.area?.page||pageHints[id];if(pdf&&target&&target<=pdf.numPages)setPage(target)},[id,pdf,pageHints]);
+  useEffect(()=>{
+    if(!pdf)return;
+    let live=true;
+    (async()=>{
+      const pages=[];
+      for(let i=1;i<=pdf.numPages&&live;i++){
+        try{pages.push(await pdfPageText(await pdf.getPage(i)))}catch{pages.push('')}
+      }
+      if(live)setPageHints(questionPageHints(pages,questions));
+    })();
+    return ()=>{live=false};
+  },[pdf,questions]);
   useEffect(()=>{
     const task=getDocument({url,isEvalSupported:false});
     let live=true;
-    setError(''); setPdf(null);
+    setError(''); setPdf(null); setPage(1); setPageHints({});
     task.promise.then(doc=>{if(live)setPdf(doc)}).catch(()=>{if(live)setError('Unable to open this PDF.')});
     return ()=>{live=false; task.destroy()};
   },[url]);
@@ -66,6 +81,8 @@ export default function PaperWriter({url,questions,answers,change,disabled,selec
     if(d.length===2)d.push(...d);
     save([...items,{p:page,d}]); stroke.current=null; setDraft(null);
   }
+  const scroll=useRef();
+  useEffect(()=>{if(scroll.current)scroll.current.scrollTop=0},[page]);
   const undo=items.findLastIndex(a=>!a.s&&a.p===page);
   return <>
     <div className="paper-tools">
@@ -83,16 +100,16 @@ export default function PaperWriter({url,questions,answers,change,disabled,selec
     </div>
     {error && <div role="alert">{error} {reload && <button onClick={reload}>Reload paper</button>}</div>}
     {!ready && !error && <span>Opening paper…</span>}
-    <div style={{overflow:'auto',flex:1,minHeight:0}}>
+    <div ref={scroll} style={{overflow:'auto',flex:1,minHeight:0}}>
       <div className="paper-page" style={{width:zoom*100+'%',visibility:ready?'visible':'hidden'}}>
-        <canvas ref={canvas} style={{width:'100%',display:'block'}}/>
+        <canvas ref={canvas} role="img" aria-label={`Original question paper, page ${page}`} style={{width:'100%',display:'block'}}/>
         <svg style={{position:'absolute',inset:0,width:'100%',height:'100%',touchAction:mode==='Scroll'?'auto':'none',cursor:mode==='Scroll'?'auto':'crosshair'}}
           viewBox="0 0 1000 1000" preserveAspectRatio="none" onPointerDown={start} onPointerMove={move} onPointerUp={end} onPointerCancel={end}>
           {questions.map(q=>unpack(answers[q.id]).items.map((a,i)=>!a.s && a.p===page && a.d &&
             <polyline key={q.id+i} points={a.d.join(' ')} fill="none" stroke={q.id===id?'#0047b3':'#183658'} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>))}
           {draft && <polyline points={draft.join(' ')} fill="none" stroke="#0047b3" strokeWidth="2"/>}
         </svg>
-        {questions.filter(q=>q.area?.page===page).map(q=>{
+        {mode!=='Scroll'&&questions.filter(q=>q.area?.page===page).map(q=>{
           const {x,y,w,h}=q.area;
           const response=unpack(answers[q.id]);
           return <textarea key={q.id} aria-label={'Answer '+q.question_number} placeholder={'Q'+q.question_number}
