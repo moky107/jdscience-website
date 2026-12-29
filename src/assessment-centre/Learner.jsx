@@ -161,6 +161,14 @@ function PaperViewer({ assessment, paper, onReload, ...writer }) {
   );
 }
 
+function LazyOriginal({active,children}){
+  const ref=useRef(null);const [near,setNear]=useState(false),[height,setHeight]=useState(0);
+  const visible=active||near;
+  useEffect(()=>{const el=ref.current;if(!el)return;if(typeof IntersectionObserver==='undefined'){setNear(true);return;}const observer=new IntersectionObserver(([entry])=>setNear(entry.isIntersecting),{rootMargin:'450px 0px'});observer.observe(el);return()=>observer.disconnect()},[]);
+  useEffect(()=>{if(!visible||!ref.current||typeof ResizeObserver==='undefined')return;const observer=new ResizeObserver(([entry])=>{if(entry.contentRect.height>0)setHeight(entry.contentRect.height)});observer.observe(ref.current);return()=>observer.disconnect()},[visible]);
+  return <div ref={ref} className="acc-lazy-original" style={!visible?{minHeight:height||120}:undefined}>{visible?children:<span className="acc-muted">Original question material</span>}</div>;
+}
+
 function AnswerBox({ question, value, onChange, disabled, original }) {
   const id = `acc-q-${question.id}`;
   const [extraOptions,setExtraOptions]=useState(false);
@@ -168,7 +176,7 @@ function AnswerBox({ question, value, onChange, disabled, original }) {
   const isMCQ=question.question_type==='mcq';
   const multiple=/\b(?:choose|select|tick|identify)\s+(?:any\s+)?(?:two|three|four|2|3|4|all)\b/i.test(question.prompt||'');
   const prompt=isMCQ&&choices.length?String(question.prompt).split(/\r?\n/).filter(l=>!choices.some(c=>l.trim().match(new RegExp('^'+c.letter+'(?:[.):]|\\s)')))).join('\n'):question.prompt;
-  const label = <><label htmlFor={id} className="acc-answer-label"><b>Question {question.question_number}</b><span>{plural(Number(question.marks_available) || 0, 'mark')}</span></label>
+  const label = <><label htmlFor={id} className="acc-answer-label" tabIndex={-1}><b>Question {question.question_number}</b><span>{plural(Number(question.marks_available) || 0, 'mark')}</span></label>
     {original}
     {prompt && <p style={{whiteSpace:'pre-wrap', overflowWrap:'anywhere'}}>{prompt}</p>}</>;
   if (isMCQ) {
@@ -225,6 +233,8 @@ function Finished({ state, onRefresh, refreshing }) {
             <div><b>{result.percentage == null ? '–' : `${fmt(result.percentage)}%`}</b><span>Score</span></div>
             {result.grade && <div><b>{result.grade}</b><span>Grade</span></div>}
           </div>
+          {submission.auto_mark_status==='processing'&&<Notice>AI marking is in progress. Refresh results shortly.</Notice>}
+          {submission.auto_mark_status==='failed'&&<Notice tone="warn">AI marking could not finish. Automatic checks are saved; your teacher can review the remaining answers.</Notice>}
           {result.provisional && <Notice tone="warn">Some of your answers are still being checked by your teacher, so these results may change.</Notice>}
           <div className="acc-table-wrap">
             <table className="acc-table">
@@ -274,10 +284,13 @@ export function Sit({ id }) {
   const [submitError, setSubmitError] = useState('');
   const [refreshing, setRefreshing] = useState(false);
   const [selected,setSelected]=useState('');
-  const [drawOpen,setDrawOpen]=useState(false);
+  const [openDrawings,setOpenDrawings]=useState({});
+  const cardRefs=useRef(new Map());
+  const scrollFrame=useRef(0);
   const offset = useRef(0);
   const dirty = useRef(false);
   const saving = useRef(false);
+  const saveTask=useRef(null);
   const submitting = useRef(false);
   const hiddenCount = useRef(0);
   const [warning, setWarning] = useState('');
@@ -320,14 +333,18 @@ export function Sit({ id }) {
 
   function setAnswer(questionId, value) {
     if (value.length>20000) return setWarning('This answer is full. Shorten the text or undo a drawing.');
-    setSelected(questionId);
     latest.current = { ...latest.current, [questionId]: value };
     setAnswers(latest.current);
     dirty.current = true;
     writeDraft(latest.current);
   }
 
-  async function save() {
+  function save(){
+    if(saveTask.current)return saveTask.current;
+    if(!dirty.current||submitting.current)return Promise.resolve();
+    const task=saveNow().finally(()=>{if(saveTask.current===task)saveTask.current=null});saveTask.current=task;return task;
+  }
+  async function saveNow() {
     if (!dirty.current || saving.current || submitting.current) return;
     saving.current = true;
     dirty.current = false;
@@ -355,6 +372,8 @@ export function Sit({ id }) {
     submitting.current = true;
     setPhase(auto ? 'auto' : 'manual');
     setSubmitError('');
+    // Never race a stale autosave against the final submission snapshot.
+    if(saveTask.current)await saveTask.current;
     for (let attempt = 0; attempt < (auto ? 6 : 1); attempt++) {
       try {
         const data = await call('submit', { method: 'POST', body: { s: id, t: token, tab_exits: hiddenCount.current, answers: latest.current, auto } });
@@ -438,20 +457,23 @@ export function Sit({ id }) {
   const answered = questions.filter(q => hasWork(answers[q.id])).length;
   const activeIndex=Math.max(0,questions.findIndex(q=>q.id===selected));
   const activeQuestion=questions[activeIndex];
-  const activeResponse=unpack(answers[activeQuestion?.id]);
   const inlinePdf=!!assessment.paper_name&&/\.pdf$/i.test(assessment.paper_name);
   const inlineWord=!!assessment.paper_name&&/\.docx$/i.test(assessment.paper_name);
   const inlineImage=!!assessment.paper_name&&/\.(png|jpe?g|gif|webp)$/i.test(assessment.paper_name);
   const inline=inlinePdf||inlineWord||inlineImage;
   const showFull=!!assessment.paper_name&&(!inline||fullPaper);
   function navigate(i) {
-    const target=questions[i];
-    if(!target)return;
-    setSelected(target.id);setDrawOpen(false);
-    if (assessment.paper_name) document.querySelector('.acc-exam-nav')?.scrollIntoView({block:'start'});
+    const target=questions[i];if(!target)return;
+    setSelected(target.id);
     saveRef.current();
-    document.querySelector('.acc-answers')?.scrollTo({top:0});
+    cancelAnimationFrame(scrollFrame.current);
+    scrollFrame.current=requestAnimationFrame(()=>{
+      const card=cardRefs.current.get(target.id);
+      card?.scrollIntoView({block:'start',behavior:'auto'});
+      card?.querySelector('.acc-answer-label')?.focus({preventScroll:true});
+    });
   }
+  function nextFrom(i){if(i<questions.length-1)navigate(i+1);else submit(false);}
   const untimed = remaining > 7 * 86400_000;
   const timerTone = remaining <= 60_000 ? ' acc-timer-danger' : remaining <= 300_000 ? ' acc-timer-warn' : '';
   const saveText = {
@@ -474,42 +496,49 @@ export function Sit({ id }) {
           {untimed ? <span>Due {formatDateTime(submission.deadline)}</span> : <><span className="acc-sr">Time remaining </span>{remainingLabel(remaining)}</>}
         </div>
         <span className={`acc-save acc-save-${saveInfo.status}`} aria-live="polite"><Save size={14} />{saveText}</span>
-        <button className="primary" onClick={() => submit(false)} disabled={!!phase}><Send size={16} />{phase ? 'Submitting…' : 'Submit'}</button>
+        <button className="primary" onClick={() => submit(false)} disabled={!!phase}><Send size={16} />{phase ? (assessment.auto_ai_marking?'Submitting and marking…':'Submitting…') : 'Submit'}</button>
       </div>
       {!untimed && remaining <= 300_000 && remaining > 0 && (
         <Notice tone="warn"><TriangleAlert size={15} /> {remaining <= 60_000 ? 'Less than one minute left.' : 'Five minutes left.'} Your answers will be submitted automatically when the time runs out.</Notice>
       )}
       {phase === 'auto' && <Notice tone="info">The time is up. Submitting your answers…</Notice>}
       <Notice tone="error">{submitError || error}</Notice>
-      <div className="acc-exam-nav">
-        <button type="button" disabled={activeIndex===0} onClick={()=>navigate(activeIndex-1)}><ArrowLeft size={17}/>Previous</button>
+      <nav className="acc-exam-nav" aria-label="Question navigation">
+        <button type="button" disabled={!!phase||activeIndex===0} onClick={()=>navigate(activeIndex-1)}><ArrowLeft size={17}/>Previous</button>
         <label className="acc-question-select"><span>Question {activeIndex+1} of {questions.length}</span>
           <select aria-label="Go to question" value={activeQuestion?.id||''} onChange={e=>navigate(questions.findIndex(q=>q.id===e.target.value))}>
             {questions.map(q=><option key={q.id} value={q.id}>Q{q.question_number}{hasWork(answers[q.id])?' ✓ Answered':' · Not answered'}</option>)}
           </select>
         </label>
-        <button type="button" disabled={activeIndex===questions.length-1} onClick={()=>navigate(activeIndex+1)}>Next<ArrowRight size={17}/></button>
-      </div>
+        <button type="button" disabled={!!phase||activeIndex===questions.length-1} onClick={()=>navigate(activeIndex+1)}>Next<ArrowRight size={17}/></button>
+      </nav>
       {showFull && <div className="acc-pane-tabs acc-paper-jumps">
         <button type="button" onClick={()=>document.getElementById('acc-original-paper')?.scrollIntoView({block:'start'})}>Original question paper</button>
         <button type="button" onClick={()=>document.getElementById('acc-question-answer')?.scrollIntoView({block:'start'})}>Answer question</button>
       </div>}
       <div className={`acc-sit-panes ${showFull?'acc-with-original':'acc-booklet'}`}>
         {showFull && <div id="acc-original-paper" className="acc-paper" role="region" aria-label="Original question paper" onBlur={()=>saveRef.current()} onPaste={blockTransfer} onDrop={blockTransfer}>
-          <PaperViewer assessment={assessment} paper={paper} onReload={loadPaper} {...{questions,answers,selected:activeQuestion?.id,onSelect:setSelected,change:setAnswer,disabled:!!phase}} />
+          <PaperViewer assessment={assessment} paper={paper} onReload={loadPaper} {...{questions,answers,selected:activeQuestion?.id,onSelect:qid=>navigate(questions.findIndex(q=>q.id===qid)),change:setAnswer,disabled:!!phase}} />
         </div>}
-        <form id="acc-question-answer" onPaste={blockTransfer} onDrop={blockTransfer} className="acc-answers" onSubmit={e=>{e.preventDefault();submit(false)}} onBlur={()=>saveRef.current()}>
+        <form id="acc-question-answer" onPaste={blockTransfer} onDrop={blockTransfer} className="acc-answers acc-continuous-booklet" onSubmit={e=>{e.preventDefault();}} onBlur={()=>saveRef.current()}>
           {warning&&<Notice tone="warn">{warning}<button type="button" onClick={()=>setWarning('')}>Dismiss</button></Notice>}
-          {activeQuestion ? <>
+          {questions.length>0 ? <>
             {inline&&<button type="button" onClick={()=>{setFullPaper(v=>!v);if(!fullPaper)setTimeout(()=>document.getElementById('acc-original-paper')?.scrollIntoView({block:'start'}),100)}}>{fullPaper?'Close full paper':'Open full paper / write on paper'}</button>}
-            <AnswerBox key={activeQuestion.id} question={activeQuestion} original={paper?.error?<Notice tone="error">{paper.error}<button type="button" onClick={loadPaper}>Reload question paper</button></Notice>:inlinePdf?<QuestionSource pdf={pdfSource} question={activeQuestion}/>:inlineWord&&paper?.url?<div className="acc-inline-word"><WordPaper url={paper.url} questions={questions} selected={activeQuestion.id}/></div>:inlineImage&&paper?.url?<img className="acc-inline-paper-image" src={paper.url} alt="Original question paper"/>:null} value={activeResponse.text} disabled={!!phase} onChange={v=>setAnswer(activeQuestion.id,pack(v,activeResponse.items))}/>
-            {activeQuestion.question_type!=='mcq'&&<div className="acc-drawing-section">
-              <button type="button" aria-expanded={drawOpen} onClick={()=>setDrawOpen(v=>!v)}>{drawOpen?'Hide drawing space':'Draw / show working'}</button>
-              {drawOpen?<SketchPad key={activeQuestion.id} question={activeQuestion} text={activeResponse.text} items={activeResponse.items} disabled={!!phase} change={v=>setAnswer(activeQuestion.id,v)}/>:<SketchImage items={activeResponse.items}/>}
-            </div>}
-            <div className="acc-answers-end">
-              {activeIndex<questions.length-1?<button type="button" className="primary" onClick={()=>navigate(activeIndex+1)}>Next question <ArrowRight size={17}/></button>:<button type="button" className="primary" onClick={()=>submit(false)} disabled={!!phase}><Send size={17}/>Submit assessment</button>}
-            </div>
+            {questions.map((question,i)=>{
+              const response=unpack(answers[question.id]);const drawOpen=!!openDrawings[question.id];
+              const original=paper?.error?<Notice tone="error">{paper.error}<button type="button" onClick={loadPaper}>Reload question paper</button></Notice>:inlinePdf?<LazyOriginal active={question.id===activeQuestion?.id}><QuestionSource pdf={pdfSource} question={question}/></LazyOriginal>:inlineWord&&paper?.url?<LazyOriginal active={question.id===activeQuestion?.id}><div className="acc-inline-word"><WordPaper url={paper.url} questions={questions} selected={question.id}/></div></LazyOriginal>:inlineImage&&paper?.url?<img loading="lazy" className="acc-inline-paper-image" src={paper.url} alt="Original question paper"/>:null;
+              return <section key={question.id} ref={el=>{if(el)cardRefs.current.set(question.id,el);else cardRefs.current.delete(question.id)}} className="acc-question-card" aria-label={`Question ${question.question_number}`} tabIndex={-1} onFocusCapture={()=>{setSelected(question.id);}}>
+                <AnswerBox question={question} original={original} value={response.text} disabled={!!phase} onChange={v=>setAnswer(question.id,pack(v,response.items))}/>
+                {question.question_type!=='mcq'&&<div className="acc-drawing-section">
+                  <button type="button" aria-expanded={drawOpen} onClick={()=>setOpenDrawings(v=>({...v,[question.id]:!drawOpen}))}>{drawOpen?'Hide drawing space':'Draw / show working'}</button>
+                  {drawOpen?<SketchPad question={question} text={response.text} items={response.items} disabled={!!phase} change={v=>setAnswer(question.id,v)}/>:<SketchImage items={response.items}/>}
+                </div>}
+                <div className="acc-answers-end">
+                  {i>0&&<button type="button" onClick={()=>navigate(i-1)} disabled={!!phase}>Previous question</button>}
+                  <button type="button" className="primary" disabled={!!phase} onClick={()=>nextFrom(i)}>{i===questions.length-1?<><Send size={17}/>Submit assessment</>:<>Next question <ArrowRight size={17}/></>}</button>
+                </div>
+              </section>;
+            })}
           </>:<Notice tone="warn">No answer questions were configured. Please tell your teacher before submitting.</Notice>}
         </form>
       </div>

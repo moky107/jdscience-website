@@ -231,3 +231,24 @@ test('every question-based assessment type shares marking and personalised devel
     assert.match(feedbackNarrative(result.developmental_feedback,'Jamie Learner'),/To improve further, /,type);
   }
 });
+
+test('authorised automatic AI marking runs once after submission and retains provisional results on failure',async()=>{
+  const {token}= (await call('signup',{method:'POST',body:{email:'auto-mark@example.test',password:'longpassword',name:'Auto Teacher'}})).body;
+  const oldKey=process.env.OPENAI_API_KEY,oldFetch=globalThis.fetch;let requests=0,failProvider=false;
+  try{
+    process.env.OPENAI_API_KEY='test-only';
+    globalThis.fetch=async(url,options)=>{assert.equal(url,'https://api.openai.com/v1/responses');assert.ok(!options.body.includes('Synthetic Auto Learner'));requests++;
+      if(failProvider)throw Error('Synthetic provider failure');
+      const results=[{label:'1',mark:1,confidence:'high',feedback:'Correct',evidence:'Option B',review_reason:'',strength:'You selected the correct option.',improvement:null,next_step:null,topic:'Atomic number'},{label:'2',mark:1,confidence:'low',feedback:'Review explanation',evidence:'Some evidence',review_reason:'Unclear explanation',strength:null,improvement:null,next_step:null,topic:'Atomic number'}];
+      return {ok:true,json:async()=>({status:'completed',output:[{content:[{type:'output_text',text:JSON.stringify({results})}]}]})};};
+    const paper=(await call('upload',{method:'POST',token,query:{name:'auto.pdf',type:'application/pdf'},raw:Buffer.from('%PDF synthetic')})).body;
+    const scheme=(await call('upload',{method:'POST',token,query:{name:'auto-scheme.pdf',type:'application/pdf'},raw:Buffer.from('%PDF synthetic criteria')})).body;
+    const setup={type:'exam',title:'Auto marking exam',results_release:'immediately',start_time:iso(-60000),end_time:iso(3600000),auto_ai_marking:true,paper:{key:paper.key,name:'auto.pdf',type:'application/pdf'},mark_scheme:{key:scheme.key,name:'auto-scheme.pdf',type:'application/pdf'},questions:[{question_number:'1',question_type:'mcq',expected_answer:'B',marks_available:1},{question_number:'2',question_type:'extended',expected_answer:'protons; nucleus',marks_available:2}]};
+    assert.equal((await call('create',{method:'POST',token,body:setup})).status,400,'explicit consent required');
+    const create=await call('create',{method:'POST',token,body:{...setup,ai_consent:true}});assert.equal(create.status,200,JSON.stringify(create.body));
+    async function complete(){const {submission_id:s,token:t}= (await call('join',{method:'POST',body:{code:create.body.assessment.access_code,name:'Synthetic Auto Learner',agreed:true}})).body;const {questions,result}= (await call('sit',{query:{s,t}})).body;assert.equal(result,null);const submitted=await call('submit',{method:'POST',body:{s,t,answers:{[questions[0].id]:'B',[questions[1].id]:'protons'}}});assert.equal(submitted.status,200,JSON.stringify(submitted.body));return {s,t,data:submitted.body,questions};}
+    const first=await complete();assert.equal(first.data.submission.auto_mark_status,'done');assert.equal(first.data.result.total,2);assert.equal(first.data.result.marks[first.questions[1].id].flag,'amber');assert.equal(requests,1);
+    await call('submit',{method:'POST',body:{s:first.s,t:first.t,answers:{}}});await call('sit',{query:{s:first.s,t:first.t}});assert.equal(requests,1,'AI did not run twice');
+    failProvider=true;const second=await complete();assert.equal(second.data.submission.status,'submitted');assert.equal(second.data.submission.auto_mark_status,'failed');assert.equal(second.data.result.total,2);assert.equal(second.data.result.provisional,true);assert.equal(requests,2);
+  }finally{globalThis.fetch=oldFetch;if(oldKey===undefined)delete process.env.OPENAI_API_KEY;else process.env.OPENAI_API_KEY=oldKey;}
+});
