@@ -1,4 +1,4 @@
-import {unpack} from './response.js';
+import {unpack,hasWork} from './response.js';
 // Shared by the browser and the serverless API. No DOM or Node-only APIs here.
 
 export const ASSESSMENT_TYPES = [
@@ -203,6 +203,131 @@ export function gradeFor(percentage, boundaries) {
 export const markOf = a => (a?.final_mark ?? a?.suggested_mark ?? 0);
 export const needsReview = a => a?.flag_status === 'amber' && !a?.teacher_reviewed;
 
+// Store structured AI evidence in the existing reasoning field, without changing the database schema.
+const AI_PREFIX = 'AI_MARK_V1:';
+export function aiMarkDetails(answer) {
+  const raw = answer?.ai_reasoning;
+  if (typeof raw !== 'string' || !raw.startsWith(AI_PREFIX)) return null;
+  try { return JSON.parse(raw.slice(AI_PREFIX.length)); } catch { return null; }
+}
+export function aiMarkPatch(question, answer, suggestion) {
+  let confidence = suggestion.confidence;
+  let reason = suggestion.review_reason || '';
+  if (suggestion.mark === null || !['high','medium','low'].includes(confidence)) confidence = 'low';
+  // Objective rule and AI disagreements must be checked, not silently resolved.
+  const rule = markAnswer(question, answer.student_answer);
+  if (['mcq','numerical'].includes(question.question_type) && rule.flag_status !== 'amber' && rule.suggested_mark !== suggestion.mark) {
+    confidence = 'low';
+    reason = [reason, 'AI and automatic answer checks disagree.'].filter(Boolean).join(' ');
+  }
+  const flag_status = confidence !== 'high' ? 'amber' : suggestion.mark === 0 ? 'red' : 'green';
+  return { suggested_mark: suggestion.mark, flag_status,
+    ai_reasoning: AI_PREFIX + JSON.stringify({confidence, reason, evidence:suggestion.evidence, feedback:suggestion.feedback,strength:suggestion.strength||null,improvement:suggestion.improvement||null,next_step:suggestion.next_step||null,topic:suggestion.topic||null,sources:suggestion.sources||[]}),
+    updated_at: new Date().toISOString() };
+}
+// Do not repeat outdated AI judgement after a teacher changes the mark.
+function currentAiFeedback(answer) {
+  if (!answer || needsReview(answer) || answer.suggested_mark == null ||
+      (answer.teacher_reviewed && (Number(answer.final_mark) !== Number(answer.suggested_mark) || answer.final_mark == null))) return null;
+  if(answer.teacher_reviewed && answer.teacher_note) return null;
+  return aiMarkDetails(answer);
+}
+export function learnerFeedback(answer) {
+  return answer.teacher_note || currentAiFeedback(answer)?.feedback || null;
+}
+
+const feedbackText = value => typeof value==='string' ? value.trim().slice(0,800) : '';
+const questionAction = q => ({
+  mcq:'Revisit the topic and practise explaining why each alternative is or is not correct.',
+  numerical:'Reattempt the calculation, show each step, check units and review the final value.',
+  extended:'Plan the key points, explain each one with relevant evidence, then compare your response with your teacher’s feedback.',
+  short:'Revisit the relevant concept, then answer the question again using precise scientific vocabulary.'
+}[q.question_type] || 'Review your feedback, practise the relevant skill and reattempt the question.');
+
+// Build a live, question-linked summary from the current marking decision. No class comparison,
+// no hidden mark-scheme content and no provisional answer is treated as an established weakness.
+export function developmentSummary(questions, answers) {
+  const byQuestion=new Map((answers||[]).map(a=>[a.question_id,a]));
+  const strengths=[], improvements=[], actions=[];
+  let pending=0, confirmed=0, aiCount=0, earned=0, available=0;
+  const topics=new Map();
+  for(const q of questions||[]) {
+    const a=byQuestion.get(q.id), maximum=Number(q.marks_available);
+    if(!Number.isFinite(maximum)||maximum<=0)continue;
+    if(!a || needsReview(a) || (a.suggested_mark==null && !a.teacher_reviewed) ||
+      (!a.teacher_reviewed && !['green','red'].includes(a.flag_status)) ||
+      (a.teacher_reviewed && a.final_mark==null)){pending++;continue;}
+    const mark=Number(markOf(a));
+    if(!Number.isFinite(mark)||mark<0||mark>maximum){pending++;continue;}
+    confirmed++; earned+=mark; available+=maximum;
+    const ai=currentAiFeedback(a);
+    if(ai)aiCount++;
+    const topic=typeof ai?.topic==='string'?ai.topic.trim().replace(/\s+/g,' ').slice(0,100):'';
+    if(topic){const key=topic.toLowerCase(),entry=topics.get(key)||{topic,total:0,correct:0};entry.total++;if(mark===maximum)entry.correct++;topics.set(key,entry);}
+    const question=String(q.question_number), attempted=hasWork(a.student_answer||'');
+    const base={question,mark,maximum,...(topic?{topic}:{})};
+    if(mark>0&&attempted){
+      const fallback=mark===maximum?(q.question_type==='mcq'?'You selected the correct answer.':`Your response earned all ${maximum} marks.`):`Your response earned ${mark} of ${maximum} marks, showing some of the required evidence.`;
+      strengths.push({...base,text:feedbackText(ai?.strength)||fallback,priority:mark/maximum});
+    }
+    if(mark<maximum){
+      const lost=maximum-mark;
+      const missing=attempted?`You earned ${mark} of ${maximum} marks. Revisit the criteria for this question.`:'No answer was recorded for this question.';
+      improvements.push({...base,text:feedbackText(ai?.improvement)||missing,priority:lost});
+      actions.push({...base,text:feedbackText(ai?.next_step)||(attempted?questionAction(q):'Attempt this question and check that all required parts are answered before submitting.'),priority:lost});
+    }
+  }
+  const top=rows=>rows.sort((a,b)=>b.priority-a.priority).slice(0,3).map(({priority,...item})=>item);
+  const selectedStrengths=top(strengths);
+  const establishedTopics=[...topics.values()].filter(t=>t.total>=2&&t.correct>t.total/2).sort((a,b)=>b.correct-a.correct).slice(0,2);
+  if(establishedTopics.length){const covered=new Set(establishedTopics.map(t=>t.topic.toLowerCase()));const different=strengths.find(s=>s.topic&&!covered.has(s.topic.toLowerCase()));if(different&&!selectedStrengths.some(s=>s.question===different.question)){const {priority,...item}=different;selectedStrengths[selectedStrengths.length-1]=item;}}
+  return {strengths:selectedStrengths,improvements:top(improvements),next_steps:top(actions),pending,confirmed,ai_count:aiCount,earned,available,topic_strengths:establishedTopics};
+}
+
+// Render the same evidence as a natural tutor-style comment, without another model call.
+// It is recomputed when teacher marks change, so it never relies on an outdated AI overview.
+export function feedbackNarrative(summary,studentName=''){
+  if(!summary)return '';
+  const {strengths=[],improvements=[],next_steps=[],topic_strengths=[],confirmed=0,pending=0,earned=0,available=0}=summary;
+  const first=String(studentName).trim().split(/\s+/)[0];
+  const address=first?first+', ':'';
+  const clean=value=>String(value||'').trim().replace(/\s+/g,' ').replace(/[.!?]+$/,'');
+  const end=value=>{const t=String(value||'').trim().replace(/\s+/g,' ');return t?(/[.!?]$/.test(t)?t:t+'.'):'';};
+  const lowerYou=t=>t.replace(/^(You|Your)\b/,m=>m.toLowerCase());
+  const atQuestion=item=>{
+    const t=clean(item.text);
+    return /^(You|Your)\b/i.test(t)?end('In question '+item.question+', '+lowerYou(t)):end(t+' (question '+item.question+')');
+  };
+  if(!confirmed)return address+(first?'your':'Your')+' work is still being marked. I will be able to give you specific feedback once your answers have been reviewed.';
+  const parts=[];
+  const ratio=available>0?earned/available:0;
+  const scope=pending?' in the answers marked so far':' in this assessment';
+  let opening=ratio>=.8?'you have done very well':ratio>=.6?'you have generally done well':ratio>=.4?'you have shown some understanding of the material':'there are several areas you can strengthen';
+  if(!first)opening=opening[0].toUpperCase()+opening.slice(1);
+  parts.push(end(address+opening+scope));
+  topic_strengths.forEach(t=>parts.push(end('You answered '+t.correct+' of the '+t.total+' marked questions on '+t.topic+' correctly')));
+  const grouped=new Set(topic_strengths.map(t=>t.topic.toLowerCase()));
+  const varied=strengths.filter(s=>!grouped.has(String(s.topic||'').toLowerCase()));
+  const positive=grouped.size?(varied.length?varied.slice(0,2):strengths.slice(0,1)):strengths.slice(0,2);
+  for(const item of positive)parts.push(atQuestion(item));
+  if(improvements.length){
+    for(const [i,item] of improvements.slice(0,2).entries()){
+      const sentence=atQuestion(item);
+      parts.push(i===0?'However, '+sentence[0].toLowerCase()+sentence.slice(1):sentence);
+    }
+    const actions=next_steps.filter(a=>improvements.slice(0,2).some(i=>i.question===a.question)).slice(0,2);
+    if(actions.length){
+      const firstAction=clean(actions[0].text);
+      if(firstAction)parts.push(end('To improve further, '+(firstAction.match(/^[A-Z][a-z]/)?firstAction[0].toLowerCase()+firstAction.slice(1):firstAction)));
+      if(actions[1])parts.push(end(actions[1].text));
+    }
+  }else if(!pending){
+    parts.push('Keep building on your progress by applying what you have learnt to new practice questions.');
+  }
+  if(pending)parts.push('I will update this feedback once the remaining answers have been reviewed.');
+  return parts.join(' ');
+}
+
 export function summarise(questions, answers, boundaries) {
   const byQuestion = new Map((answers || []).map(a => [a.question_id, a]));
   const available = questions.reduce((s, q) => s + (Number(q.marks_available) || 0), 0);
@@ -248,3 +373,4 @@ export function parseAnswerList(text) {
     return { question_number: number, expected_answer: answer, question_type: type, marks_available: marks ?? (type === 'extended' ? 6 : 1), tolerance: 0 };
   });
 }
+

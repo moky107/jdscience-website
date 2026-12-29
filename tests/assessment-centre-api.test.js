@@ -93,6 +93,8 @@ test('teacher to learner to results, end to end (local store)', async () => {
   assert.equal(done.body.submission.status, 'submitted');
   assert.equal(done.body.result.total, 1 + 2 + 1 + 2);
   assert.equal(done.body.result.provisional, true);
+  assert.equal(done.body.result.developmental_feedback.pending,2);
+  assert.equal(done.body.result.developmental_feedback.confirmed,2);
   // Submitting twice changes nothing.
   assert.equal((await call('submit', { method: 'POST', body: { s, t, answers: { [q[1]]: 'D' } } })).body.result.total, 6);
 
@@ -121,12 +123,20 @@ test('teacher to learner to results, end to end (local store)', async () => {
       assert.equal(url,'https://api.openai.com/v1/responses');
       assert.ok(options.body.includes(Buffer.from('%PDF private criteria').toString('base64')));
       assert.ok(!options.body.includes('Sam Learner'));
-      const results=questions.map(x=>({label:x.question_number,mark:0,feedback:'Try again',evidence:'Missing detail'}));
+      const results=questions.map((x,i)=>({label:x.question_number,mark:[1,2,1,2][i],feedback:'Check your explanation',evidence:'Observed evidence',confidence:i<2?'high':'low',review_reason:i<2?'':'Uncertain wording',strength:i===0?'You selected the correct pigment.':i===1?'You calculated the value.':'Unconfirmed strength',improvement:i<2?null:'Unconfirmed improvement',next_step:i<2?null:'Unconfirmed next step'}));
       return {ok:true,json:async()=>({status:'completed',output:[{content:[{type:'output_text',text:JSON.stringify({results})}]}]})};
     };
     const ai=await call('suggest-marks',{method:'POST',token,body:aiBody});
     assert.equal(ai.status,200,JSON.stringify(ai.body));
     assert.equal(ai.body.suggestions[1].id,q[2]);
+    const persisted=(await call('results',{token,query:{id:assessment.id}})).body;
+    assert.equal(persisted.stats.awaiting_review,2);
+    assert.match(persisted.submissions[0].answers.find(a=>a.question_id===q[3]).ai_reasoning,/Uncertain wording/);
+    const learner=(await call('sit',{query:{s,t}})).body.result;
+    assert.equal(learner.marks[q[1]].note,'Check your explanation');
+    assert.equal(learner.marks[q[3]].note,null);
+    assert.ok(learner.developmental_feedback.strengths.some(x=>x.text==='You selected the correct pigment.'));
+    assert.ok(!JSON.stringify(learner.developmental_feedback).includes('Unconfirmed'));
     assert.equal((await call('sit',{query:{s,t}})).body.result.total,6);
   } finally {
     globalThis.fetch=oldFetch;
@@ -148,7 +158,10 @@ test('teacher to learner to results, end to end (local store)', async () => {
   await call('update', { method: 'POST', token, body: { id: assessment.id, results_release: 'teacher' } });
   assert.equal((await call('sit', { query: { s, t } })).body.result, null);
   await call('release', { method: 'POST', token, body: { id: assessment.id, released: true } });
-  assert.equal((await call('sit', { query: { s, t } })).body.result.total, 6);
+  const released=(await call('sit',{query:{s,t}})).body.result;
+  assert.equal(released.total,6);
+  assert.equal(released.developmental_feedback.pending,0);
+  assert.ok(!released.developmental_feedback.strengths.some(x=>x.question==='1'));
 
   // Questions cannot be added once learners have started; answers can still be corrected.
   const current = (await call('get', { token, query: { id: assessment.id } })).body.questions;
@@ -180,4 +193,38 @@ test('time limit: overdue work is auto-submitted on the next request', async () 
   assert.equal(state.body.answers[qid], 'A', 'late changes are not accepted');
   assert.equal(state.body.result, null);
   assert.match(state.body.results_message, /after the assessment closes/);
+});
+
+
+test('every question-based assessment type shares marking and personalised developmental feedback', async () => {
+  const {feedbackNarrative,ASSESSMENT_TYPES}=await import('../src/assessment-centre/marking.js');
+  const {token}=(await call('signup',{method:'POST',body:{email:'alltypes@example.com',password:'longpassword',name:'Teacher'}})).body;
+  for(const [type] of ASSESSMENT_TYPES.filter(([t])=>t!=='assignment')){
+    const created=await call('create',{method:'POST',token,body:{type,title:`${type} feedback`,results_release:'immediately',start_time:iso(-60000),end_time:iso(3600000),questions:[
+      {question_number:'1',prompt:'Choose the correct answer',question_type:'mcq',expected_answer:'B',marks_available:1},
+      {question_number:'2',prompt:'Explain your answer',question_type:'extended',expected_answer:'protons; nucleus',marks_available:2}
+    ]}});
+    assert.equal(created.status,200,`${type}: ${JSON.stringify(created.body)}`);
+    const a=created.body.assessment;
+    const joined=await call('join',{method:'POST',body:{code:a.access_code,name:'Jamie Learner',agreed:true}});
+    assert.equal(joined.status,200,type);
+    const {submission_id:s,token:t}=joined.body;
+    const {questions}= (await call('sit',{query:{s,t}})).body;
+    const submitted=await call('submit',{method:'POST',body:{s,t,answers:{[questions[0].id]:'B',[questions[1].id]:'protons'}}});
+    assert.equal(submitted.status,200,type);
+    const summary=submitted.body.result.developmental_feedback;
+    assert.equal(summary.confirmed,1,type);
+    assert.equal(summary.pending,1,type);
+    assert.match(feedbackNarrative(summary,'Jamie Learner'),/^Jamie, /,type);
+    const teacherResults=(await call('results',{token,query:{id:a.id}})).body;
+    const pending=teacherResults.submissions[0].answers.find(x=>x.question_id===questions[1].id);
+    assert.equal(pending.flag_status,'amber',type);
+    const checked=await call('mark',{method:'POST',token,body:{answer_id:pending.id,decision:'set',mark:1,note:'Explain how proton number identifies an element.'}});
+    assert.equal(checked.status,200,type);
+    const result=(await call('sit',{query:{s,t}})).body.result;
+    assert.equal(result.developmental_feedback.pending,0,type);
+    assert.equal(result.developmental_feedback.confirmed,2,type);
+    assert.match(feedbackNarrative(result.developmental_feedback,'Jamie Learner'),/However, /,type);
+    assert.match(feedbackNarrative(result.developmental_feedback,'Jamie Learner'),/To improve further, /,type);
+  }
 });

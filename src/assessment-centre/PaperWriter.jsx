@@ -11,6 +11,7 @@ export default function PaperWriter({url,questions,answers,change,disabled,selec
   const canvas=useRef(), stroke=useRef();
   const id=selected || questions[0]?.id;
   const editable=change && !disabled;
+  useEffect(()=>{const target=questions.find(q=>q.id===id)?.area?.page;if(pdf&&target&&target<=pdf.numPages)setPage(target)},[id,pdf]);
   useEffect(()=>{
     const task=getDocument({url,isEvalSupported:false});
     let live=true;
@@ -65,11 +66,11 @@ export default function PaperWriter({url,questions,answers,change,disabled,selec
     if(d.length===2)d.push(...d);
     save([...items,{p:page,d}]); stroke.current=null; setDraft(null);
   }
-  const undo=items.findLastIndex(a=>a.p===page);
+  const undo=items.findLastIndex(a=>!a.s&&a.p===page);
   return <>
     <div className="paper-tools">
       <button disabled={page===1} onClick={()=>setPage(page-1)}>Previous</button>
-      {page} / {pdf?.numPages || '…'}
+      <label className="acc-page-select">Page <select aria-label="Go to page" value={page} onChange={e=>setPage(Number(e.target.value))}>{Array.from({length:pdf?.numPages||1},(_,i)=><option key={i} value={i+1}>{i+1}</option>)}</select> of {pdf?.numPages || '…'}</label>
       <button disabled={!pdf || page>=pdf.numPages} onClick={()=>setPage(page+1)}>Next</button>
       <button onClick={()=>setZoom(zoom===2?1:zoom+0.5)}>{zoom*100}%</button>
       {change && <>
@@ -87,7 +88,7 @@ export default function PaperWriter({url,questions,answers,change,disabled,selec
         <canvas ref={canvas} style={{width:'100%',display:'block'}}/>
         <svg style={{position:'absolute',inset:0,width:'100%',height:'100%',touchAction:mode==='Scroll'?'auto':'none',cursor:mode==='Scroll'?'auto':'crosshair'}}
           viewBox="0 0 1000 1000" preserveAspectRatio="none" onPointerDown={start} onPointerMove={move} onPointerUp={end} onPointerCancel={end}>
-          {questions.map(q=>unpack(answers[q.id]).items.map((a,i)=>a.p===page && a.d &&
+          {questions.map(q=>unpack(answers[q.id]).items.map((a,i)=>!a.s && a.p===page && a.d &&
             <polyline key={q.id+i} points={a.d.join(' ')} fill="none" stroke={q.id===id?'#0047b3':'#183658'} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>))}
           {draft && <polyline points={draft.join(' ')} fill="none" stroke="#0047b3" strokeWidth="2"/>}
         </svg>
@@ -108,3 +109,4 @@ export default function PaperWriter({url,questions,answers,change,disabled,selec
     </div>
   </>;
 }
+

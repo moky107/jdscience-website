@@ -1,9 +1,12 @@
+import DevelopmentFeedback from './DevelopmentFeedback.jsx';
 import {AssignmentUpload} from './Assignment.jsx';
+import {choiceOptions} from './questionParts.js';
+import SketchPad,{SketchImage} from './SketchPad.jsx';
 import WordPaper from './WordPaper.jsx';
 import Paper from './Paper.jsx';
 import {hasWork,pack,unpack} from './response.js';
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowRight, CircleCheck, Clock, ExternalLink, FileText, KeyRound, RefreshCw, Save, Send, Timer, TriangleAlert } from 'lucide-react';
+import { ArrowRight, ArrowLeft, CircleCheck, Clock, ExternalLink, FileText, KeyRound, RefreshCw, Save, Send, Timer, TriangleAlert } from 'lucide-react';
 import { Link, Notice, TopBar, useCentre } from './AssessmentCentre.jsx';
 import { call, formatDateTime, formatTime, lastLearnerFor, learnerToken, rememberLearner } from './api.js';
 import { normaliseCode, typeLabel } from './marking.js';
@@ -160,21 +163,28 @@ function PaperViewer({ assessment, paper, onReload, ...writer }) {
 
 function AnswerBox({ question, value, onChange, disabled }) {
   const id = `acc-q-${question.id}`;
+  const [extraOptions,setExtraOptions]=useState(false);
+  const choices=choiceOptions(question.prompt);
+  const isMCQ=question.question_type==='mcq';
+  const multiple=/\b(?:choose|select|tick|identify)\s+(?:any\s+)?(?:two|three|four|2|3|4|all)\b/i.test(question.prompt||'');
+  const prompt=isMCQ&&choices.length?String(question.prompt).split(/\r?\n/).filter(l=>!choices.some(c=>l.trim().match(new RegExp('^'+c.letter+'(?:[.):]|\\s)')))).join('\n'):question.prompt;
   const label = <><label htmlFor={id} className="acc-answer-label"><b>Question {question.question_number}</b><span>{plural(Number(question.marks_available) || 0, 'mark')}</span></label>
-    {question.prompt && <p style={{whiteSpace:'pre-wrap', overflowWrap:'anywhere'}}>{question.prompt}</p>}</>;
-  if (question.question_type === 'mcq') {
-    const picked = value.toUpperCase().replace(/[^A-H]/g, '');
-    return (
-      <div className="acc-answer" id={`acc-a-${question.id}`}>
-        {label}
-        <div className="acc-letters" role="group" aria-label={`Choose an answer for question ${question.question_number}`}>
-          {'ABCDEF'.split('').map(l => (
-            <button key={l} type="button" disabled={disabled} aria-pressed={picked.includes(l)} className={picked.includes(l) ? 'acc-picked' : ''} onClick={() => onChange(picked === l ? '' : l)}>{l}</button>
-          ))}
-        </div>
-        <input id={id} value={value} disabled={disabled} maxLength={40} onChange={e => onChange(e.target.value)} placeholder="Or type your answer, e.g. B or A, C" autoComplete="off" />
-      </div>
-    );
+    {prompt && <p style={{whiteSpace:'pre-wrap', overflowWrap:'anywhere'}}>{prompt}</p>}</>;
+  if (isMCQ) {
+    const picked=value.toUpperCase().match(/[A-H]/g)||[];
+    const options=choices.length?choices:[...(extraOptions||picked.some(l=>'EFGH'.includes(l))?'ABCDEFGH':'ABCD')].map(letter=>({letter,text:''}));
+    return <div className="acc-answer" id={`acc-a-${question.id}`}>
+      {label}
+      <fieldset className="acc-choice-group"><legend>{multiple?'Tick the correct options':'Tick one correct answer'}</legend>
+      {options.map(({letter,text})=><label key={letter} className={`acc-choice ${picked.includes(letter)?'acc-choice-selected':''}`}>
+        <input type={multiple?'checkbox':'radio'} name={id} value={letter} checked={picked.includes(letter)} disabled={disabled} onChange={()=>{
+          const next=multiple?(picked.includes(letter)?picked.filter(l=>l!==letter):[...picked,letter].sort()):[letter];
+          onChange(next.join(', '));
+        }}/>
+        <strong>{letter}</strong>{text&&<span>{text}</span>}
+      </label>)}</fieldset>
+      {!choices.length&&!extraOptions&&<button type="button" onClick={()=>setExtraOptions(true)}>More options (E–H)</button>}
+    </div>;
   }
   const common = { id, value, disabled, onChange: e => onChange(e.target.value), autoComplete: 'off', spellCheck: question.question_type !== 'numerical' };
   return (
@@ -207,6 +217,7 @@ function Finished({ state, onRefresh, refreshing }) {
         <p className="acc-muted acc-small">You can close this page now.</p>
       </div>
       {result ? (
+        <>
         <div className="acc-card">
           <h2>Your results</h2>
           <div className="acc-summary acc-summary-left">
@@ -225,15 +236,18 @@ function Finished({ state, onRefresh, refreshing }) {
                   return (
                     <tr key={q.id}>
                       <td>Q{q.question_number}</td>
-                      <td>{m ? `${fmt(m.mark)} / ${fmt(q.marks_available)}` : `– / ${fmt(q.marks_available)}`}</td>
-                      <td><span className={`acc-flag acc-flag-${flag}`}><i aria-hidden="true" />{FLAG_TEXT[flag] || FLAG_TEXT.none}</span>{m?.note && <div className="acc-small">Feedback: {m.note}</div>}</td>
+                      <td>{m ? `${m.mark == null ? 'Pending' : fmt(m.mark)} / ${fmt(q.marks_available)}` : `– / ${fmt(q.marks_available)}`}</td>
+                      <td><span className={`acc-flag acc-flag-${flag}`}><i aria-hidden="true" />{m?.reviewed ? 'Reviewed' : flag === 'green' && Number(m?.mark) < Number(q.marks_available) ? 'Part credit' : FLAG_TEXT[flag] || FLAG_TEXT.none}</span>{m?.note && <div className="acc-small">Feedback: {m.note}</div>}</td>
                     </tr>
                   );
                 })}
               </tbody>
             </table>
           </div>
+          <button type="button" onClick={onRefresh} disabled={refreshing}><RefreshCw size={15}/>{refreshing?'Checking…':'Refresh results and feedback'}</button>
         </div>
+        <DevelopmentFeedback summary={result.developmental_feedback} studentName={submission.student_name}/>
+        </>
       ) : (
         <div className="acc-card">
           <h2>Results</h2>
@@ -258,7 +272,8 @@ export function Sit({ id }) {
   const [submitError, setSubmitError] = useState('');
   const [refreshing, setRefreshing] = useState(false);
   const [selected,setSelected]=useState('');
-  const [booklet,setBooklet]=useState(false);
+  const [paperOpen,setPaperOpen]=useState(true);
+  const [drawOpen,setDrawOpen]=useState(false);
   const [pane, setPane] = useState('answers');
   const offset = useRef(0);
   const dirty = useRef(false);
@@ -421,6 +436,16 @@ export function Sit({ id }) {
     setWarning('Paste and drag-and-drop are disabled. Type your own answer.');
   }
   const answered = questions.filter(q => hasWork(answers[q.id])).length;
+  const activeIndex=Math.max(0,questions.findIndex(q=>q.id===selected));
+  const activeQuestion=questions[activeIndex];
+  const activeResponse=unpack(answers[activeQuestion?.id]);
+  function navigate(i) {
+    const target=questions[i];
+    if(!target)return;
+    setSelected(target.id);setDrawOpen(false);setPane('answers');
+    saveRef.current();
+    document.querySelector('.acc-answers')?.scrollTo({top:0});
+  }
   const untimed = remaining > 7 * 86400_000;
   const timerTone = remaining <= 60_000 ? ' acc-timer-danger' : remaining <= 300_000 ? ' acc-timer-warn' : '';
   const saveText = {
@@ -450,39 +475,41 @@ export function Sit({ id }) {
       )}
       {phase === 'auto' && <Notice tone="info">The time is up. Submitting your answers…</Notice>}
       <Notice tone="error">{submitError || error}</Notice>
-      <div className="acc-pane-tabs" role="tablist">
-        <button role="tab" aria-selected={pane === 'paper'} onClick={() => setPane('paper')}>Question paper</button>
-        <button role="tab" aria-selected={pane === 'answers'} onClick={() => setPane('answers')}>My answers</button>
+      <div className="acc-exam-nav">
+        <button type="button" disabled={activeIndex===0} onClick={()=>navigate(activeIndex-1)}><ArrowLeft size={17}/>Previous</button>
+        <label className="acc-question-select"><span>Question {activeIndex+1} of {questions.length}</span>
+          <select aria-label="Go to question" value={activeQuestion?.id||''} onChange={e=>navigate(questions.findIndex(q=>q.id===e.target.value))}>
+            {questions.map(q=><option key={q.id} value={q.id}>Q{q.question_number}{hasWork(answers[q.id])?' ✓ Answered':' · Not answered'}</option>)}
+          </select>
+        </label>
+        <button type="button" disabled={activeIndex===questions.length-1} onClick={()=>navigate(activeIndex+1)}>Next<ArrowRight size={17}/></button>
       </div>
-      <div className={`acc-sit-panes ${booklet?'acc-booklet':''} acc-show-${pane}`}>
-        <div className="acc-paper" onBlur={()=>saveRef.current()} onPaste={blockTransfer} onDrop={blockTransfer}>
-          <PaperViewer assessment={assessment} paper={paper} onReload={loadPaper} {...{questions,answers,selected,onSelect:setSelected,change:setAnswer,disabled:!!phase}} />
-        </div>
-        <form onPaste={blockTransfer} onDrop={blockTransfer} className="acc-answers" onSubmit={e => { e.preventDefault(); submit(false); }} onBlur={() => saveRef.current()}>
-          {warning && <Notice tone="warn">{warning} <button type="button" onClick={() => setWarning('')}>Dismiss</button></Notice>}
-          {questions.some(q=>q.prompt) && <button type="button" className="acc-book-toggle" onClick={()=>setBooklet(!booklet)}>{booklet?'Show original alongside':'Answers and questions only'}</button>}
-          <div className="acc-qnav" aria-label="Jump to a question">
-            {questions.map(q => (
-              <a key={q.id} href={`#acc-a-${q.id}`} className={hasWork(answers[q.id]) ? 'acc-done-q' : ''}
-                onClick={e => { e.preventDefault(); setSelected(q.id); document.getElementById(`acc-a-${q.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}>
-                {q.question_number}
-              </a>
-            ))}
-          </div>
-          {/\.pdf$/i.test(assessment.paper_name) ? <p>Choose the part on the paper toolbar, then select Type or Draw and tap the page. You can also use the spaces below.</p> : <p>Type each answer in the space matching the part on your paper.</p>}
-          {questions.map(q => {
-            const {text,items}=unpack(answers[q.id]);
-            return <div key={q.id} onFocus={()=>setSelected(q.id)}>
-              {items.length>0 && <small>Q{q.question_number} · On page {[...new Set(items.map(a=>a.p))].join(', ')}</small>}
-              <AnswerBox question={q} value={text} disabled={!!phase} onChange={v=>setAnswer(q.id,pack(v,items))}/>
-            </div>;
-          })}
-          <div className="acc-answers-end">
-            <p className="acc-muted acc-small">Check your answers, then submit. You cannot change them after submitting.</p>
-            <button className="primary acc-big" disabled={!!phase}><Send size={18} />Submit my answers</button>
-          </div>
+      {assessment.paper_name && <div className="acc-pane-tabs" role="tablist">
+        <button role="tab" aria-selected={pane==='paper'} onClick={()=>{setPane('paper');setPaperOpen(true)}}>Original question paper</button>
+        <button role="tab" aria-selected={pane==='answers'} onClick={()=>setPane('answers')}>Answer question</button>
+      </div>}
+      <div className={`acc-sit-panes ${!paperOpen||!assessment.paper_name?'acc-booklet':''} acc-show-${pane}`}>
+        {assessment.paper_name && <div className="acc-paper" onBlur={()=>saveRef.current()} onPaste={blockTransfer} onDrop={blockTransfer}>
+          <PaperViewer assessment={assessment} paper={paper} onReload={loadPaper} {...{questions,answers,selected:activeQuestion?.id,onSelect:setSelected,change:setAnswer,disabled:!!phase}} />
+        </div>}
+        <form onPaste={blockTransfer} onDrop={blockTransfer} className="acc-answers" onSubmit={e=>{e.preventDefault();submit(false)}} onBlur={()=>saveRef.current()}>
+          {warning&&<Notice tone="warn">{warning}<button type="button" onClick={()=>setWarning('')}>Dismiss</button></Notice>}
+          {assessment.paper_name&&<button type="button" className="acc-book-toggle" onClick={()=>setPaperOpen(v=>!v)}>{paperOpen?'Hide original paper':'Show original paper'}</button>}
+          {activeQuestion ? <>
+            {!activeQuestion.prompt&&<p className="acc-muted">Read Q{activeQuestion.question_number} on the original paper, then answer here. {assessment.paper_name&&<button type="button" onClick={()=>{setPane('paper');setPaperOpen(true)}}>Open question paper</button>}</p>}
+            <AnswerBox key={activeQuestion.id} question={activeQuestion} value={activeResponse.text} disabled={!!phase} onChange={v=>setAnswer(activeQuestion.id,pack(v,activeResponse.items))}/>
+            {activeQuestion.question_type!=='mcq'&&<div className="acc-drawing-section">
+              <button type="button" aria-expanded={drawOpen} onClick={()=>setDrawOpen(v=>!v)}>{drawOpen?'Hide drawing space':'Draw / show working'}</button>
+              {drawOpen?<SketchPad key={activeQuestion.id} question={activeQuestion} text={activeResponse.text} items={activeResponse.items} disabled={!!phase} change={v=>setAnswer(activeQuestion.id,v)}/>:<SketchImage items={activeResponse.items}/>}
+            </div>}
+            {activeResponse.items.some(a=>!a.s)&&<p className="acc-muted">You also have work on the original paper.</p>}
+            <div className="acc-answers-end">
+              {activeIndex<questions.length-1?<button type="button" className="primary" onClick={()=>navigate(activeIndex+1)}>Next question <ArrowRight size={17}/></button>:<button type="button" className="primary" onClick={()=>submit(false)} disabled={!!phase}><Send size={17}/>Submit assessment</button>}
+            </div>
+          </>:<Notice tone="warn">No answer questions were configured. Please tell your teacher before submitting.</Notice>}
         </form>
       </div>
     </div>
   );
 }
+

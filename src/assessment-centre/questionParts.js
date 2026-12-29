@@ -1,13 +1,26 @@
 // Read labels in document order. Never invent missing Roman numerals or marks.
 const roman = /^(?:i{1,3}|iv|vi{0,3}|ix|x(?:i{1,3})?)$/i;
 const part = /^\s*(?:\(\s*([a-z]{1,5})\s*\)|([a-z]{1,5})[.)](?=\s|$))/i;
+const choicePattern = /^([A-H])(?:[.):]|\s)\s*(\S.*)$/;
+export function choiceOptions(prompt='') {
+  const lines=String(prompt).split(/\r?\n/);
+  const choices=lines.map(line=>line.trim().match(choicePattern)).filter(Boolean).map(m=>({letter:m[1],text:m[2]}));
+  return choices.length>=2 && new Set(choices.map(c=>c.letter)).size===choices.length && choices[0].letter==='A' && choices[1].letter==='B' ? choices : [];
+}
 const marks = /\s*(?:\[(\d{1,2})(?:\s*marks?)?\]|\((\d{1,2})(?:\s*marks?)?\)|(\d{1,2})\s+marks?)\s*$/i;
 export function detectParts(source) {
   let number = '', letter = '', current;
   const nodes = [];
-  for (const original of source.normalize('NFKC').split(/\r?\n/)) {
+  const originals=source.normalize('NFKC').split(/\r?\n/);
+  for (const [lineIndex,original] of originals.entries()) {
     let line = original.trim().replace(/\s+/g, ' ');
     if (!line || /^(?:page \d+|turn over|total (?:for|marks)|do not write|blank page|[.*_\s]{3,})/i.test(line)) continue;
+    // Options in a lettered consecutive list are not sub-question labels.
+    const option=line.match(choicePattern);
+    const following=originals.slice(lineIndex+1,lineIndex+4).some(l=>{const m=l.trim().match(choicePattern);return m&&m[1]==='B'});
+    if(current&&option&&((option[1]==='A'&&following)||current.options)){
+      current.options=true; const optionScore=line.match(marks); current.lines.push(optionScore?line.slice(0,optionScore.index).trim():line); if(optionScore)current.points=Number(optionScore[1]||optionScore[2]||optionScore[3]); continue;
+    }
     const score = line.match(marks);
     if (score) line = line.slice(0, score.index).trim();
     line = line.replace(/^Q(?:uestion)?\s*(?=\d)/i, "").replace(/^(\d{1,3})([a-z])(?=\s|\(|$)/i, '$1($2)');
@@ -47,9 +60,10 @@ export function detectParts(source) {
       continue;
     }
     if (!node.lines.length && node.points == null && /^\d+$/.test(node.label)) continue;
-    const prompt = [...stems, node].map(n => n.lines.join(' ')).filter(Boolean).join('\n');
+    const prompt = [...stems, node].map(n => n.lines.join('\n')).filter(Boolean).join('\n');
     rows.push({ question_number: node.label, prompt, marks_available: node.points ?? '',
-      question_type: node.points >= 4 ? 'extended' : 'short', expected_answer: '', tolerance: 0 });
+      question_type: choiceOptions(prompt).length ? 'mcq' : node.points >= 4 ? 'extended' : 'short', expected_answer: '', tolerance: 0 });
   }
   return rows;
 }
+

@@ -12,8 +12,8 @@ export default function PartImport({ file, paper, id, onApply, onPending }) {
     const found = detectParts(text);
     setRows(found);
     onPending(found.length > 0);
-    setStatus(found.length ? 'Check numbering, wording and marks against the original before using the draft.' :
-      'No numbered parts found. For scanned papers or automatic Word numbering, paste numbered text below or add parts manually in section 6.');
+    setStatus(found.length ? 'Check every question and sub-question against the original paper. Add any missed parts before publishing.' :
+      'No numbered parts found. The original paper remains accessible, but answer boxes must be added manually. Paste numbered questions below or add parts in section 6.');
   }
   useEffect(() => {
     let stale = false;
@@ -60,3 +60,4 @@ export default function PartImport({ file, paper, id, onApply, onPending }) {
     </>}
   </div>;
 }
+
