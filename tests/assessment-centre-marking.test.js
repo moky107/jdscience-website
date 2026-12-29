@@ -105,3 +105,23 @@ test('nested subquestions retain labels and separate answers', () => {
   const rows = parseAnswerList('1(a)(i) A\n1(a)(ii): B\n2.1 C');
   assert.deepEqual(rows.map(q => [q.question_number, q.expected_answer]), [['1(a)(i)', 'A'], ['1(a)(ii)', 'B'], ['2.1', 'C']]);
 });
+
+import {aiMarkPatch,aiMarkDetails,learnerFeedback} from '../src/assessment-centre/marking.js';
+test('AI uncertainty is amber independently of correctness; only clear marks are auto accepted',()=>{
+  const question=q('mcq','B'), answer={student_answer:'B'};
+  const suggestion={mark:1,confidence:'low',review_reason:'Unclear handwriting',feedback:'Check the label',evidence:'Possibly B'};
+  let patch=aiMarkPatch(question,answer,suggestion);
+  assert.equal(patch.flag_status,'amber');
+  assert.equal(aiMarkDetails(patch).reason,'Unclear handwriting');
+  assert.equal(learnerFeedback(patch),null);
+  patch=aiMarkPatch(question,answer,{...suggestion,confidence:'high'});
+  assert.equal(patch.flag_status,'green');
+  assert.equal(learnerFeedback(patch),'Check the label');
+  patch=aiMarkPatch(question,answer,{...suggestion,confidence:'high',mark:0});
+  assert.equal(patch.flag_status,'amber');
+  assert.match(aiMarkDetails(patch).reason,/disagree/);
+  patch=aiMarkPatch(question,answer,{...suggestion,confidence:'high',mark:null});
+  assert.equal(patch.suggested_mark,null);
+  assert.equal(patch.flag_status,'amber');
+  assert.equal(learnerFeedback({...patch,teacher_reviewed:true,teacher_note:'Teacher feedback'}),'Teacher feedback');
+});
