@@ -1,4 +1,4 @@
-import {unpack} from './response.js';
+import {unpack,hasWork} from './response.js';
 // Shared by the browser and the serverless API. No DOM or Node-only APIs here.
 
 export const ASSESSMENT_TYPES = [
@@ -222,11 +222,60 @@ export function aiMarkPatch(question, answer, suggestion) {
   }
   const flag_status = confidence !== 'high' ? 'amber' : suggestion.mark === 0 ? 'red' : 'green';
   return { suggested_mark: suggestion.mark, flag_status,
-    ai_reasoning: AI_PREFIX + JSON.stringify({confidence, reason, evidence:suggestion.evidence, feedback:suggestion.feedback,sources:suggestion.sources||[]}),
+    ai_reasoning: AI_PREFIX + JSON.stringify({confidence, reason, evidence:suggestion.evidence, feedback:suggestion.feedback,strength:suggestion.strength||null,improvement:suggestion.improvement||null,next_step:suggestion.next_step||null,sources:suggestion.sources||[]}),
     updated_at: new Date().toISOString() };
 }
+// Do not repeat outdated AI judgement after a teacher changes the mark.
+function currentAiFeedback(answer) {
+  if (!answer || needsReview(answer) || answer.suggested_mark == null ||
+      (answer.teacher_reviewed && (Number(answer.final_mark) !== Number(answer.suggested_mark) || answer.final_mark == null))) return null;
+  if(answer.teacher_reviewed && answer.teacher_note) return null;
+  return aiMarkDetails(answer);
+}
 export function learnerFeedback(answer) {
-  return answer.teacher_note || ((!needsReview(answer)) ? aiMarkDetails(answer)?.feedback : null) || null;
+  return answer.teacher_note || currentAiFeedback(answer)?.feedback || null;
+}
+
+const feedbackText = value => typeof value==='string' ? value.trim().slice(0,800) : '';
+const questionAction = q => ({
+  mcq:'Revisit the topic and practise explaining why each alternative is or is not correct.',
+  numerical:'Reattempt the calculation, show each step, check units and review the final value.',
+  extended:'Plan the key points, explain each one with relevant evidence, then compare your response with your teacher’s feedback.',
+  short:'Revisit the relevant concept, then answer the question again using precise scientific vocabulary.'
+}[q.question_type] || 'Review your feedback, practise the relevant skill and reattempt the question.');
+
+// Build a live, question-linked summary from the current marking decision. No class comparison,
+// no hidden mark-scheme content and no provisional answer is treated as an established weakness.
+export function developmentSummary(questions, answers) {
+  const byQuestion=new Map((answers||[]).map(a=>[a.question_id,a]));
+  const strengths=[], improvements=[], actions=[];
+  let pending=0, confirmed=0, aiCount=0;
+  for(const q of questions||[]) {
+    const a=byQuestion.get(q.id), maximum=Number(q.marks_available);
+    if(!Number.isFinite(maximum)||maximum<=0)continue;
+    if(!a || needsReview(a) || (a.suggested_mark==null && !a.teacher_reviewed) ||
+      (!a.teacher_reviewed && !['green','red'].includes(a.flag_status)) ||
+      (a.teacher_reviewed && a.final_mark==null)){pending++;continue;}
+    const mark=Number(markOf(a));
+    if(!Number.isFinite(mark)||mark<0||mark>maximum){pending++;continue;}
+    confirmed++;
+    const ai=currentAiFeedback(a);
+    if(ai)aiCount++;
+    const question=String(q.question_number), attempted=hasWork(a.student_answer||'');
+    const base={question,mark,maximum};
+    if(mark>0&&attempted){
+      const fallback=mark===maximum?(q.question_type==='mcq'?'You selected the correct answer.':`Your response earned all ${maximum} marks.`):`Your response earned ${mark} of ${maximum} marks, showing some of the required evidence.`;
+      strengths.push({...base,text:feedbackText(ai?.strength)||fallback,priority:mark/maximum});
+    }
+    if(mark<maximum){
+      const lost=maximum-mark;
+      const missing=attempted?`You earned ${mark} of ${maximum} marks. Revisit the criteria for this question.`:'No answer was recorded for this question.';
+      improvements.push({...base,text:feedbackText(ai?.improvement)||missing,priority:lost});
+      actions.push({...base,text:feedbackText(ai?.next_step)||(attempted?questionAction(q):'Attempt this question and check that all required parts are answered before submitting.'),priority:lost});
+    }
+  }
+  const top=rows=>rows.sort((a,b)=>b.priority-a.priority).slice(0,3).map(({priority,...item})=>item);
+  return {strengths:top(strengths),improvements:top(improvements),next_steps:top(actions),pending,confirmed,ai_count:aiCount};
 }
 
 export function summarise(questions, answers, boundaries) {
