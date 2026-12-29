@@ -121,12 +121,18 @@ test('teacher to learner to results, end to end (local store)', async () => {
       assert.equal(url,'https://api.openai.com/v1/responses');
       assert.ok(options.body.includes(Buffer.from('%PDF private criteria').toString('base64')));
       assert.ok(!options.body.includes('Sam Learner'));
-      const results=questions.map(x=>({label:x.question_number,mark:0,feedback:'Try again',evidence:'Missing detail'}));
+      const results=questions.map((x,i)=>({label:x.question_number,mark:[1,2,1,2][i],feedback:'Check your explanation',evidence:'Observed evidence',confidence:i<2?'high':'low',review_reason:i<2?'':'Uncertain wording'}));
       return {ok:true,json:async()=>({status:'completed',output:[{content:[{type:'output_text',text:JSON.stringify({results})}]}]})};
     };
     const ai=await call('suggest-marks',{method:'POST',token,body:aiBody});
     assert.equal(ai.status,200,JSON.stringify(ai.body));
     assert.equal(ai.body.suggestions[1].id,q[2]);
+    const persisted=(await call('results',{token,query:{id:assessment.id}})).body;
+    assert.equal(persisted.stats.awaiting_review,2);
+    assert.match(persisted.submissions[0].answers.find(a=>a.question_id===q[3]).ai_reasoning,/Uncertain wording/);
+    const learner=(await call('sit',{query:{s,t}})).body.result;
+    assert.equal(learner.marks[q[1]].note,'Check your explanation');
+    assert.equal(learner.marks[q[3]].note,null);
     assert.equal((await call('sit',{query:{s,t}})).body.result.total,6);
   } finally {
     globalThis.fetch=oldFetch;
