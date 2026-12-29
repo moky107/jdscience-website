@@ -145,7 +145,7 @@ function PaperViewer({ assessment, paper, onReload, ...writer }) {
   if (isPdf) return <Paper url={paper.url} reload={onReload} {...writer}/>;
   const isImage = mime.startsWith('image/') || ['png', 'jpg', 'jpeg', 'webp', 'gif'].includes(ext);
   const office = `https://view.officeapps.live.com/op/embed.aspx?src=${encodeURIComponent(new URL(paper.url, location.origin).href)}`;
-  if(ext==='docx')return <WordPaper url={paper.url} office={office} {...writer}/>;
+  if(ext==='docx')return <WordPaper url={paper.url} {...writer}/>;
   return (
     <>
       <div className="acc-paper-bar">
@@ -270,9 +270,7 @@ export function Sit({ id }) {
   const [submitError, setSubmitError] = useState('');
   const [refreshing, setRefreshing] = useState(false);
   const [selected,setSelected]=useState('');
-  const [paperOpen,setPaperOpen]=useState(true);
   const [drawOpen,setDrawOpen]=useState(false);
-  const [pane, setPane] = useState('answers');
   const offset = useRef(0);
   const dirty = useRef(false);
   const saving = useRef(false);
@@ -440,7 +438,8 @@ export function Sit({ id }) {
   function navigate(i) {
     const target=questions[i];
     if(!target)return;
-    setSelected(target.id);setDrawOpen(false);setPane('answers');
+    setSelected(target.id);setDrawOpen(false);
+    if (assessment.paper_name) document.querySelector('.acc-exam-nav')?.scrollIntoView({block:'start'});
     saveRef.current();
     document.querySelector('.acc-answers')?.scrollTo({top:0});
   }
@@ -482,19 +481,18 @@ export function Sit({ id }) {
         </label>
         <button type="button" disabled={activeIndex===questions.length-1} onClick={()=>navigate(activeIndex+1)}>Next<ArrowRight size={17}/></button>
       </div>
-      {assessment.paper_name && <div className="acc-pane-tabs" role="tablist">
-        <button role="tab" aria-selected={pane==='paper'} onClick={()=>{setPane('paper');setPaperOpen(true)}}>Original question paper</button>
-        <button role="tab" aria-selected={pane==='answers'} onClick={()=>setPane('answers')}>Answer question</button>
+      {assessment.paper_name && <div className="acc-pane-tabs acc-paper-jumps">
+        <button type="button" onClick={()=>document.getElementById('acc-original-paper')?.scrollIntoView({block:'start'})}>Original question paper</button>
+        <button type="button" onClick={()=>document.getElementById('acc-question-answer')?.scrollIntoView({block:'start'})}>Answer question</button>
       </div>}
-      <div className={`acc-sit-panes ${!paperOpen||!assessment.paper_name?'acc-booklet':''} acc-show-${pane}`}>
-        {assessment.paper_name && <div className="acc-paper" onBlur={()=>saveRef.current()} onPaste={blockTransfer} onDrop={blockTransfer}>
+      <div className={`acc-sit-panes ${assessment.paper_name?'acc-with-original':'acc-booklet'}`}>
+        {assessment.paper_name && <div id="acc-original-paper" className="acc-paper" role="region" aria-label="Original question paper" onBlur={()=>saveRef.current()} onPaste={blockTransfer} onDrop={blockTransfer}>
           <PaperViewer assessment={assessment} paper={paper} onReload={loadPaper} {...{questions,answers,selected:activeQuestion?.id,onSelect:setSelected,change:setAnswer,disabled:!!phase}} />
         </div>}
-        <form onPaste={blockTransfer} onDrop={blockTransfer} className="acc-answers" onSubmit={e=>{e.preventDefault();submit(false)}} onBlur={()=>saveRef.current()}>
+        <form id="acc-question-answer" onPaste={blockTransfer} onDrop={blockTransfer} className="acc-answers" onSubmit={e=>{e.preventDefault();submit(false)}} onBlur={()=>saveRef.current()}>
           {warning&&<Notice tone="warn">{warning}<button type="button" onClick={()=>setWarning('')}>Dismiss</button></Notice>}
-          {assessment.paper_name&&<button type="button" className="acc-book-toggle" onClick={()=>setPaperOpen(v=>!v)}>{paperOpen?'Hide original paper':'Show original paper'}</button>}
           {activeQuestion ? <>
-            {!activeQuestion.prompt&&assessment.paper_name&&<button type="button" onClick={()=>{setPane('paper');setPaperOpen(true)}}>Open question paper</button>}
+            {assessment.paper_name&&<button type="button" className="acc-back-to-paper" onClick={()=>document.getElementById('acc-original-paper')?.scrollIntoView({block:'start'})}>View original question</button>}
             <AnswerBox key={activeQuestion.id} question={activeQuestion} value={activeResponse.text} disabled={!!phase} onChange={v=>setAnswer(activeQuestion.id,pack(v,activeResponse.items))}/>
             {activeQuestion.question_type!=='mcq'&&<div className="acc-drawing-section">
               <button type="button" aria-expanded={drawOpen} onClick={()=>setDrawOpen(v=>!v)}>{drawOpen?'Hide drawing space':'Draw / show working'}</button>

@@ -8,11 +8,12 @@ export function choiceOptions(prompt='') {
   return choices.length>=2 && new Set(choices.map(c=>c.letter)).size===choices.length && choices[0].letter==='A' && choices[1].letter==='B' ? choices : [];
 }
 const marks = /\s*(?:\[(\d{1,2})(?:\s*marks?)?\]|\((\d{1,2})(?:\s*marks?)?\)|(\d{1,2})\s+marks?)\s*$/i;
-export function detectParts(source) {
-  let number = '', letter = '', current;
+export function detectParts(source, { includePages = false } = {}) {
+  let number = '', letter = '', current, sourcePage = 1;
   const nodes = [];
   const originals=source.normalize('NFKC').split(/\r?\n/);
   for (const [lineIndex,original] of originals.entries()) {
+    if (original === '\f') { sourcePage++; continue; }
     let line = original.trim().replace(/\s+/g, ' ');
     if (!line || /^(?:page \d+|turn over|total (?:for|marks)|do not write|blank page|[.*_\s]{3,})/i.test(line)) continue;
     // Options in a lettered consecutive list are not sub-question labels.
@@ -45,7 +46,7 @@ export function detectParts(source) {
       line = line.slice(match[0].length).trim();
     }
     if (label) {
-      current = { label, lines: [] };
+      current = { label, lines: [], sourcePage };
       nodes.push(current);
     }
     if (!current) continue;
@@ -62,8 +63,21 @@ export function detectParts(source) {
     if (!node.lines.length && node.points == null && /^\d+$/.test(node.label)) continue;
     const prompt = [...stems, node].map(n => n.lines.join('\n')).filter(Boolean).join('\n');
     rows.push({ question_number: node.label, prompt, marks_available: node.points ?? '',
-      question_type: choiceOptions(prompt).length ? 'mcq' : node.points >= 4 ? 'extended' : 'short', expected_answer: '', tolerance: 0 });
+      question_type: choiceOptions(prompt).length ? 'mcq' : node.points >= 4 ? 'extended' : 'short', expected_answer: '', tolerance: 0, ...(includePages ? {source_page:node.sourcePage} : {}) });
   }
   return rows;
 }
 
+
+// A page hint is advisory: the full original is always available and manually navigable.
+// Do not jump on repeated or unrecognised labels (including scanned/image-only pages).
+export function questionPageHints(pages, questions) {
+  const rows=detectParts(pages.join('\n\f\n'),{includePages:true});
+  const hints={};
+  for(const q of questions){
+    const label=String(q.question_number).replace(/\s+/g,'').toLowerCase();
+    const matches=rows.filter(r=>r.question_number.toLowerCase()===label);
+    if(matches.length===1 && matches[0].source_page>0 && matches[0].source_page<=pages.length) hints[q.id]=matches[0].source_page;
+  }
+  return hints;
+}

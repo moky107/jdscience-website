@@ -106,3 +106,11 @@ test('online reference research searches teacher question text only and forces r
   }});
   assert.equal(result.confidence,'low');assert.deepEqual(result.sources,reference.sources);
 });
+
+import {questionPageHints} from '../src/assessment-centre/questionParts.js';
+test('PDF question navigation follows exact labels across source pages without inventing a page',()=>{
+  const questions=[{id:'a',question_number:'1'},{id:'b',question_number:'2(a)'},{id:'c',question_number:'2(b)(i)'},{id:'d',question_number:'2(b)(ii)'},{id:'e',question_number:'7'}];
+  assert.deepEqual(questionPageHints(['1 Which gas? [1]','2(a) Draw the graph [2]\n(b)(i) Name a variable [1]','(ii) Explain [2]'],questions),{a:1,b:2,c:2,d:3});
+  assert.deepEqual(questionPageHints(['1 Which gas? [1]','1 Repeated label [1]'],questions),{});
+  assert.deepEqual(questionPageHints(['',''],questions),{});
+});
