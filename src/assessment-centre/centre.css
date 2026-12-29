@@ -325,3 +325,24 @@ h1 .acc-badge { font-size:13px; margin-left:6px; letter-spacing:0 }
 .paper-page { position:relative; container-type:inline-size }
 .assess .paper-page textarea { position:absolute; width:31%; height:3%; min-height:0; resize:none; padding:2px; font:2cqw/1.2 sans-serif; color:#0047b3; background:#ffffffe0; border:1px dashed #5582ae }
 .assess .paper-page textarea:focus { z-index:2; background:white }
+
+/* Phone-friendly marking and PDF controls. Keep the page scrollable outside drawing mode. */
+.acc-review, .acc-review-cols > div, .acc-ai-evidence, .acc-report, .acc-results-head > div { min-width:0; overflow-wrap:anywhere }
+@media (max-width:600px) {
+  .assess.acc.acc-sit { padding:8px }
+  .assess.acc .acc-actions button, .assess.acc .acc-review-actions button,
+  .assess.acc .paper-tools button, .assess.acc .paper-tools select, .assess.acc .acc-pane-tabs button { min-height:44px }
+  .assess.acc .acc-results-head .acc-actions { justify-content:flex-start; max-width:100%; width:100% }
+  .acc-review-actions > button { flex:1 1 145px; white-space:normal }
+  .acc-review-cols { grid-template-columns:minmax(0,1fr) }
+  .acc-report .acc-summary { flex-wrap:wrap; max-width:100% }
+  .acc-sit-bar { gap:6px; padding:8px }
+  .acc-sit-title { flex:1 1 100%; }
+  .acc-paper { height:65dvh; min-height:320px }
+  .acc-table-wrap { max-width:100%; }
+  .acc-answers textarea, .acc-note textarea, .paper-tools select { font-size:16px }
+  .paper-tools { gap:6px; }
+  .assess .paper-tools select { max-width:100%; }
+  .assess .paper-page textarea:focus { font-size:16px; min-height:40px; }
+  .acc-review.acc-awaiting { border-left-width:6px; background:#fffbef }
+}
