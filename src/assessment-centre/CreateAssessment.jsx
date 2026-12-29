@@ -133,6 +133,7 @@ export default function CreateAssessment({ id }) {
     if(assignment && (![paper,scheme].every(f=>/\.(pdf|docx)$/i.test(f?.name)) || !instructions.trim()))return setError('Enter instructions and upload both the brief and criteria as PDF or DOCX.');
     if (!assignment && pending) return setError('Review the answer booklet draft in section 3 first.');
     if (!id && !paper) return setError('Please upload the question paper.');
+    if (!assignment && !started && !confirm(`Publish ${questions.length} question parts worth ${totalMarks} marks? Confirm every part of the original paper has a matching answer box.`)) return;
     const startMs = Date.parse(form.start), endMs = Date.parse(form.end);
     if (!(endMs > startMs)) return setError('The finish time must be after the start time.');
     const parsedBoundaries = parseBoundaries(boundaries);
@@ -261,7 +262,7 @@ export default function CreateAssessment({ id }) {
 
           <div className="acc-card">
             <h2 id="edit-parts">6. Edit questions and marking criteria</h2>
-            <p className="acc-muted">Learners see the question text and marks. Expected answers stay private. Give every part a unique label. For AI marking, attach a scheme and choose teacher release. Review suggestions in each submitted learner report before releasing results.</p>
+            <p className="acc-muted">Learners see these answer boxes in order. Compare the list against every question and sub-question on the original paper before sharing the code. Expected answers stay private. Give every part a unique label. For AI marking, attach a scheme and choose teacher release. Review suggestions in each submitted learner report before releasing results.</p>
             <div className="acc-inline">
               <label>Number of answer boxes<input disabled={started} type="number" min={1} max={300} value={count} onChange={e => setCount(e.target.value)} onBlur={e => resize(e.target.value)} /></label>
               <button type="button" disabled={started} onClick={() => resize(count)}>Update</button>
@@ -324,3 +325,4 @@ export default function CreateAssessment({ id }) {
     </div>
   );
 }
+
