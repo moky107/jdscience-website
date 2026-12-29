@@ -9,8 +9,8 @@ process.env.ASSESSMENT_CENTRE_STORE = 'local';
 process.env.ASSESSMENT_CENTRE_LOCAL_DIR = dir;
 const { default: handler } = await import('../api/_lib/assessmentCentre.js');
 
-async function call(action, { method = 'GET', query = {}, body, token, raw } = {}) {
-  const req = { method, query: { action, ...query }, headers: token ? { authorization: `Bearer ${token}` } : {}, body: raw ?? body };
+async function call(action, { method = 'GET', query = {}, body, token, raw, headers = {} } = {}) {
+  const req = { method, query: { action, ...query }, headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), ...headers }, body: raw ?? body };
   const res = { statusCode: 0, headers: {}, setHeader(k, v) { this.headers[k] = v; }, end(v) { this.raw = v; } };
   await handler(req, res);
   let json = null;
@@ -251,4 +251,47 @@ test('authorised automatic AI marking runs once after submission and retains pro
     await call('submit',{method:'POST',body:{s:first.s,t:first.t,answers:{}}});await call('sit',{query:{s:first.s,t:first.t}});assert.equal(requests,1,'AI did not run twice');
     failProvider=true;const second=await complete();assert.equal(second.data.submission.status,'submitted');assert.equal(second.data.submission.auto_mark_status,'failed');assert.equal(second.data.result.total,2);assert.equal(second.data.result.provisional,true);assert.equal(requests,2);
   }finally{globalThis.fetch=oldFetch;if(oldKey===undefined)delete process.env.OPENAI_API_KEY;else process.env.OPENAI_API_KEY=oldKey;}
+});
+
+test('production OIDC marks a submitted paper against the uploaded scheme',async()=>{
+  const saved={OPENAI_API_KEY:process.env.OPENAI_API_KEY,AI_GATEWAY_API_KEY:process.env.AI_GATEWAY_API_KEY,VERCEL_OIDC_TOKEN:process.env.VERCEL_OIDC_TOKEN,VERCEL:process.env.VERCEL,VERCEL_ENV:process.env.VERCEL_ENV,ASSESSMENT_AI_GATEWAY:process.env.ASSESSMENT_AI_GATEWAY};
+  const oldFetch=globalThis.fetch;
+  const restore=()=>{for(const [k,v] of Object.entries(saved)){if(v===undefined)delete process.env[k];else process.env[k]=v;} globalThis.fetch=oldFetch;};
+  try{
+    for(const k of ['OPENAI_API_KEY','AI_GATEWAY_API_KEY','VERCEL_OIDC_TOKEN','ASSESSMENT_AI_GATEWAY']) delete process.env[k];
+    process.env.VERCEL='1';
+    process.env.VERCEL_ENV='production';
+    assert.equal((await call('config')).body.markingAvailable,false);
+    const oidc={'x-vercel-oidc-token':'production-oidc-token'};
+    assert.equal((await call('config',{headers:oidc})).body.markingAvailable,true);
+    const {token}=(await call('signup',{method:'POST',body:{email:'oidc-mark@example.test',password:'longpassword',name:'OIDC Teacher'}})).body;
+    const paper=(await call('upload',{method:'POST',token,query:{name:'oidc-paper.pdf',type:'application/pdf'},raw:Buffer.from('%PDF oidc paper')})).body;
+    const scheme=(await call('upload',{method:'POST',token,query:{name:'oidc-scheme.pdf',type:'application/pdf'},raw:Buffer.from('%PDF oidc scheme criteria')})).body;
+    const created=await call('create',{method:'POST',token,headers:oidc,body:{type:'exam',title:'OIDC scheme marking',results_release:'teacher',start_time:iso(-60000),end_time:iso(3600000),paper:{key:paper.key,name:'oidc-paper.pdf',type:'application/pdf'},mark_scheme:{key:scheme.key,name:'oidc-scheme.pdf',type:'application/pdf'},questions:[{question_number:'1',question_type:'short',expected_answer:'osmosis',marks_available:2}]}});
+    assert.equal(created.status,200,JSON.stringify(created.body));
+    const {submission_id:s,token:learner}=(await call('join',{method:'POST',body:{code:created.body.assessment.access_code,name:'Synthetic OIDC Learner',agreed:true}})).body;
+    const question=(await call('sit',{query:{s,t:learner}})).body.questions[0];
+    assert.equal((await call('submit',{method:'POST',body:{s,t:learner,answers:{[question.id]:'water moves by osmosis'}}})).status,200);
+    let gatewayCalls=0;
+    globalThis.fetch=async(url,options)=>{
+      gatewayCalls++;
+      assert.equal(url,'https://ai-gateway.vercel.sh/v1/responses');
+      assert.equal(options.headers.Authorization,'Bearer production-oidc-token');
+      assert.match(JSON.parse(options.body).model,/^openai\//);
+      assert.ok(options.body.includes(Buffer.from('%PDF oidc scheme criteria').toString('base64')));
+      assert.ok(options.body.includes(Buffer.from('%PDF oidc paper').toString('base64')));
+      assert.ok(!options.body.includes('Synthetic OIDC Learner'));
+      const results=[{label:'1',mark:2,confidence:'high',feedback:'You named osmosis.',evidence:'osmosis',review_reason:'',strength:'You identified osmosis.',improvement:null,next_step:null,topic:'Osmosis'}];
+      return {ok:true,json:async()=>({status:'completed',output:[{content:[{type:'output_text',text:JSON.stringify({results})}]}]})};
+    };
+    const before=await call('results',{token,headers:oidc,query:{id:created.body.assessment.id}});
+    assert.equal(before.body.markingKeyConfigured,true);
+    assert.equal(before.body.markingGateway,true);
+    const marked=await call('suggest-marks',{method:'POST',token,headers:oidc,body:{id:created.body.assessment.id,submission_id:s,consent:true}});
+    assert.equal(marked.status,200,JSON.stringify(marked.body));
+    assert.equal(marked.body.suggestions[0].mark,2);
+    assert.equal(gatewayCalls,1);
+    const after=await call('results',{token,headers:oidc,query:{id:created.body.assessment.id}});
+    assert.equal(after.body.submissions[0].answers[0].suggested_mark,2);
+  }finally{restore();}
 });
