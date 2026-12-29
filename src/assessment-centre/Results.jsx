@@ -1,4 +1,5 @@
 import {AssignmentResults} from './Assignment.jsx';
+import {SketchImage} from './SketchPad.jsx';
 import Paper from './Paper.jsx';
 import {unpack} from './response.js';
 import React, { useEffect, useMemo, useState } from 'react';
@@ -45,13 +46,14 @@ function AnswerReview({ question, answer, onSaved }) {
       </div>
       {question.prompt && <p className="acc-stem">{question.prompt}</p>}
       <div className="acc-review-cols">
-        <div><small className="acc-eyebrow">Learner’s answer</small><blockquote>{[text,...items.map(a=>'Page '+a.p+': '+(a.d?'Drawing':a.t))].filter(Boolean).filter((t,i,l)=>l.indexOf(t)===i).join('\n') || <i className="acc-muted">No answer</i>}</blockquote></div>
+        <div><small className="acc-eyebrow">Learner’s answer</small><blockquote>{[text,...items.filter(a=>!a.s).map(a=>'Page '+a.p+': '+(a.d?'Drawing':a.t))].filter(Boolean).filter((t,i,l)=>l.indexOf(t)===i).join('\n') || (!items.some(a=>a.s)&&<i className="acc-muted">No answer</i>)}</blockquote><SketchImage items={items}/></div>
         <div><small className="acc-eyebrow">Mark scheme</small><blockquote className="acc-scheme">{question.expected_answer || <i className="acc-muted">No expected answer entered</i>}</blockquote></div>
       </div>
       {ai ? <div className="acc-card acc-ai-evidence">
         <b>AI marking · {ai.confidence} confidence</b>
         {ai.reason && <p>{ai.reason}</p>}
         <p>{ai.evidence}</p>
+        {!!ai.sources?.length&&<details><summary>Online reference sources (not an official scheme)</summary><ul>{ai.sources.filter(url=>typeof url==='string'&&url.startsWith('https://')).map(url=><li key={url}><a href={url} target="_blank" rel="noreferrer">{url}</a></li>)}</ul></details>}
         <p>Feedback · {ai.feedback}</p>
       </div> : answer.ai_reasoning && <p className="acc-reason">{answer.ai_reasoning}</p>}
       <div className="acc-review-actions no-print">
@@ -87,10 +89,11 @@ function LearnerReport({ data, submission, onSaved, onClose, onStep, refresh }) 
   const [error,setError]=useState('');
   const id=data.assessment.id;
   async function suggest(){
-    if(!window.confirm('Send the paper, scheme and this learner’s answers to OpenAI' + (data.markingGateway ? ' via Vercel AI Gateway' : '') + ' for marking? Confirm that you have permission. Clear marks will be saved automatically; uncertain marks will be flagged amber for review.'))return;
+    const online=!data.assessment.mark_scheme_name;
+    if(!window.confirm(online?'No official scheme is uploaded. Allow the AI to research the teacher-entered question text online, then mark this learner against the cited draft criteria? All marks require teacher review. Student answers are not sent to the web search step.':'Send the paper, scheme and this learner’s answers to OpenAI' + (data.markingGateway ? ' via Vercel AI Gateway' : '') + ' for marking? Confirm that you have permission. Clear marks will be saved automatically; uncertain marks will be flagged amber for review.'))return;
     setWorking(true); setError('');
     try {
-      await call('suggest-marks',{method:'POST',teacher:true,body:{id,submission_id:submission.id,consent:true}});
+      await call('suggest-marks',{method:'POST',teacher:true,body:{id,submission_id:submission.id,consent:true,online_reference:online}});
       await refresh();
     } catch(e){setError(e.message)}
     finally {setWorking(false)}
@@ -116,24 +119,24 @@ function LearnerReport({ data, submission, onSaved, onClose, onStep, refresh }) 
         <button onClick={() => onStep(-1)}><ChevronLeft size={16} />Previous</button>
         <button onClick={() => onStep(1)}>Next<ChevronRight size={16} /></button>
         <button onClick={() => window.print()}><Printer size={16} />Print report</button>
-        <button className="acc-icon" onClick={onClose} aria-label="Close learner report"><X size={16} /></button>
+        <button onClick={onClose}><ArrowLeft size={16}/>Back to student results</button>
       </div>
       <div className="acc-actions no-print">
         {/\.pdf$/i.test(data.assessment.paper_name) && <button onClick={async()=>{
           if(paper)return setPaper('');
           try {setPaper((await call('file',{teacher:true,query:{id}})).url)} catch(e){setError(e.message)}
         }}>{paper?'Hide':'View'} annotated paper</button>}
-        {submission.status!=='in_progress' && data.assessment.mark_scheme_name &&
-          (data.markingKeyConfigured ?
-          <button disabled={working} onClick={suggest}>{working?'Checking against scheme…':'Mark with AI using uploaded scheme'}</button> :
-          <Notice tone="warn">AI marking is unavailable. The server needs an AI credential. You can still review and mark answers manually.</Notice>)}
+        {submission.status!=='in_progress' &&
+          (data.markingKeyConfigured && (data.assessment.mark_scheme_name||!data.markingGateway) ?
+          <button disabled={working} onClick={suggest}>{working?'Checking against scheme…':data.assessment.mark_scheme_name?'Mark with AI using uploaded scheme':'Mark using online references (review required)'}</button> :
+          <Notice tone="warn">AI marking needs a configured provider and either an uploaded mark scheme or direct online reference support. You can still mark manually.</Notice>)}
       </div>
       <Notice tone="error">{error}</Notice>
       {paper && <div className="acc-paper" style={{height:'75vh'}}><Paper url={paper} questions={data.questions}
         answers={Object.fromEntries(submission.answers.map(a=>[a.question_id,a.student_answer]))}/></div>}
       {flagged > 0 && <Notice tone="warn"><TriangleAlert size={15} /> {flagged} answer{flagged === 1 ? '' : 's'} flagged amber need{flagged === 1 ? 's' : ''} your decision. The total includes the suggested marks until you decide.</Notice>}
       {submission.status === 'in_progress' && <Notice>This learner has not submitted yet.</Notice>}
-      {data.questions.map(q => (
+      {submission.status!=='in_progress' && data.questions.map(q => (
         <AnswerReview key={q.id} question={q} answer={byQuestion.get(q.id)} onSaved={onSaved} />
       ))}
     </div>
@@ -197,95 +200,38 @@ export default function Results({ id }) {
   if(a.type==='assignment')return <AssignmentResults data={data} refresh={load} openFile={openFile} select={setSelected} current={current} error={error}/>;
   const releasedNow = a.results_release === 'immediately' || (a.results_release === 'after_deadline' && a.availability === 'closed') || a.results_released;
 
+  if(current)return <div className="assess acc acc-results acc-printing-report">
+    <TopBar/><LearnerReport key={current.id} data={data} submission={current} onSaved={saved} refresh={load} onClose={()=>{setSelected(null);scrollTo(0,0)}} onStep={step}/>
+  </div>;
   return (
-    <div className={`assess acc acc-results${current ? ' acc-printing-report' : ''}`}>
-      <TopBar />
-      <Link to="/assessment-centre" className="acc-back no-print"><ArrowLeft size={16} />My Assessments</Link>
-      <div className="acc-card acc-results-head no-print">
-        <div>
-          <small className="acc-eyebrow">{typeLabel(a.type)}{a.subject ? ` · ${a.subject}` : ''}{a.qualification ? ` · ${a.qualification}` : ''}{a.exam_board ? ` · ${a.exam_board}` : ''}</small>
-          <h1>{a.title} <StatusBadge value={a.availability} /></h1>
-          <p className="acc-muted">{formatDateTime(a.start_time)} – {formatDateTime(a.end_time)}{a.duration_minutes ? ` · ${a.duration_minutes}-minute time limit` : ''} · {a.question_count} questions · {fmt(a.total_marks)} marks</p>
-          <p className="acc-muted">Results: {releaseLabel(a.results_release)}{a.results_release !== 'immediately' && (releasedNow ? ' (released to learners)' : ' (not yet released)')}</p>
+    <div className="assess acc acc-results">
+      <TopBar/>
+      <Link to="/assessment-centre" className="acc-back"><ArrowLeft size={16}/>My assessments</Link>
+      <div className="acc-card">
+        <h1>{a.title}</h1>
+        <p className="acc-muted">{stats.submitted} submitted · {data.submissions.length} students · {fmt(a.total_marks)} marks</p>
+        <div className="acc-actions"><button onClick={load}><RefreshCw size={15}/>Refresh</button><button onClick={download} disabled={!data.submissions.length}><Download size={15}/>Download results</button>
+          {a.results_release!=='immediately'&&(a.results_released?<button onClick={()=>release(false)}>Withdraw results</button>:<button className="primary" onClick={()=>release(true)}><Send size={15}/>Release results</button>)}
         </div>
-        <div className="acc-actions">
-          <button className="acc-code-chip" onClick={() => setSharing(true)}><QrCode size={15} />{a.access_code}</button>
-          {a.paper_url && <button onClick={() => openFile('paper')}><ExternalLink size={15} />Question paper</button>}
-          {a.mark_scheme_url && <button onClick={() => openFile('mark_scheme')}><ExternalLink size={15} />Mark scheme</button>}
-          <button onClick={() => go(`/assessment-centre/edit/${id}`)}><Pencil size={15} />Edit</button>
-          {a.results_release !== 'immediately' && (a.results_released
-            ? <button onClick={() => release(false)}>Withdraw results</button>
-            : <button className="primary" onClick={() => release(true)}><Send size={15} />Release results now</button>)}
-          <button onClick={download} disabled={!data.submissions.length}><Download size={15} />Download CSV</button>
-          <button className="acc-icon" onClick={load} aria-label="Refresh"><RefreshCw size={15} /></button>
-        </div>
+        <details className="acc-extra-actions"><summary>Assessment settings</summary><div className="acc-actions">
+          <button onClick={()=>setSharing(true)}><QrCode size={15}/>{a.access_code}</button>
+          {a.paper_url&&<button onClick={()=>openFile('paper')}>Question paper</button>}
+          {a.mark_scheme_url&&<button onClick={()=>openFile('mark_scheme')}>Mark scheme</button>}
+          <button onClick={()=>go(`/assessment-centre/edit/${id}`)}><Pencil size={15}/>Edit assessment</button>
+        </div></details>
       </div>
       <Notice tone="error">{error}</Notice>
-
-      <div className="acc-stats no-print">
-        <div><b>{stats.submitted}</b><span>Submitted</span></div>
-        <div><b>{stats.in_progress}</b><span>In progress</span></div>
-        <div><b>{stats.average_percentage == null ? '–' : `${fmt(stats.average_percentage)}%`}</b><span>Class average</span></div>
-        <div><b>{stats.highest == null ? '–' : `${fmt(stats.highest)}% / ${fmt(stats.lowest)}%`}</b><span>Highest / lowest</span></div>
-        <div className={stats.awaiting_review ? 'acc-stat-warn' : ''}><b>{stats.awaiting_review}</b><span>Answers to review</span></div>
+      <div className="acc-card">
+        <div className="acc-line"><h2>Student results</h2><label className="acc-check"><input type="checkbox" checked={onlyFlagged} onChange={e=>setOnlyFlagged(e.target.checked)}/>Needs review only</label></div>
+        {!submissions.length?<p className="acc-muted">{onlyFlagged?'No students awaiting review.':'No students have joined yet.'}</p>:
+          <div className="acc-student-list">{submissions.map(s=><div className="acc-student-row" key={s.id}>
+            <div><strong>{s.student_name}</strong>{s.status==='in_progress'?<small>In progress</small>:s.flagged_count>0?<small className="acc-flag-note"><TriangleAlert size={13}/>{s.flagged_count} to review · provisional</small>:null}</div>
+            <div className="acc-student-score"><strong>{s.status==='in_progress'?'—':`${fmt(s.total_mark)} / ${fmt(a.total_marks)}`}</strong>{s.status!=='in_progress'&&<small>{fmt(s.percentage)}%</small>}</div>
+            <button onClick={()=>{setSelected(s.id);scrollTo(0,0)}}>Detailed results</button>
+          </div>)}</div>}
       </div>
-
-      {current && <LearnerReport key={current.id} data={data} submission={current} onSaved={saved} refresh={load} onClose={() => setSelected(null)} onStep={step} />}
-
-      <div className="acc-card no-print">
-        <div className="acc-line"><h2><Users size={18} /> Learners</h2>
-          <label className="acc-check"><input type="checkbox" checked={onlyFlagged} onChange={e => setOnlyFlagged(e.target.checked)} /> Only show learners with answers to review</label>
-        </div>
-        {!data.submissions.length ? <p className="acc-muted">No learners have joined yet. Share the access code <b>{a.access_code}</b> with your class.</p> : (
-          <div className="acc-table-wrap">
-            <table className="acc-table">
-              <thead><tr><th>Name</th><th>Status</th><th>Mark</th><th>Score</th><th>Grade</th><th>To review</th><th><span className="acc-sr">Open</span></th></tr></thead>
-              <tbody>
-                {submissions.map(s => (
-                  <tr key={s.id} className={s.id === selected ? 'acc-current-row' : ''}>
-                    <td><button className="acc-link-btn acc-title" onClick={() => setSelected(s.id)}>{s.student_name}</button></td>
-                    <td>{STATUS[s.status]}<div className="acc-muted acc-small">{s.submitted_at ? formatDateTime(s.submitted_at) : `Started ${formatDateTime(s.started_at)}`}</div></td>
-                    <td>{s.status === 'in_progress' ? '–' : `${fmt(s.total_mark)} / ${fmt(a.total_marks)}`}</td>
-                    <td>{s.percentage == null || s.status === 'in_progress' ? '–' : `${fmt(s.percentage)}%`}</td>
-                    <td>{s.status === 'in_progress' ? '–' : s.grade || '–'}</td>
-                    <td>{s.flagged_count ? <span className="acc-flag-note"><TriangleAlert size={13} />{s.flagged_count}</span> : <span className="acc-muted">None</span>}</td>
-                    <td><button onClick={() => setSelected(s.id)}>{s.flagged_count ? 'Review' : 'View'}</button></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
-
-      <div className="acc-card no-print">
-        <h2>Question-by-question breakdown</h2>
-        <div className="acc-table-wrap">
-          <table className="acc-table">
-            <thead><tr><th>Question</th><th>Marks</th><th>Class average</th><th>Traffic lights</th><th>Awaiting review</th></tr></thead>
-            <tbody>
-              {stats.breakdown.map(b => {
-                const n = b.green + b.amber + b.red;
-                return (
-                  <tr key={b.question_id}>
-                    <td>Q{b.question_number}</td>
-                    <td>{fmt(b.marks_available)}</td>
-                    <td>{b.average == null ? '–' : <><b>{fmt(b.average)}</b> <span className="acc-muted">({fmt(b.percentage)}%)</span><div className="acc-bar"><i style={{ width: `${b.percentage || 0}%` }} /></div></>}</td>
-                    <td>{n ? <div className="acc-lights" title={`${b.green} green, ${b.amber} amber, ${b.red} red`}>
-                      {b.green > 0 && <i className="acc-l-green" style={{ flex: b.green }}>{b.green}</i>}
-                      {b.amber > 0 && <i className="acc-l-amber" style={{ flex: b.amber }}>{b.amber}</i>}
-                      {b.red > 0 && <i className="acc-l-red" style={{ flex: b.red }}>{b.red}</i>}
-                    </div> : '–'}</td>
-                    <td>{b.awaiting || <span className="acc-muted">0</span>}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-        <p className="acc-muted acc-small">Grades use these boundaries: {a.boundaries.map(b => `${b.grade} ${b.min}%`).join(', ')}.</p>
-      </div>
-      {sharing && <div className="acc-modal" onClick={e => e.target === e.currentTarget && setSharing(false)}><div className="acc-modal-body"><h2>{a.title}</h2><SharePanel assessment={a} onClose={() => setSharing(false)} /></div></div>}
+      {sharing&&<div className="acc-modal" onClick={e=>e.target===e.currentTarget&&setSharing(false)}><div className="acc-modal-body"><h2>{a.title}</h2><SharePanel assessment={a} onClose={()=>setSharing(false)}/></div></div>}
     </div>
   );
 }
+
