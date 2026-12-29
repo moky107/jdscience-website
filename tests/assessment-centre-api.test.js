@@ -93,6 +93,8 @@ test('teacher to learner to results, end to end (local store)', async () => {
   assert.equal(done.body.submission.status, 'submitted');
   assert.equal(done.body.result.total, 1 + 2 + 1 + 2);
   assert.equal(done.body.result.provisional, true);
+  assert.equal(done.body.result.developmental_feedback.pending,2);
+  assert.equal(done.body.result.developmental_feedback.confirmed,2);
   // Submitting twice changes nothing.
   assert.equal((await call('submit', { method: 'POST', body: { s, t, answers: { [q[1]]: 'D' } } })).body.result.total, 6);
 
@@ -121,7 +123,7 @@ test('teacher to learner to results, end to end (local store)', async () => {
       assert.equal(url,'https://api.openai.com/v1/responses');
       assert.ok(options.body.includes(Buffer.from('%PDF private criteria').toString('base64')));
       assert.ok(!options.body.includes('Sam Learner'));
-      const results=questions.map((x,i)=>({label:x.question_number,mark:[1,2,1,2][i],feedback:'Check your explanation',evidence:'Observed evidence',confidence:i<2?'high':'low',review_reason:i<2?'':'Uncertain wording'}));
+      const results=questions.map((x,i)=>({label:x.question_number,mark:[1,2,1,2][i],feedback:'Check your explanation',evidence:'Observed evidence',confidence:i<2?'high':'low',review_reason:i<2?'':'Uncertain wording',strength:i===0?'You selected the correct pigment.':i===1?'You calculated the value.':'Unconfirmed strength',improvement:i<2?null:'Unconfirmed improvement',next_step:i<2?null:'Unconfirmed next step'}));
       return {ok:true,json:async()=>({status:'completed',output:[{content:[{type:'output_text',text:JSON.stringify({results})}]}]})};
     };
     const ai=await call('suggest-marks',{method:'POST',token,body:aiBody});
@@ -133,6 +135,8 @@ test('teacher to learner to results, end to end (local store)', async () => {
     const learner=(await call('sit',{query:{s,t}})).body.result;
     assert.equal(learner.marks[q[1]].note,'Check your explanation');
     assert.equal(learner.marks[q[3]].note,null);
+    assert.ok(learner.developmental_feedback.strengths.some(x=>x.text==='You selected the correct pigment.'));
+    assert.ok(!JSON.stringify(learner.developmental_feedback).includes('Unconfirmed'));
     assert.equal((await call('sit',{query:{s,t}})).body.result.total,6);
   } finally {
     globalThis.fetch=oldFetch;
@@ -154,7 +158,10 @@ test('teacher to learner to results, end to end (local store)', async () => {
   await call('update', { method: 'POST', token, body: { id: assessment.id, results_release: 'teacher' } });
   assert.equal((await call('sit', { query: { s, t } })).body.result, null);
   await call('release', { method: 'POST', token, body: { id: assessment.id, released: true } });
-  assert.equal((await call('sit', { query: { s, t } })).body.result.total, 6);
+  const released=(await call('sit',{query:{s,t}})).body.result;
+  assert.equal(released.total,6);
+  assert.equal(released.developmental_feedback.pending,0);
+  assert.ok(!released.developmental_feedback.strengths.some(x=>x.question==='1'));
 
   // Questions cannot be added once learners have started; answers can still be corrected.
   const current = (await call('get', { token, query: { id: assessment.id } })).body.questions;
@@ -187,3 +194,4 @@ test('time limit: overdue work is auto-submitted on the next request', async () 
   assert.equal(state.body.result, null);
   assert.match(state.body.results_message, /after the assessment closes/);
 });
+
