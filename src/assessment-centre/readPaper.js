@@ -1,4 +1,4 @@
-export async function readPaper(file) {
+export async function readPaper(file,{withPages=false}={}) {
   const data = new Uint8Array(await file.arrayBuffer());
   if (/\.docx$/i.test(file.name)) {
     const { unzipSync, strFromU8 } = await import('fflate');
@@ -20,7 +20,7 @@ export async function readPaper(file) {
       lines.push(await pdfPageText(page));
       page.cleanup();
     }
-    return lines.join('\n');
+    return withPages?lines:lines.join('\n');
   } finally { await task.destroy(); }
 }
 

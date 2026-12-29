@@ -1,3 +1,5 @@
+import WordPaper from './WordPaper.jsx';
+import QuestionSource,{useSourcePdf} from './QuestionSource.jsx';
 import PaperFields from './PaperFields.jsx';
 import PartImport from './PartImport.jsx';
 import React, { useEffect, useRef, useState } from 'react';
@@ -63,6 +65,9 @@ export default function CreateAssessment({ id }) {
   const [paper, setPaper] = useState(null);
   const [scheme, setScheme] = useState(null);
   const [questions, setQuestions] = useState(() => Array.from({ length: 5 }, (_, i) => blankQuestion(i)));
+  const [visualIndex,setVisualIndex]=useState(null),[savedPaperUrl,setSavedPaperUrl]=useState(null);
+  const sourcePdf=useSourcePdf(visualIndex!=null&&/\.pdf$/i.test(paper?.name||'')?(sourceFile||savedPaperUrl):null,questions);
+  useEffect(()=>{if(visualIndex==null||!paper?.existing||!id||savedPaperUrl)return;let live=true;call('file',{teacher:true,query:{id}}).then(r=>{if(live)setSavedPaperUrl(r.url)}).catch(e=>{if(live)setError(e.message)});return()=>{live=false}},[visualIndex,paper,id,savedPaperUrl]);
   const [count, setCount] = useState(5);
   const [paste, setPaste] = useState('');
   const [boundaries, setBoundaries] = useState(formatBoundaries(defaultBoundaries('GCSE')));
@@ -214,7 +219,7 @@ export default function CreateAssessment({ id }) {
           <div className="acc-card">
             <h2>3. Question paper and mark scheme</h2>
             <div className="acc-grid2">
-              {started ? <p>Original paper · {paper?.name}</p> : <DropZone label="Question paper" required={!id} value={paper} onChange={(value, file) => { setPaper(value); setSourceFile(file || null); setMapping(false); setQuestions(rows => rows.map(q => ({ ...q, area: null }))); }} />}
+              {started ? <p>Original paper · {paper?.name}</p> : <DropZone label="Question paper" required={!id} value={paper} onChange={(value, file) => { setPaper(value); setSourceFile(file || null); setSavedPaperUrl(null); setVisualIndex(null); setMapping(false); setQuestions(rows => rows.map(q => ({ ...q, area: null }))); }} />}
               <DropZone label="Mark scheme" value={scheme} onChange={value => setScheme(value)} />
             </div>
             {started ? <Notice>Question layout locked: learners have started.</Notice> :
@@ -260,7 +265,7 @@ export default function CreateAssessment({ id }) {
             </details>
             {!started && /\.pdf$/i.test(paper?.name || '') && <>
               <button type="button" disabled={pending} onClick={() => setMapping(!mapping)}>{mapping ? 'Close PDF layout' : 'Place answer boxes on PDF'}</button>
-              {mapping && <PaperFields source={sourceFile} id={id} questions={questions} place={(i,area) => updateQuestion(i, { area })} />}
+              {mapping && <PaperFields source={sourceFile} id={id} questions={questions} place={(i,area) => updateQuestion(i,{area:area?{...area,...(questions[i].area?.source_pages?{source_pages:questions[i].area.source_pages}:{})}:questions[i].area?.source_pages?{source_pages:questions[i].area.source_pages}:null})} />}
             </>}
             <div className="acc-questions">
               {questions.map((q, i) => (
@@ -277,6 +282,9 @@ export default function CreateAssessment({ id }) {
                   <label className="acc-prompt">Question text shown to learners
                     <textarea disabled={started} rows={3} maxLength={5000} value={q.prompt || ''} onChange={e => updateQuestion(i, { prompt: e.target.value })} />
                   </label>
+                  {/\.(pdf|docx)$/i.test(paper?.name||'')&&<div className="acc-prompt"><button type="button" onClick={()=>setVisualIndex(visualIndex===i?null:i)}>{visualIndex===i?'Close source preview':'Preview original question'}{q.area?.source_pages?' · pages '+q.area.source_pages.join('–'):''}</button>
+                    {visualIndex===i&&(/\.pdf$/i.test(paper?.name||'')?<QuestionSource pdf={sourcePdf} question={q} onRange={started?undefined:source_pages=>updateQuestion(i,{area:{...q.area,source_pages}})}/>:<div className="acc-inline-word">{sourceFile||savedPaperUrl?<WordPaper source={sourceFile} url={savedPaperUrl} questions={questions.map(x=>({...x,id:x.id||x.question_number}))} selected={q.id||q.question_number}/>:<p>Loading question paper…</p>}</div>)}
+                  </div>}
                   {!started && <div className="acc-actions acc-prompt">
                     <button type="button" disabled={questions.length >= 300} onClick={() => {
                       const next = [...questions];

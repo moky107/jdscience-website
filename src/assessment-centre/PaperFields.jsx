@@ -78,9 +78,9 @@ export default function PaperFields({ source, id, questions, place, answers, cha
       <button type="button" disabled={!ready || page >= doc?.numPages} onClick={() => setPage(page+1)}>Next page</button>
       {place && <>
         <select aria-label="Place answer for" value={index} onChange={e => setSelected(Number(e.target.value))}>
-          {questions.map((q,i) => <option key={i} value={i}>Q{q.question_number}{q.area ? ' · page ' + q.area.page : ''}</option>)}
+          {questions.map((q,i) => <option key={i} value={i}>Q{q.question_number}{q.area?.page ? ' · page ' + q.area.page : ''}</option>)}
         </select>
-        <button type="button" disabled={!questions[index].area} onClick={() => place(index,null)}>Clear box</button>
+        <button type="button" disabled={!questions[index].area?.page} onClick={() => place(index,null)}>Clear box</button>
       </>}
     </div>
     {place && <p>Drag to place answer box.</p>}

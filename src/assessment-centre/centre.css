@@ -414,3 +414,19 @@ h1 .acc-badge { font-size:13px; margin-left:6px; letter-spacing:0 }
   .acc-with-original .acc-answers {display:block;scroll-margin-top:60px}
   .acc-with-original .acc-back-to-paper {display:inline-flex;margin:4px 0}
 }
+
+/* Original source material is inside the question itself, not a separate text-only booklet. */
+.acc-question-source {margin:10px 0 14px;border:1px solid var(--acc-line);border-radius:10px;background:#f7faf9;min-width:0;overflow:hidden}
+.acc-source-toolbar {display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:8px 10px;border-bottom:1px solid var(--acc-line)}
+.acc-source-toolbar strong {flex:1;min-width:100px}
+.assess.acc .acc-source-toolbar label {display:flex;align-items:center;gap:6px;margin:0;font-size:13px}
+.assess.acc .acc-source-toolbar select,.assess.acc .acc-source-toolbar input {margin:0;max-width:95px;min-height:42px}
+.acc-source-pages {overflow-x:auto;max-width:100%;padding:8px}
+.acc-source-page {margin:0 0 8px;background:white;border:1px solid #d6e1e3;box-shadow:0 1px 3px #0000000b}
+.acc-source-page figcaption {padding:5px 8px;font-size:12px;color:var(--acc-muted);background:#f4f7f7}
+.acc-source-page canvas {width:100%;height:auto;display:block;background:white}
+.acc-source-zoom .acc-source-page {width:160%;max-width:none}
+.acc-source-link {display:block;font-weight:600;color:var(--acc-muted);margin-top:4px}
+.acc-inline-word {border:1px solid var(--acc-line);border-radius:10px;display:flex;flex-direction:column;min-width:0;max-height:80dvh;overflow:hidden;margin:10px 0}
+.acc-inline-paper-image {display:block;width:100%;height:auto;margin:10px 0}
+.acc-booklet .acc-answers {width:100%;box-sizing:border-box}

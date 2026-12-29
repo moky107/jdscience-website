@@ -57,17 +57,17 @@ export function readWordStructure(buffer, makeImage, urls=[]){
   return {blocks,unsupported};
 }
 
-export default function WordPaper({url,questions,selected}){
+export default function WordPaper({url,source,questions,selected}){
   const [paper,setPaper]=useState(null),[error,setError]=useState('');
   const scroll=useRef();
   useEffect(()=>{
     let live=true;const urls=[];const abort=new AbortController();setPaper(null);setError('');
-    fetch(url,{signal:abort.signal}).then(r=>{if(!r.ok)throw Error('Unable to retrieve Word paper');return r.arrayBuffer()}).then(buffer=>{
+    (source instanceof File?source.arrayBuffer():fetch(url,{signal:abort.signal}).then(r=>{if(!r.ok)throw Error('Unable to retrieve Word paper');return r.arrayBuffer()})).then(buffer=>{
       if(!live)return;
       setPaper(readWordStructure(buffer,(bytes,type)=>URL.createObjectURL(new Blob([bytes],{type})),urls));
     }).catch(e=>{if(live)setError(e.message)});
     return ()=>{live=false;abort.abort();urls.forEach(u=>URL.revokeObjectURL(u))};
-  },[url]);
+  },[url,source]);
   useEffect(()=>{
     const q=questions.find(q=>q.id===selected);if(!q||!paper)return;
     const label=String(q.question_number).replace(/\s+/g,'').toLowerCase();

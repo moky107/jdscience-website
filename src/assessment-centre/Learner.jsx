@@ -1,3 +1,4 @@
+import QuestionSource,{useSourcePdf} from './QuestionSource.jsx';
 import DevelopmentFeedback from './DevelopmentFeedback.jsx';
 import {AssignmentUpload} from './Assignment.jsx';
 import {choiceOptions} from './questionParts.js';
@@ -160,7 +161,7 @@ function PaperViewer({ assessment, paper, onReload, ...writer }) {
   );
 }
 
-function AnswerBox({ question, value, onChange, disabled }) {
+function AnswerBox({ question, value, onChange, disabled, original }) {
   const id = `acc-q-${question.id}`;
   const [extraOptions,setExtraOptions]=useState(false);
   const choices=choiceOptions(question.prompt);
@@ -168,6 +169,7 @@ function AnswerBox({ question, value, onChange, disabled }) {
   const multiple=/\b(?:choose|select|tick|identify)\s+(?:any\s+)?(?:two|three|four|2|3|4|all)\b/i.test(question.prompt||'');
   const prompt=isMCQ&&choices.length?String(question.prompt).split(/\r?\n/).filter(l=>!choices.some(c=>l.trim().match(new RegExp('^'+c.letter+'(?:[.):]|\\s)')))).join('\n'):question.prompt;
   const label = <><label htmlFor={id} className="acc-answer-label"><b>Question {question.question_number}</b><span>{plural(Number(question.marks_available) || 0, 'mark')}</span></label>
+    {original}
     {prompt && <p style={{whiteSpace:'pre-wrap', overflowWrap:'anywhere'}}>{prompt}</p>}</>;
   if (isMCQ) {
     const picked=value.toUpperCase().match(/[A-H]/g)||[];
@@ -265,6 +267,8 @@ export function Sit({ id }) {
   const [answers, setAnswers] = useState({});
   const [saveInfo, setSaveInfo] = useState({ status: 'idle' });
   const [paper, setPaper] = useState(null);
+  const [fullPaper,setFullPaper]=useState(false);
+  const pdfSource=useSourcePdf(state?.submission.status==='in_progress'&&/\.pdf$/i.test(paper?.name||'')?paper.url:null,state?.questions||[]);
   const [now, setNow] = useState(Date.now());
   const [phase, setPhase] = useState(null); // null | 'manual' | 'auto'
   const [submitError, setSubmitError] = useState('');
@@ -435,6 +439,11 @@ export function Sit({ id }) {
   const activeIndex=Math.max(0,questions.findIndex(q=>q.id===selected));
   const activeQuestion=questions[activeIndex];
   const activeResponse=unpack(answers[activeQuestion?.id]);
+  const inlinePdf=!!assessment.paper_name&&/\.pdf$/i.test(assessment.paper_name);
+  const inlineWord=!!assessment.paper_name&&/\.docx$/i.test(assessment.paper_name);
+  const inlineImage=!!assessment.paper_name&&/\.(png|jpe?g|gif|webp)$/i.test(assessment.paper_name);
+  const inline=inlinePdf||inlineWord||inlineImage;
+  const showFull=!!assessment.paper_name&&(!inline||fullPaper);
   function navigate(i) {
     const target=questions[i];
     if(!target)return;
@@ -481,19 +490,19 @@ export function Sit({ id }) {
         </label>
         <button type="button" disabled={activeIndex===questions.length-1} onClick={()=>navigate(activeIndex+1)}>Next<ArrowRight size={17}/></button>
       </div>
-      {assessment.paper_name && <div className="acc-pane-tabs acc-paper-jumps">
+      {showFull && <div className="acc-pane-tabs acc-paper-jumps">
         <button type="button" onClick={()=>document.getElementById('acc-original-paper')?.scrollIntoView({block:'start'})}>Original question paper</button>
         <button type="button" onClick={()=>document.getElementById('acc-question-answer')?.scrollIntoView({block:'start'})}>Answer question</button>
       </div>}
-      <div className={`acc-sit-panes ${assessment.paper_name?'acc-with-original':'acc-booklet'}`}>
-        {assessment.paper_name && <div id="acc-original-paper" className="acc-paper" role="region" aria-label="Original question paper" onBlur={()=>saveRef.current()} onPaste={blockTransfer} onDrop={blockTransfer}>
+      <div className={`acc-sit-panes ${showFull?'acc-with-original':'acc-booklet'}`}>
+        {showFull && <div id="acc-original-paper" className="acc-paper" role="region" aria-label="Original question paper" onBlur={()=>saveRef.current()} onPaste={blockTransfer} onDrop={blockTransfer}>
           <PaperViewer assessment={assessment} paper={paper} onReload={loadPaper} {...{questions,answers,selected:activeQuestion?.id,onSelect:setSelected,change:setAnswer,disabled:!!phase}} />
         </div>}
         <form id="acc-question-answer" onPaste={blockTransfer} onDrop={blockTransfer} className="acc-answers" onSubmit={e=>{e.preventDefault();submit(false)}} onBlur={()=>saveRef.current()}>
           {warning&&<Notice tone="warn">{warning}<button type="button" onClick={()=>setWarning('')}>Dismiss</button></Notice>}
           {activeQuestion ? <>
-            {assessment.paper_name&&<button type="button" className="acc-back-to-paper" onClick={()=>document.getElementById('acc-original-paper')?.scrollIntoView({block:'start'})}>View original question</button>}
-            <AnswerBox key={activeQuestion.id} question={activeQuestion} value={activeResponse.text} disabled={!!phase} onChange={v=>setAnswer(activeQuestion.id,pack(v,activeResponse.items))}/>
+            {inline&&<button type="button" onClick={()=>{setFullPaper(v=>!v);if(!fullPaper)setTimeout(()=>document.getElementById('acc-original-paper')?.scrollIntoView({block:'start'}),100)}}>{fullPaper?'Close full paper':'Open full paper / write on paper'}</button>}
+            <AnswerBox key={activeQuestion.id} question={activeQuestion} original={paper?.error?<Notice tone="error">{paper.error}<button type="button" onClick={loadPaper}>Reload question paper</button></Notice>:inlinePdf?<QuestionSource pdf={pdfSource} question={activeQuestion}/>:inlineWord&&paper?.url?<div className="acc-inline-word"><WordPaper url={paper.url} questions={questions} selected={activeQuestion.id}/></div>:inlineImage&&paper?.url?<img className="acc-inline-paper-image" src={paper.url} alt="Original question paper"/>:null} value={activeResponse.text} disabled={!!phase} onChange={v=>setAnswer(activeQuestion.id,pack(v,activeResponse.items))}/>
             {activeQuestion.question_type!=='mcq'&&<div className="acc-drawing-section">
               <button type="button" aria-expanded={drawOpen} onClick={()=>setDrawOpen(v=>!v)}>{drawOpen?'Hide drawing space':'Draw / show working'}</button>
               {drawOpen?<SketchPad key={activeQuestion.id} question={activeQuestion} text={activeResponse.text} items={activeResponse.items} disabled={!!phase} change={v=>setAnswer(activeQuestion.id,v)}/>:<SketchImage items={activeResponse.items}/>}
