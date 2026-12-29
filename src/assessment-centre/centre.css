@@ -346,3 +346,51 @@ h1 .acc-badge { font-size:13px; margin-left:6px; letter-spacing:0 }
   .assess .paper-page textarea:focus { font-size:16px; min-height:40px; }
   .acc-review.acc-awaiting { border-left-width:6px; background:#fffbef }
 }
+
+
+/* Focused exam navigation and question-specific freehand working */
+.acc-exam-nav {display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px;margin:12px 0;background:white;border:1px solid var(--acc-line);border-radius:12px;padding:10px}
+.assess.acc .acc-question-select {margin:0;min-width:0;text-align:center}
+.assess.acc .acc-question-select select {margin:4px 0 0;width:100%;font-size:16px}
+.acc-exam-nav button,.acc-sketch-toolbar button,.acc-student-row button {min-height:44px;white-space:normal}
+.acc-exam-nav .acc-question-select span {font-size:13px;color:var(--acc-muted)}
+.acc-sit-panes {height:calc(100dvh - 218px);min-height:480px}
+.acc-answers {padding:12px 18px 20px;min-width:0}
+.acc-drawing-section {margin:10px 0}
+.acc-sketch {margin:8px 0;border:1px solid #b9d2d7;border-radius:12px;padding:10px;background:#f4faf9}
+.acc-sketch-toolbar {display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+.acc-sketch-toolbar strong {margin-right:auto}
+.acc-sketch-surface,.acc-sketch-image {display:block;width:100%;height:auto;background:white;border:1px solid #bacdd3;border-radius:6px;aspect-ratio:1000/650;box-sizing:border-box}
+.acc-sketch-surface {touch-action:none;user-select:none;-webkit-user-select:none;cursor:crosshair}
+.acc-sketch small {display:block;color:var(--acc-muted);margin-top:6px}
+.assess.acc .acc-page-select {display:flex;align-items:center;gap:5px;margin:0}
+.assess.acc .acc-page-select select {min-height:44px;width:auto;margin:0}
+.acc-student-list {display:grid;gap:8px}
+.acc-student-row {display:grid;grid-template-columns:minmax(0,1fr) minmax(85px,auto) auto;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--acc-line)}
+.acc-student-row strong,.acc-student-row small {display:block;overflow-wrap:anywhere}
+.acc-student-row small {font-size:13px;color:var(--acc-muted)}
+.acc-student-row .acc-flag-note {color:#805500}
+.acc-extra-actions {margin-top:10px}
+@media(max-width:900px){
+  .acc-sit-panes {height:auto;min-height:0;grid-template-columns:minmax(0,1fr)}
+  .acc-show-answers .acc-paper {display:none}
+  .acc-show-paper .acc-answers {display:none}
+  .acc-booklet.acc-show-paper .acc-paper {display:flex}
+}
+@media(max-width:600px){
+  .acc-exam-nav {gap:5px;padding:6px;grid-template-columns:64px minmax(0,1fr) 64px}
+  .assess.acc .acc-exam-nav button {font-size:12px;padding:4px;flex-direction:column;gap:2px;margin:0}
+  .assess.acc .acc-answers {padding:10px;overflow:visible}
+  .acc-student-row {grid-template-columns:minmax(0,1fr) auto;gap:6px}
+  .acc-student-row button {grid-column:1/-1;width:100%}
+  .acc-sketch-surface {aspect-ratio:1000/650}
+  .acc-sketch-toolbar strong {flex-basis:100%}
+  .acc-sketch-toolbar button {flex:1}
+}
+.acc-choice-group {border:0;padding:0;margin:8px 0;min-width:0}
+.acc-choice-group legend {font-weight:650;margin-bottom:8px;color:var(--acc-muted)}
+.assess.acc .acc-choice {display:flex;align-items:center;gap:12px;min-height:48px;padding:10px 12px;margin:6px 0;border:1px solid #b4c8ce;border-radius:9px;cursor:pointer;background:white;text-align:left}
+.assess.acc .acc-choice input {width:22px;height:22px;min-width:22px;margin:0;accent-color:#006e68}
+.acc-choice strong {color:var(--acc-ink)}
+.acc-choice span {min-width:0;overflow-wrap:anywhere}
+.assess.acc .acc-choice-selected {background:#e2f5ed;border-color:#268a63}
