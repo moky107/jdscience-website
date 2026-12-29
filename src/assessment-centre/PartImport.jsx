@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { detectParts } from './questionParts.js';
+import { detectParts,questionSourceRanges,sourceRangeFor } from './questionParts.js';
+import QuestionSource,{useSourcePdf} from './QuestionSource.jsx';
+import WordPaper from './WordPaper.jsx';
 import { readPaper } from './readPaper.js';
 import { call } from './api.js';
 
@@ -8,8 +10,12 @@ export default function PartImport({ file, paper, id, onApply, onPending }) {
   const [source, setSource] = useState('');
   const [rows, setRows] = useState([]);
   const [reading, setReading] = useState(false);
+  const [previewFile,setPreviewFile]=useState(null),[selected,setSelected]=useState(0);
+  const visual=useSourcePdf(previewFile&&/\.pdf$/i.test(previewFile.name)?previewFile:null,rows);
   function preview(text) {
-    const found = detectParts(text);
+    const found = detectParts(Array.isArray(text)?text.join('\n\f\n'):text);
+    if(Array.isArray(text)){const ranges=questionSourceRanges(text,found);for(const q of found){const range=ranges[q.question_number.toLowerCase()];if(range)q.area={source_pages:range};}}
+    setSelected(0);
     setRows(found);
     onPending(found.length > 0);
     setStatus(found.length ? 'Review detected parts.' :
@@ -17,11 +23,11 @@ export default function PartImport({ file, paper, id, onApply, onPending }) {
   }
   useEffect(() => {
     let stale = false;
-    setRows([]); setSource(''); setStatus(''); onPending(false);
+    setRows([]); setSource(''); setStatus(''); setPreviewFile(file||null); onPending(false);
     setReading(!!file);
     if (file) {
       onPending(true);
-      readPaper(file).then(text => { if (!stale) preview(text); }).catch(() => {
+      readPaper(file,{withPages:true}).then(text => { if (!stale) preview(text); }).catch(() => {
         if (!stale) { preview(''); }
       }).finally(() => { if (!stale) setReading(false); });
     }
@@ -33,7 +39,7 @@ export default function PartImport({ file, paper, id, onApply, onPending }) {
       const { url } = await call('file', { teacher: true, query: { id } });
       const res = await fetch(url);
       if (!res.ok) throw new Error();
-      preview(await readPaper(new File([await res.blob()], paper.name)));
+      const f=new File([await res.blob()],paper.name);setPreviewFile(f);preview(await readPaper(f,{withPages:true}));
     } catch { preview(''); }
     finally { setReading(false); }
   }
@@ -49,10 +55,12 @@ export default function PartImport({ file, paper, id, onApply, onPending }) {
     </details>
     {!!rows.length && <>
       <h4>{rows.length} answer boxes detected</h4>
-      <ol>{rows.map((q,i) => <li key={i}><b>{q.question_number}</b><span>{q.prompt || 'Refer to original paper'}</span><b>{q.marks_available === '' ? 'Check marks' : q.marks_available + ' mk'}</b></li>)}</ol>
+      <ol>{rows.map((q,i) => <li key={i}><button type="button" aria-pressed={selected===i} onClick={()=>setSelected(i)}>Q{q.question_number}</button><span>{q.prompt || 'Refer to original paper'}{q.area?.source_pages&&<small className="acc-source-link">Original pages {q.area.source_pages.join('–')}</small>}</span><b>{q.marks_available === '' ? 'Check marks' : q.marks_available + ' mk'}</b></li>)}</ol>
+      {previewFile&&/\.pdf$/i.test(previewFile.name)&&<QuestionSource pdf={visual} question={rows[selected]} onRange={source_pages=>setRows(v=>v.map((q,i)=>i===selected?{...q,area:{...q.area,source_pages}}:q))}/>}
+      {previewFile&&/\.docx$/i.test(previewFile.name)&&<div className="acc-inline-word"><WordPaper source={previewFile} questions={rows.map(q=>({...q,id:q.question_number}))} selected={rows[selected]?.question_number}/></div>}
       <p>Applying this draft replaces current questions and expected answers.</p>
       <div className="acc-actions">
-        <button type="button" className="primary" disabled={rows.length > 300} onClick={() => { onApply(rows); clear(); }}>Use draft and edit</button>
+        <button type="button" className="primary" disabled={rows.length > 300} onClick={() => { onApply(rows.map(q=>{const range=sourceRangeFor(q,visual.hints);return range?{...q,area:{...q.area,source_pages:range}}:q})); clear(); }}>Use draft and edit</button>
         <button type="button" onClick={clear}>Keep current questions</button>
       </div>
       {rows.length > 300 && <p>Maximum 300 parts. Paste a shorter list.</p>}

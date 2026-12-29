@@ -36,8 +36,8 @@ test('teacher to learner to results, end to end (local store)', async () => {
 
   const scheme = await call('upload', { method: 'POST', token, query: { name: 'scheme.pdf', type: 'application/pdf' }, raw: Buffer.from('%PDF private criteria') });
   const questions = [
-    { question_number: '1', prompt: 'Choose the pigment', area: { page: 1, x: 0.1, y: 0.2, w: 0.5, h: 0.1 }, question_type: 'mcq', expected_answer: 'B', marks_available: 1 },
-    { question_number: '2', question_type: 'numerical', expected_answer: '9.8', tolerance: 0.1, marks_available: 2 },
+    { question_number: '1', prompt: 'Choose the pigment', area: { page: 1, x: 0.1, y: 0.2, w: 0.5, h: 0.1, source_pages:[1,2] }, question_type: 'mcq', expected_answer: 'B', marks_available: 1 },
+    { question_number: '2', area:{source_pages:[3,4]}, question_type: 'numerical', expected_answer: '9.8', tolerance: 0.1, marks_available: 2 },
     { question_number: '3', question_type: 'short', expected_answer: 'chlorophyll; light', marks_available: 2 },
     { question_number: '4', question_type: 'extended', expected_answer: 'diffusion; gradient', marks_available: 4 },
   ];
@@ -77,6 +77,9 @@ test('teacher to learner to results, end to end (local store)', async () => {
   assert.equal((await call('sit', { query: { s, t: 'wrong' } })).status, 401);
   assert.equal(state.body.questions[0].prompt, 'Choose the pigment');
   assert.equal(state.body.questions[0].area.page, 1);
+  assert.deepEqual(state.body.questions[0].area.source_pages,[1,2]);
+  assert.deepEqual(state.body.questions[1].area,{source_pages:[3,4]});
+  assert.equal((await invalid([{...questions[0],area:{source_pages:[4,3]}}])).status,400);
   assert.equal(state.body.assessment.exam_mode, true);
   assert.equal((await call('update', { method: 'POST', token, body: { id: assessment.id, exam_mode: false } })).status, 409);
   const paper = await call('paper', { query: { s, t } });

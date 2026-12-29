@@ -14,7 +14,7 @@ export default function PaperWriter({url,questions,answers,change,disabled,selec
   const canvas=useRef(), stroke=useRef();
   const id=selected || questions[0]?.id;
   const editable=change && !disabled;
-  useEffect(()=>{const target=questions.find(q=>q.id===id)?.area?.page||pageHints[id];if(pdf&&target&&target<=pdf.numPages)setPage(target)},[id,pdf,pageHints]);
+  useEffect(()=>{const q=questions.find(q=>q.id===id);const target=q?.area?.source_pages?.[0]||q?.area?.page||pageHints[id];if(pdf&&target&&target<=pdf.numPages)setPage(target)},[id,pdf,pageHints]);
   useEffect(()=>{
     if(!pdf)return;
     let live=true;

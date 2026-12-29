@@ -170,11 +170,14 @@ const fileKeyFor = teacher => new RegExp(`^assessments/files/${teacher.id}/[0-9a
 
 function answerArea(area) {
   if (!area) return null;
-  const { page, x, y, w, h } = area;
+  const { page, x, y, w, h, source_pages } = area;
+  const source=source_pages==null?{}:{source_pages};
+  if(source_pages!=null && (!Array.isArray(source_pages)||source_pages.length!==2||!source_pages.every(n=>Number.isInteger(n)&&n>=1&&n<=10000)||source_pages[1]<source_pages[0]))fail('Invalid original question page range.');
+  if(page==null&&source_pages!=null)return source;
   if (!Number.isInteger(page) || page < 1 || page > 10000 ||
       ![x,y,w,h].every(Number.isFinite) || x < 0 || y < 0 || w < 0.06 || h < 0.025 ||
       x + w > 1.000001 || y + h > 1.000001) fail('Invalid PDF answer position.');
-  return { page, x, y, w, h };
+  return { page, x, y, w, h, ...source };
 }
 
 function questionRows(list) {

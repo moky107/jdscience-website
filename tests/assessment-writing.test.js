@@ -114,3 +114,13 @@ test('PDF question navigation follows exact labels across source pages without i
   assert.deepEqual(questionPageHints(['1 Which gas? [1]','1 Repeated label [1]'],questions),{});
   assert.deepEqual(questionPageHints(['',''],questions),{});
 });
+
+import {questionSourceRanges,sourceRangeFor} from '../src/assessment-centre/questionParts.js';
+test('import links every part to source pages including shared earlier diagrams and image-only continuation',()=>{
+  const pages=['1 Name the gas [1]','2 Study the diagram\n(a) Name the part [1]','','(b) Explain the graph [2]','3 Complete the table [2]'];
+  const qs=[{id:'a',question_number:'1'},{id:'b',question_number:'2(a)'},{id:'c',question_number:'2(b)'},{id:'d',question_number:'3'}];
+  const ranges=questionSourceRanges(pages,qs);
+  assert.deepEqual(ranges,{a:[1,1],b:[2,4],c:[2,4],d:[5,5]});
+  assert.deepEqual(sourceRangeFor({...qs[1],area:{source_pages:[3,4]}},ranges),[3,4]);
+  assert.deepEqual(questionSourceRanges(['1 First [1]','1 Repeat [1]'],[qs[0]]),{});
+});
