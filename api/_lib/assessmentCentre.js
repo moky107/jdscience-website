@@ -400,7 +400,8 @@ async function suggestMarks({store,teacher,body}) {
   if(!uuidPattern.test(String(body.submission_id)))fail('Invalid submission.');
   const [submission]=await store.db.select('submissions',{assessment_id:assessment.id,id:body.submission_id});
   if(!submission || submission.status==='in_progress')fail('Choose a submitted paper.');
-  if(!assessment.mark_scheme_url || !assessment.paper_url)fail('Upload a question paper and marking scheme first.');
+  if(!assessment.paper_url)fail('Upload a question paper first.');
+  if(!assessment.mark_scheme_url && (assessment.type==='assignment'||body.online_reference!==true))fail('Upload a marking scheme or explicitly choose online reference marking.');
   if(body.consent!==true)fail('Confirm permission to process this paper.');
   const provider=markingProvider();
   if(!provider)fail('AI marking needs a server credential.',503);
@@ -426,8 +427,9 @@ async function suggestMarks({store,teacher,body}) {
     return {feedback_draft};
   }
   const answers=await store.db.select('submission_answers',{submission_id:submission.id});
-  const {grade}=await import('./schemeGrader.js');
-  const suggestions=await grade({paper:await read('paper'),scheme:await read('mark_scheme'),questions,answers,...provider});
+  const {grade,researchCriteria}=await import('./schemeGrader.js');
+  const reference=assessment.mark_scheme_url?null:await researchCriteria({questions,...provider});
+  const suggestions=await grade({paper:await read('paper'),scheme:assessment.mark_scheme_url?await read('mark_scheme'):null,reference,questions,answers,...provider});
   const byQuestion=new Map(questions.map(q=>[q.id,q]));
   for(const suggestion of suggestions) {
     const answer=answers.find(a=>a.question_id===suggestion.id);
@@ -711,3 +713,4 @@ export default async function assessmentCentre(req, res) {
     if (!res.headersSent) send(res, status, { error: status === 500 ? 'Something went wrong. Please try again.' : error.message });
   }
 }
+
