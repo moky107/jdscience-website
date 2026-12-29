@@ -4,7 +4,7 @@ import PaperFields from './PaperFields.jsx';
 import PartImport from './PartImport.jsx';
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, CircleCheck, FileText, Trash2, Upload, Wand2 } from 'lucide-react';
-import { call, uploadFile } from './api.js';
+import { call, uploadFile, getConfig } from './api.js';
 import { Link, Notice, SharePanel, TopBar, useCentre } from './AssessmentCentre.jsx';
 import {
   ACCEPTED_FILES, ASSESSMENT_TYPES, EXAM_BOARDS, QUALIFICATIONS, QUESTION_TYPES, RELEASE_OPTIONS,
@@ -56,7 +56,7 @@ export default function CreateAssessment({ id }) {
   const start = Math.ceil(Date.now() / 300000) * 300000;
   const [form, setForm] = useState({
     type: 'end_of_topic', title: '', subject: '', qualification: 'GCSE', exam_board: 'AQA', board_other: '',
-    start: toLocalInput(start), end: toLocalInput(start + 3600000), duration: '', results_release: 'teacher',
+    start: toLocalInput(start), end: toLocalInput(start + 3600000), duration: '', results_release: 'immediately', auto_ai_marking:false,
   });
   const [mapping, setMapping] = useState(false);
   const [sourceFile, setSourceFile] = useState(null);
@@ -64,6 +64,8 @@ export default function CreateAssessment({ id }) {
   const [started, setStarted] = useState(false);
   const [paper, setPaper] = useState(null);
   const [scheme, setScheme] = useState(null);
+  const [markingAvailable,setMarkingAvailable]=useState(null);
+  useEffect(()=>{getConfig().then(c=>setMarkingAvailable(!!c.markingAvailable))},[]);
   const [questions, setQuestions] = useState(() => Array.from({ length: 5 }, (_, i) => blankQuestion(i)));
   const [visualIndex,setVisualIndex]=useState(null),[savedPaperUrl,setSavedPaperUrl]=useState(null);
   const sourcePdf=useSourcePdf(visualIndex!=null&&/\.pdf$/i.test(paper?.name||'')?(sourceFile||savedPaperUrl):null,questions);
@@ -89,7 +91,7 @@ export default function CreateAssessment({ id }) {
       setForm({
         exam_mode: !!a.exam_mode, type: a.type, title: a.title, subject: a.subject || '', qualification: a.qualification || '', exam_board: known ? a.exam_board : (a.exam_board ? 'Other' : ''),
         board_other: known ? '' : a.exam_board || '', start: toLocalInput(Date.parse(a.start_time)), end: toLocalInput(Date.parse(a.end_time)),
-        duration: a.duration_minutes || '', results_release: a.results_release,
+        duration: a.duration_minutes || '', results_release: a.results_release, auto_ai_marking:!!a.auto_ai_marking,
       });
       setPaper(a.paper_url ? { name: a.paper_name, existing: true } : null);
       setScheme(a.mark_scheme_url ? { name: a.mark_scheme_name, existing: true } : null);
@@ -140,6 +142,8 @@ export default function CreateAssessment({ id }) {
     };
     if(assignment)Object.assign(body,{duration_minutes:null,results_release:'teacher',grade_boundaries:null,exam_mode:false,
       questions:[{id:questions[0]?.id,question_number:'1',question_type:'extended',marks_available:0,prompt:instructions}]});
+    if(!assignment&&form.auto_ai_marking){if(!paper||!scheme)return setError('Upload the paper and marking scheme before enabling automatic AI marking.');body.auto_ai_marking=true;body.ai_consent=true;}
+    else if(id&&!assignment)body.auto_ai_marking=false;
     if (paper && !paper.existing) body.paper = paper;
     if (scheme === null && id) body.mark_scheme = null;
     else if (scheme && !scheme.existing) body.mark_scheme = scheme;
@@ -241,7 +245,10 @@ export default function CreateAssessment({ id }) {
           </div>
 
           <div className="acc-card">
-            <h2>5. Releasing results to learners</h2>
+            <h2>5. Marking and results</h2>
+            <label className="acc-check"><input type="checkbox" checked={!!form.auto_ai_marking} disabled={started||markingAvailable!==true||!paper||!scheme} onChange={e=>{if(!e.target.checked||window.confirm('Automatically send the question paper, marking scheme and learner answers (without learner names) to the configured AI marking provider on submission? Confirm you have permission to process the work.'))setForm(f=>({...f,auto_ai_marking:e.target.checked}));}}/>Automatically mark with AI using the uploaded mark scheme</label>
+            {markingAvailable===false&&<Notice tone="warn">AI marking provider unavailable. Automatic answer checks and teacher review remain available.</Notice>}
+
             <div className="acc-radios">
               {RELEASE_OPTIONS.map(([value, label]) => (
                 <label key={value} className={form.results_release === value ? 'acc-selected' : ''}>

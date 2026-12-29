@@ -15,7 +15,7 @@ const GRACE_MS = 90_000; // allowance for slow connections when time runs out
 const MAX_PROXY_UPLOAD = 4_200_000; // Vercel request bodies are limited to about 4.5 MB
 const MAX_FILE = 30 * 1024 * 1024;
 const TYPES = ASSESSMENT_TYPES.map(([v]) => v), RELEASES = RELEASE_OPTIONS.map(([v]) => v), QTYPES = QUESTION_TYPES.map(([v]) => v);
-const PUBLIC_FIELDS = ['exam_mode', 'id', 'title', 'type', 'subject', 'qualification', 'exam_board', 'start_time', 'end_time', 'duration_minutes', 'results_release', 'question_count', 'total_marks', 'paper_name', 'paper_mime', 'status'];
+const PUBLIC_FIELDS = ['auto_ai_marking','exam_mode', 'id', 'title', 'type', 'subject', 'qualification', 'exam_board', 'start_time', 'end_time', 'duration_minutes', 'results_release', 'question_count', 'total_marks', 'paper_name', 'paper_mime', 'status'];
 
 const fail = (message, status = 400) => { throw new StoreError(message, status); };
 const pick = (row, fields) => Object.fromEntries(fields.map(f => [f, row[f] ?? null]));
@@ -136,6 +136,7 @@ function assessmentFields(body, teacher, partial = false) {
   const out = {};
   const has = key => !partial || body[key] !== undefined;
   if (has('exam_mode')) out.exam_mode = body.exam_mode === true;
+  if(body.auto_ai_marking!==undefined){out.auto_ai_marking=body.auto_ai_marking===true;if(out.auto_ai_marking&&body.ai_consent!==true)fail('Confirm permission for automatic AI marking.');}
   if (has('title')) out.title = text(body.title, 200, 'a title', true);
   if (has('type')) { if (!TYPES.includes(body.type)) fail('Please choose an assessment type.'); out.type = body.type; }
   if (has('subject')) out.subject = text(body.subject, 120, 'subject');
@@ -289,11 +290,18 @@ async function assignmentReview({store,teacher,body}){
   return patch;
 }
 
+function checkAutoAi(a){
+  if(!a.auto_ai_marking)return;
+  if(a.type==='assignment'||!a.paper_url||!a.mark_scheme_url)fail('Automatic AI marking requires a question paper and uploaded marking scheme.');
+  if(!markingProvider())fail('The AI marking provider is not configured. Turn off automatic AI or contact your administrator.',503);
+}
+
 async function create({ store, teacher, body }) {
   const fields = await checkFiles(store, assessmentFields(body, teacher));
   if (Date.parse(fields.end_time) <= Date.parse(fields.start_time)) fail('The finish time must be after the start time.');
   const questions = questionRows(body.questions);
   checkAssignment(fields,questions);
+  checkAutoAi(fields);
   let assessment;
   for (let attempt = 0; !assessment; attempt++) {
     try {
@@ -323,17 +331,21 @@ async function update({ store, teacher, body }) {
   let questions = await questionsOf(store, assessment.id);
   const started = (await store.db.select('submissions', { assessment_id: assessment.id }, { columns: 'id' })).length > 0;
   if(fields.type && (fields.type==='assignment')!==(assessment.type==='assignment'))fail('Create a new assessment to switch assignment mode.');
+  if(fields.auto_ai_marking!==undefined&&started&&fields.auto_ai_marking!==!!assessment.auto_ai_marking)fail('Automatic AI marking cannot change after learners have started.',409);
+  if((fields.auto_ai_marking===true&&!assessment.auto_ai_marking)||fields.mark_scheme_url!==undefined||fields.paper_url!==undefined)checkAutoAi({...assessment,...fields});
   if(assessment.type==='assignment'){
     checkAssignment({...assessment,...fields},body.questions?questionRows(body.questions):questions);
     if(started && fields.mark_scheme_url!==undefined && fields.mark_scheme_url!==assessment.mark_scheme_url)fail('Criteria are locked after learners join.',409);
   }
   if (started && fields.paper_url !== undefined && fields.paper_url !== assessment.paper_url) fail('The original paper is locked after a learner starts.', 409);
   if (started && fields.exam_mode !== undefined && fields.exam_mode !== !!assessment.exam_mode) fail('Exam mode cannot change after a learner starts.', 409);
+  let markingChanged=false;
   if (body.questions !== undefined) {
     const rows = questionRows(body.questions);
     const sameSet = rows.length === questions.length && rows.every((r, i) => r.id === questions[i].id);
     if (started && sameSet && rows.some((q,i) => JSON.stringify(q.area) !== JSON.stringify(answerArea(questions[i].area)) || q.question_number !== questions[i].question_number || q.question_type !== questions[i].question_type || (q.prompt || '') !== (questions[i].prompt || ''))) fail('Question text and labels are locked after learners start.', 409);
     if (started && !sameSet) fail('Learners have already started this assessment, so questions cannot be added or removed. You can still change answers and marks.', 409);
+    markingChanged=!sameSet||rows.some((q,i)=>['expected_answer','marks_available','tolerance','question_type'].some(k=>String(q[k]??'')!==String(questions[i][k]??'')));
     if (sameSet) {
       for (const { id, ...r } of rows) await store.db.update('assessment_questions', { id, assessment_id: assessment.id }, r);
     } else {
@@ -344,7 +356,10 @@ async function update({ store, teacher, body }) {
     questions = await questionsOf(store, assessment.id);
   }
   const [saved] = await store.db.update('assessments', { id: assessment.id, teacher_id: teacher.id }, { ...fields, updated_at: new Date().toISOString() });
-  if (body.questions !== undefined || fields.grade_boundaries !== undefined || fields.qualification !== undefined) await remarkAll(store, saved, questions);
+  if (markingChanged) await remarkAll(store,saved,questions);
+  else if ((fields.grade_boundaries!==undefined&&JSON.stringify(fields.grade_boundaries)!==JSON.stringify(assessment.grade_boundaries))||(fields.qualification!==undefined&&fields.qualification!==assessment.qualification)) {
+    for(const sub of await store.db.select('submissions',{assessment_id:assessment.id}))if(sub.status!=='in_progress')await recompute(store,saved,questions,sub);
+  }
   for (const kind of ['paper', 'mark_scheme']) {
     if (fields[`${kind}_url`] !== undefined && assessment[`${kind}_url`] && assessment[`${kind}_url`] !== fields[`${kind}_url`]) await store.blobs?.remove(blobKey(assessment[`${kind}_url`]));
   }
@@ -429,10 +444,14 @@ async function suggestMarks({store,teacher,body}) {
     await store.db.update('submissions',{id:submission.id},{feedback_draft});
     return {feedback_draft};
   }
+  return gradeQuestionSubmission({store,assessment,submission,questions,provider,read});
+}
+
+async function gradeQuestionSubmission({store,assessment,submission,questions,provider,read,timeout}){
   const answers=await store.db.select('submission_answers',{submission_id:submission.id});
   const {grade,researchCriteria}=await import('./schemeGrader.js');
   const reference=assessment.mark_scheme_url?null:await researchCriteria({questions,...provider});
-  const suggestions=await grade({paper:await read('paper'),scheme:assessment.mark_scheme_url?await read('mark_scheme'):null,reference,questions,answers,...provider});
+  const suggestions=await grade({paper:await read('paper'),scheme:assessment.mark_scheme_url?await read('mark_scheme'):null,reference,questions,answers,timeout,...provider});
   const byQuestion=new Map(questions.map(q=>[q.id,q]));
   for(const suggestion of suggestions) {
     const answer=answers.find(a=>a.question_id===suggestion.id);
@@ -443,6 +462,23 @@ async function suggestMarks({store,teacher,body}) {
   }
   await recompute(store,assessment,questions,submission);
   return {suggestions};
+}
+
+// Claim once, after durable submission. Failure never loses the marks already saved by the rule-based grader.
+async function autoMarkSubmission(store,assessment,questions,submission){
+  if(!assessment.auto_ai_marking||submission.status==='in_progress'||submission.auto_mark_status!=='pending')return submission;
+  const [claimed]=await store.db.update('submissions',{id:submission.id,auto_mark_status:'pending'},{auto_mark_status:'processing',auto_mark_started_at:new Date().toISOString()});
+  if(!claimed)return (await store.db.select('submissions',{id:submission.id}))[0]||submission;
+  try{
+    const provider=markingProvider();if(!provider||!assessment.paper_url||!assessment.mark_scheme_url)throw Error('AI provider or marking scheme unavailable');
+    async function read(kind){const key=blobKey(assessment[kind+'_url']);const source=store.blobs.open?await store.blobs.open(key):null;if(source&&!source.ok)throw Error('Paper unavailable');return {name:assessment[kind+'_name'],bytes:source?Buffer.from(await source.arrayBuffer()):store.blobs.read(key)};}
+    await gradeQuestionSubmission({store,assessment,submission,questions,provider,read,timeout:35000});
+    await store.db.update('submissions',{id:submission.id,auto_mark_status:'processing'},{auto_mark_status:'done'});
+  }catch(e){
+    // Do not expose provider diagnostics, credentials or learner content in logs or results.
+    await store.db.update('submissions',{id:submission.id,auto_mark_status:'processing'},{auto_mark_status:'failed'}).catch(()=>{});
+  }
+  return (await store.db.select('submissions',{id:submission.id}))[0]||submission;
 }
 
 async function file({ store, teacher, query }) {
@@ -550,7 +586,7 @@ async function join({ store, body }) {
   const token = randomBytes(24).toString('base64url');
   const at = new Date().toISOString();
   const [submission] = await store.db.insert('submissions', {
-    assessment_id: assessment.id, student_name: name, agreed_terms: true, agreed_at: at, started_at: at, status: 'in_progress', access_token_hash: sha256(token),
+    assessment_id: assessment.id, ...(assessment.auto_ai_marking?{auto_mark_status:'pending'}:{}), student_name: name, agreed_terms: true, agreed_at: at, started_at: at, status: 'in_progress', access_token_hash: sha256(token),
   });
   return { submission_id: submission.id, token };
 }
@@ -574,7 +610,7 @@ async function learnerState(store, assessment, questions, submission) {
     questions: qs,
     answers: Object.fromEntries(answers.map(a => [a.question_id, a.student_answer])),
     submission: {
-      tab_exits: submission.tab_exits || 0, id: submission.id, student_name: submission.student_name, status: submission.status, started_at: submission.started_at,
+      auto_mark_status:submission.auto_mark_status||null, tab_exits: submission.tab_exits || 0, id: submission.id, student_name: submission.student_name, status: submission.status, started_at: submission.started_at,
       submitted_at: submission.submitted_at, last_saved_at: submission.last_saved_at, deadline: new Date(deadlineFor(assessment, submission.started_at)).toISOString(),
     },
     server_time: new Date().toISOString(),
@@ -593,6 +629,8 @@ async function learnerState(store, assessment, questions, submission) {
 async function sit({ store, query }) {
   let { submission, assessment, questions } = await learner(store, query.s, query.t);
   if (overdue(assessment, submission)) submission = await finalise(store, assessment, questions, submission, true);
+  if(submission.auto_mark_status==='processing'&&Date.now()-Date.parse(submission.auto_mark_started_at)>120000){const [expired]=await store.db.update('submissions',{id:submission.id,auto_mark_status:'processing'},{auto_mark_status:'failed'});submission=expired||submission;}
+  if(submission.status!=='in_progress')submission=await autoMarkSubmission(store,assessment,questions,submission);
   return learnerState(store, assessment, questions, submission);
 }
 
@@ -637,6 +675,7 @@ async function submit({ store, body }) {
     const auto = late || (!!body.auto && Date.now() >= deadlineFor(assessment, submission.started_at) - 5000);
     submission = await finalise(store, assessment, questions, submission, auto);
   }
+  submission=await autoMarkSubmission(store,assessment,questions,submission);
   return learnerState(store, assessment, questions, submission);
 }
 
@@ -703,7 +742,7 @@ export default async function assessmentCentre(req, res) {
   const action = String(query.action || '');
   try {
     const store = await getStore();
-    if (action === 'config') return send(res, 200, { paperDelivery: 'same-origin', mode: store.mode, auth: store.auth || null, notice: store.notice || '', available: store.mode !== 'unavailable' });
+    if (action === 'config') return send(res, 200, { paperDelivery: 'same-origin', mode: store.mode, auth: store.auth || null, notice: store.notice || '', available: store.mode !== 'unavailable', markingAvailable:!!markingProvider() });
     if (store.mode === 'unavailable') fail(store.notice, 503);
     const handler = ACTIONS[action] || fail('Unknown action.', 404);
     if (req.method !== handler.method) { res.setHeader('Allow', handler.method); fail('Method not allowed.', 405); }

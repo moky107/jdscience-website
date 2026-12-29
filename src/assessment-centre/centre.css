@@ -430,3 +430,15 @@ h1 .acc-badge { font-size:13px; margin-left:6px; letter-spacing:0 }
 .acc-inline-word {border:1px solid var(--acc-line);border-radius:10px;display:flex;flex-direction:column;min-width:0;max-height:80dvh;overflow:hidden;margin:10px 0}
 .acc-inline-paper-image {display:block;width:100%;height:auto;margin:10px 0}
 .acc-booklet .acc-answers {width:100%;box-sizing:border-box}
+
+/* A continuous exam booklet: each question has a stable anchor and its own answer. */
+.acc-exam-nav {position:sticky;top:0;z-index:6;box-shadow:0 2px 6px #173b4920}
+.acc-continuous-booklet {overflow:visible;display:flex;flex-direction:column;gap:16px;height:auto;min-height:0}
+.acc-sit-panes:has(.acc-continuous-booklet) {height:auto;min-height:0;align-items:start}
+.acc-sit-panes:has(.acc-continuous-booklet) .acc-paper {position:sticky;top:86px;height:calc(100dvh - 100px);min-height:320px}
+.acc-question-card {min-width:0;border:1px solid var(--acc-line);border-radius:12px;padding:14px;background:white;scroll-margin-top:104px}
+.acc-question-card .acc-answers-end {display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.acc-question-card .acc-answers-end button:last-child {margin-left:auto}
+.acc-lazy-original {min-width:0}
+.acc-lazy-original>.acc-muted {display:block;padding:10px}
+@media(max-width:900px){.acc-sit-panes:has(.acc-continuous-booklet) .acc-paper {position:static;height:60dvh}.acc-question-card {padding:10px;scroll-margin-top:106px}.acc-exam-nav {top:0}}
