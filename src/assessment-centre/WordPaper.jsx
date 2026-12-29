@@ -1,3 +1,4 @@
+import {pack,unpack} from './response.js';
 import React,{useEffect,useState} from 'react';
 import {unzipSync,strFromU8} from 'fflate';
 
@@ -41,9 +42,10 @@ export default function WordPaper({url,office,questions,answers,change,disabled}
           <p>{line}</p>
           {q && <label>Answer {q.question_number} · {q.marks_available} marks
             <textarea rows={q.question_type==='extended'?7:3} disabled={disabled} maxLength={20000}
-              value={answers[q.id] || ''} onChange={e=>change(q.id,e.target.value)}/>
+              value={unpack(answers[q.id]).text} onChange={e=>change(q.id,pack(e.target.value,unpack(answers[q.id]).items))}/>
           </label>}
         </div>)}
       </div>}
   </>;
 }
+
