@@ -222,7 +222,7 @@ export function aiMarkPatch(question, answer, suggestion) {
   }
   const flag_status = confidence !== 'high' ? 'amber' : suggestion.mark === 0 ? 'red' : 'green';
   return { suggested_mark: suggestion.mark, flag_status,
-    ai_reasoning: AI_PREFIX + JSON.stringify({confidence, reason, evidence:suggestion.evidence, feedback:suggestion.feedback}),
+    ai_reasoning: AI_PREFIX + JSON.stringify({confidence, reason, evidence:suggestion.evidence, feedback:suggestion.feedback,sources:suggestion.sources||[]}),
     updated_at: new Date().toISOString() };
 }
 export function learnerFeedback(answer) {
@@ -274,3 +274,4 @@ export function parseAnswerList(text) {
     return { question_number: number, expected_answer: answer, question_type: type, marks_available: marks ?? (type === 'extended' ? 6 : 1), tolerance: 0 };
   });
 }
+
