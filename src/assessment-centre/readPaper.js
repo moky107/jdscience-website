@@ -17,24 +17,31 @@ export async function readPaper(file) {
     const lines = [];
     for (let i = 1; i <= document.numPages; i++) {
       const page = await document.getPage(i);
-      const { items } = await page.getTextContent();
-      const rows = [];
-      for (const item of items) {
-        if (!item.str?.trim()) continue;
-        const [, , , , x, y] = item.transform;
-        let row = rows.find(r => Math.abs(r.y - y) < 3);
-        if (!row) { row = { y, items: [] }; rows.push(row); }
-        row.items.push({ x, text: item.str.trim(), width: item.width });
-      }
-      for (const row of rows.sort((a,b) => b.y - a.y)) {
-        const parts = row.items.sort((a,b) => a.x - b.x);
-        const text = parts.map(({ x, text }, j) =>
-          (j && x - parts[j-1].x - parts[j-1].width > 1 ? ' ' : '') + text).join('');
-        if (/^\d+$/.test(text) && (row.y < 50 || row.y > page.view[3] - 35)) continue;
-        lines.push(text);
-      }
+      lines.push(await pdfPageText(page));
       page.cleanup();
     }
     return lines.join('\n');
   } finally { await task.destroy(); }
+}
+
+
+export async function pdfPageText(page) {
+  const lines=[];
+  const { items } = await page.getTextContent();
+  const rows = [];
+  for (const item of items) {
+    if (!item.str?.trim()) continue;
+    const [, , , , x, y] = item.transform;
+    let row = rows.find(r => Math.abs(r.y - y) < 3);
+    if (!row) { row = { y, items: [] }; rows.push(row); }
+    row.items.push({ x, text: item.str.trim(), width: item.width });
+  }
+  for (const row of rows.sort((a,b) => b.y - a.y)) {
+    const parts = row.items.sort((a,b) => a.x - b.x);
+    const text = parts.map(({ x, text }, j) =>
+      (j && x - parts[j-1].x - parts[j-1].width > 1 ? ' ' : '') + text).join('');
+    if (/^\d+$/.test(text) && (row.y < 50 || row.y > page.view[3] - 35)) continue;
+    lines.push(text);
+  }
+  return lines.join('\n');
 }
