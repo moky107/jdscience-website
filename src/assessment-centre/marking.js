@@ -203,6 +203,32 @@ export function gradeFor(percentage, boundaries) {
 export const markOf = a => (a?.final_mark ?? a?.suggested_mark ?? 0);
 export const needsReview = a => a?.flag_status === 'amber' && !a?.teacher_reviewed;
 
+// Store structured AI evidence in the existing reasoning field, without changing the database schema.
+const AI_PREFIX = 'AI_MARK_V1:';
+export function aiMarkDetails(answer) {
+  const raw = answer?.ai_reasoning;
+  if (typeof raw !== 'string' || !raw.startsWith(AI_PREFIX)) return null;
+  try { return JSON.parse(raw.slice(AI_PREFIX.length)); } catch { return null; }
+}
+export function aiMarkPatch(question, answer, suggestion) {
+  let confidence = suggestion.confidence;
+  let reason = suggestion.review_reason || '';
+  if (suggestion.mark === null || !['high','medium','low'].includes(confidence)) confidence = 'low';
+  // Objective rule and AI disagreements must be checked, not silently resolved.
+  const rule = markAnswer(question, answer.student_answer);
+  if (['mcq','numerical'].includes(question.question_type) && rule.flag_status !== 'amber' && rule.suggested_mark !== suggestion.mark) {
+    confidence = 'low';
+    reason = [reason, 'AI and automatic answer checks disagree.'].filter(Boolean).join(' ');
+  }
+  const flag_status = confidence !== 'high' ? 'amber' : suggestion.mark === 0 ? 'red' : 'green';
+  return { suggested_mark: suggestion.mark, flag_status,
+    ai_reasoning: AI_PREFIX + JSON.stringify({confidence, reason, evidence:suggestion.evidence, feedback:suggestion.feedback}),
+    updated_at: new Date().toISOString() };
+}
+export function learnerFeedback(answer) {
+  return answer.teacher_note || ((!needsReview(answer)) ? aiMarkDetails(answer)?.feedback : null) || null;
+}
+
 export function summarise(questions, answers, boundaries) {
   const byQuestion = new Map((answers || []).map(a => [a.question_id, a]));
   const available = questions.reduce((s, q) => s + (Number(q.marks_available) || 0), 0);
