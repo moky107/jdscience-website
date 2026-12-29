@@ -7,7 +7,7 @@ export function AssignmentUpload({state,token,paper,refresh,apply}){
   const [file,setFile]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
   async function submit(){
     if(!file?.size || file.size>4000000 || !/\.(pdf|docx)$/i.test(file.name))return setError('Choose a PDF or DOCX up to 4 MB.');
-    if(!confirm('Submit '+file.name+' as your final assignment? You cannot replace it afterwards.'))return;
+    if(!confirm('Submit '+file.name+' as your final assignment? Do not include unnecessary personal details. You cannot replace it afterwards.'))return;
     setBusy(true);setError('');
     try {
       const query=new URLSearchParams({action:'submit-work',s:s.id,ext:file.name.split('.').pop().toLowerCase()});
@@ -22,7 +22,7 @@ export function AssignmentUpload({state,token,paper,refresh,apply}){
     <section className="acc-card">
       <small>General assignment</small><h1>{a.title}</h1>
       {s.status==='submitted'?<>
-        <p>Submitted {formatDateTime(s.submitted_at)}. Return on this device to see your feedback.</p>
+        <p>Submitted {formatDateTime(s.submitted_at)}.</p>
         <h2>Developmental feedback</h2>
         <p style={{whiteSpace:'pre-wrap'}}>{feedback || 'Your teacher has not released feedback yet.'}</p>
         <button onClick={refresh}>Refresh feedback</button>
@@ -34,8 +34,7 @@ export function AssignmentUpload({state,token,paper,refresh,apply}){
           <button onClick={async()=>{try{const doc=await call('paper',{query:{s:s.id,t:token,criteria:1}});location.assign(doc.url)}catch(e){setError(e.message)}}}>Assessment criteria</button>
         </div>
         {paper?.error && <Notice tone="error">{paper.error}</Notice>}
-        <label>Upload your completed work<input type="file" accept=".pdf,.docx" disabled={busy} onChange={e=>setFile(e.target.files[0])}/></label>
-        <p className="acc-muted">One PDF or DOCX up to 4 MB. Include all evidence in one file. Use PDF for diagrams. Leave out personal details.</p>
+        <label>Completed work (PDF/DOCX, max 4 MB)<input type="file" accept=".pdf,.docx" disabled={busy} onChange={e=>setFile(e.target.files[0])}/></label>
         <button className="primary" onClick={submit} disabled={!file||busy}>{busy?'Uploading…':'Submit assignment'}</button>
       </>}
       <Notice tone="error">{error}</Notice>
@@ -68,7 +67,7 @@ function Feedback({data,submission:s,refresh}){
       <div className="acc-actions"><button disabled={busy} onClick={()=>run('open')}>Open submitted work</button>
         <button className="primary" disabled={busy||!data.markingKeyConfigured} onClick={()=>run('generate')}>Generate developmental feedback</button>
       </div>
-      <p className="acc-muted">{data.markingKeyConfigured?'Review one or two paragraphs against the criteria. Only explicitly released feedback reaches the learner.':'AI is unavailable. You can write feedback manually.'}</p>
+      {!data.markingKeyConfigured&&<Notice tone="warn">AI marking unavailable.</Notice>}
       <label>Feedback draft<textarea rows={10} maxLength={3000} value={draft} disabled={busy} onChange={e=>setDraft(e.target.value)}/></label>
       <div className="acc-actions">
         <button disabled={busy||!draft.trim()} onClick={()=>run('save')}>Save draft</button>
@@ -96,7 +95,7 @@ export function AssignmentResults({data,refresh,openFile,select,current,error}){
     <Notice tone="error">{error}</Notice>
     <div className="acc-grid2"><section className="acc-card">
       <div className="acc-line"><h2>Submissions</h2><button onClick={refresh}>Refresh</button></div>
-      {!data.submissions.length && <p>Share the code above to invite learners.</p>}
+      {!data.submissions.length && <p>No submissions yet.</p>}
       {data.submissions.map(s=><p key={s.id}><button onClick={()=>select(s.id)}>{s.student_name}</button> {s.released_feedback?'Released':s.feedback_draft?'Draft saved':s.work_key?'Ready for review':'Awaiting upload'}</p>)}
     </section>
     {current && <Feedback key={current.id} data={data} submission={current} refresh={refresh}/>}</div>

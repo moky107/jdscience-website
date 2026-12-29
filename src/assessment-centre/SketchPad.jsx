@@ -58,6 +58,6 @@ export default function SketchPad({question,text,items,change,disabled}) {
       {strokes.map((a,i)=><polyline key={i} points={a.d.map((n,j)=>j%2?n*.65:n).join(' ')} fill="none" stroke={INK} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"/>)}
       {draft&&<polyline points={draft.map((n,j)=>j%2?n*.65:n).join(' ')} fill="none" stroke={INK} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"/>}
     </svg>
-    <small>{error||'Draw with your finger, stylus or mouse. Your work saves automatically.'}</small>
+    {error&&<small role="alert">{error}</small>}
   </div>;
 }

@@ -33,11 +33,10 @@ export default function WordPaper({url,office,questions,answers,change,disabled}
   return <>
     <div className="paper-tools">
       <button onClick={()=>setOriginal(!original)}>{original?'Show answer spaces':'Original with diagrams'}</button>
-      <small>Use My answers for any missing parts.</small>
     </div>
     {original ? <iframe className="acc-paper-frame" title="Original Word paper" src={office}/> :
       <div style={{overflow:'auto',padding:18}}>
-        {!lines ? 'Reading Word paper…' : !lines.length && 'Open the original and use My answers.'}
+        {!lines ? 'Reading Word paper…' : !lines.length && 'No editable text detected.'}
         {parts.map(({line,q},i)=><div key={i}>
           <p>{line}</p>
           {q && <label>Answer {q.question_number} · {q.marks_available} marks

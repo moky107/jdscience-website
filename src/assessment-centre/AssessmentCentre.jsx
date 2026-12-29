@@ -1,8 +1,8 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import {
-  ArrowRight, Archive, ArchiveRestore, ChartColumn, ClipboardList, Copy, Download, FileCheck2, GraduationCap,
-  KeyRound, LogOut, Maximize2, Pencil, Plus, QrCode, ScanText, Trash2, TriangleAlert, X,
+  ArrowRight, Archive, ArchiveRestore, ClipboardList, Copy, Download, GraduationCap,
+  KeyRound, LogOut, Maximize2, Pencil, Plus, QrCode, Trash2, TriangleAlert, X,
 } from 'lucide-react';
 import '../assessment/assessment.css';
 import './centre.css';
@@ -53,7 +53,7 @@ export function SharePanel({ assessment, onClose }) {
       <div>
         <small className="acc-eyebrow">Access code</small>
         <div className="acc-code" aria-label={`Access code ${assessment.access_code.split('').join(' ')}`}>{assessment.access_code}</div>
-        <p>Learners go to <b>{location.host}/assessment-centre/join</b> and enter this code, or scan the QR code.</p>
+        <p><a href={link}>{location.host}/assessment-centre/join</a></p>
         <div className="acc-actions">
           <button onClick={() => copy(assessment.access_code, 'code')}><Copy size={16} />{copied === 'code' ? 'Copied' : 'Copy code'}</button>
           <button onClick={() => copy(link, 'link')}><Copy size={16} />{copied === 'link' ? 'Copied' : 'Copy link'}</button>
@@ -66,7 +66,7 @@ export function SharePanel({ assessment, onClose }) {
         <div className="acc-projector" role="dialog" aria-modal="true" aria-label="Access code for the class">
           <button className="acc-icon acc-close" onClick={() => setBig(false)} aria-label="Close"><X size={28} /></button>
           <h2>{assessment.title}</h2>
-          <p>Go to <b>{location.host}/assessment-centre/join</b></p>
+          <p><b>{location.host}/assessment-centre/join</b></p>
           <div className="acc-code acc-code-xl">{assessment.access_code}</div>
           {qr && <img src={qr} alt="" />}
         </div>
@@ -98,7 +98,7 @@ function TeacherAuth({ onSignedIn, supabaseAuth }) {
   }
   return (
     <form className="acc-card" onSubmit={submit}>
-      <div className="acc-card-head"><i><GraduationCap size={22} /></i><div><h2>Teachers and lecturers</h2><span>Set and mark assessments</span></div></div>
+      <div className="acc-card-head"><i><GraduationCap size={22} /></i><div><h2>Teachers and lecturers</h2></div></div>
       <div className="acc-tabs" role="tablist">
         <button type="button" role="tab" aria-selected={mode === 'signin'} onClick={() => { setMode('signin'); setMessage(null); }}>Sign in</button>
         <button type="button" role="tab" aria-selected={mode === 'signup'} onClick={() => { setMode('signup'); setMessage(null); }}>Create an account</button>
@@ -121,10 +121,9 @@ function LearnerCodeBox() {
   const [code, setCode] = useState('');
   return (
     <form className="acc-card" onSubmit={e => { e.preventDefault(); go(`/assessment-centre/join?code=${normaliseCode(code)}`); }}>
-      <div className="acc-card-head"><i className="acc-learner"><KeyRound size={22} /></i><div><h2>Learners</h2><span>Join with the code from your teacher</span></div></div>
+      <div className="acc-card-head"><i className="acc-learner"><KeyRound size={22} /></i><div><h2>Learners</h2></div></div>
       <label>Access code<input className="acc-code-input" value={code} onChange={e => setCode(normaliseCode(e.target.value))} placeholder="e.g. K7Q4PX" autoCapitalize="characters" autoComplete="off" spellCheck="false" /></label>
       <button className="primary acc-wide-btn" disabled={code.length !== 6}>Join assessment <ArrowRight size={16} /></button>
-      <p className="acc-muted acc-small">No account needed. You will enter your name on the next screen.</p>
     </form>
   );
 }
@@ -135,20 +134,13 @@ function Home({ onSignedIn }) {
     <div className="assess acc">
       <TopBar><Link to="/assessment-centre/join">Join an assessment</Link></TopBar>
       <section className="ac-hero acc-hero">
-        <small>FOR TEACHERS, LECTURERS AND TUTORS ACROSS THE UK</small>
         <h2>Assessment Centre</h2>
-        <p>Upload your question paper and mark scheme, share a six-character code, and let the Assessment Centre mark every answer. Confident marks are flagged green or red; anything uncertain is flagged amber with a suggested mark for you to check.</p>
       </section>
       {!config.available && <Notice tone="error">{config.notice}</Notice>}
       {config.available && config.mode !== 'supabase' && <Notice tone="warn">{config.notice}</Notice>}
       <div className="acc-two">
         <LearnerCodeBox />
         {config.available ? <TeacherAuth onSignedIn={onSignedIn} supabaseAuth={config.auth === 'supabase'} /> : <div className="acc-card"><h2>Teachers and lecturers</h2><p>Teacher sign-in will be available again shortly.</p></div>}
-      </div>
-      <div className="acc-features">
-        <div><ScanText size={20} /><b>Any paper, any subject</b><span>PDF, Word or photos of your paper, from primary to higher education.</span></div>
-        <div><FileCheck2 size={20} /><b>Marked for you</b><span>Multiple choice, numerical and short answers are marked automatically.</span></div>
-        <div><ChartColumn size={20} /><b>Clear results</b><span>Totals, percentages, grades and a question-by-question breakdown.</span></div>
       </div>
     </div>
   );
@@ -179,7 +171,7 @@ function Dashboard({ teacher, onSignOut }) {
       </TopBar>
       {config.mode !== 'supabase' && <Notice tone="warn">{config.notice}</Notice>}
       <div className="acc-head">
-        <div><h1>My Assessments</h1><p className="acc-muted">Only you can see these assessments and their results.</p></div>
+        <div><h1>My Assessments</h1></div>
         <button className="primary acc-big" onClick={() => go('/assessment-centre/new')}><Plus size={18} />Create assessment</button>
       </div>
       <Notice tone="error">{error}</Notice>
@@ -188,7 +180,6 @@ function Dashboard({ teacher, onSignOut }) {
         <div className="acc-empty">
           <ClipboardList size={36} />
           <h2>No assessments yet</h2>
-          <p>Create your first assessment: upload the paper and mark scheme, set the times, and share the code with your class.</p>
           <button className="primary" onClick={() => go('/assessment-centre/new')}><Plus size={16} />Create assessment</button>
         </div>
       )}
@@ -219,7 +210,7 @@ function Dashboard({ teacher, onSignOut }) {
         </div>
       )}
       {sharing && <div className="acc-modal" onClick={e => e.target === e.currentTarget && setSharing(null)}><div className="acc-modal-body"><h2>{sharing.title}</h2><SharePanel assessment={sharing} onClose={() => setSharing(null)} /></div></div>}
-      <p className="acc-muted acc-small acc-footnote">Looking for the worksheet generator and the original marking workspace? <a href="/assessment">Open the classic assessment tools</a>.</p>
+      <p className="acc-muted acc-small acc-footnote"><a href="/assessment">Worksheet generator and marking tools</a></p>
     </div>
   );
 }

@@ -78,7 +78,7 @@ export function Join({ initialCode }) {
       <TopBar><Link to="/assessment-centre">Teachers</Link></TopBar>
       {!info ? (
         <form className="acc-card" onSubmit={e => { e.preventDefault(); find(); }}>
-          <div className="acc-card-head"><i className="acc-learner"><KeyRound size={22} /></i><div><h1>Join an assessment</h1><span>Enter the six-character code from your teacher</span></div></div>
+          <div className="acc-card-head"><i className="acc-learner"><KeyRound size={22} /></i><div><h1>Join an assessment</h1></div></div>
           <label>Access code
             <input className="acc-code-input" value={code} onChange={e => setCode(normaliseCode(e.target.value))} placeholder="e.g. K7Q4PX" autoFocus autoCapitalize="characters" autoComplete="off" spellCheck="false" inputMode="text" />
           </label>
@@ -99,7 +99,7 @@ export function Join({ initialCode }) {
           )}
           {canResume && (
             <div className="acc-resume">
-              <span>You have already started this assessment on this device.</span>
+              
               <button type="button" className="primary" onClick={() => go(`/assessment-centre/sit/${resumeId}`)}>Continue where you left off <ArrowRight size={16} /></button>
             </div>
           )}
@@ -113,7 +113,6 @@ export function Join({ initialCode }) {
               <ul>{(a.type==='assignment'?[TERMS[0],'I will follow the brief and submit my own PDF or DOCX. My teacher may use AI to review my work and will approve feedback before release.']:TERMS).map(t => <li key={t}>{t}</li>)}</ul>
               <label className="acc-check"><input type="checkbox" checked={agreed} onChange={e => setAgreed(e.target.checked)} /> I have read and accept these terms</label>
             </div>
-            {a.duration_minutes ? <p className="acc-muted acc-small">Your {plural(a.duration_minutes, 'minute')} start as soon as you press Start.</p> : null}
           </>}
           <Notice tone="error">{error}</Notice>
           <div className="acc-actions">
@@ -137,7 +136,7 @@ function remainingLabel(ms) {
 
 function PaperViewer({ assessment, paper, onReload, ...writer }) {
   const [zoom, setZoom] = useState(1);
-  if (!assessment.paper_name) return <div className="acc-paper-empty"><FileText size={30} /><p>Your teacher has not uploaded a question paper. Follow their instructions for where to find the questions.</p></div>;
+  if (!assessment.paper_name) return <div className="acc-paper-empty"><FileText size={30} /><p>No question paper uploaded.</p></div>;
   if (!paper) return <div className="acc-paper-empty"><p>Loading the question paper…</p></div>;
   if (paper.error) return <div className="acc-paper-empty"><p>{paper.error}</p><button onClick={onReload}><RefreshCw size={15} />Try again</button></div>;
   const mime = paper.mime || '';
@@ -190,10 +189,10 @@ function AnswerBox({ question, value, onChange, disabled }) {
   return (
     <div className="acc-answer" id={`acc-a-${question.id}`}>
       {label}
-      {question.question_type === 'numerical' && <input {...common} maxLength={200} placeholder="Your answer, with units if asked" />}
+      {question.question_type === 'numerical' && <input {...common} maxLength={200} placeholder="Your answer" />}
       {question.question_type === 'short' && <textarea {...common} rows={2} maxLength={20000} placeholder="Your answer" />}
       {question.question_type === 'extended' && <>
-        <textarea {...common} rows={9} maxLength={20000} placeholder="Write your answer in full sentences" />
+        <textarea {...common} rows={9} maxLength={20000} placeholder="Your answer" />
         <span className="acc-muted acc-small">{plural(value.trim() ? value.trim().split(/\s+/).length : 0, 'word')}</span>
       </>}
     </div>
@@ -214,7 +213,6 @@ function Finished({ state, onRefresh, refreshing }) {
         <p><b>{assessment.title}</b></p>
         <p className="acc-muted">Submitted by {submission.student_name} on {formatDateTime(submission.submitted_at)}.</p>
         {submission.status === 'auto_submitted' && <Notice tone="info">The time ran out, so your saved answers were submitted automatically.</Notice>}
-        <p className="acc-muted acc-small">You can close this page now.</p>
       </div>
       {result ? (
         <>
@@ -496,13 +494,12 @@ export function Sit({ id }) {
           {warning&&<Notice tone="warn">{warning}<button type="button" onClick={()=>setWarning('')}>Dismiss</button></Notice>}
           {assessment.paper_name&&<button type="button" className="acc-book-toggle" onClick={()=>setPaperOpen(v=>!v)}>{paperOpen?'Hide original paper':'Show original paper'}</button>}
           {activeQuestion ? <>
-            {!activeQuestion.prompt&&<p className="acc-muted">Read Q{activeQuestion.question_number} on the original paper, then answer here. {assessment.paper_name&&<button type="button" onClick={()=>{setPane('paper');setPaperOpen(true)}}>Open question paper</button>}</p>}
+            {!activeQuestion.prompt&&assessment.paper_name&&<button type="button" onClick={()=>{setPane('paper');setPaperOpen(true)}}>Open question paper</button>}
             <AnswerBox key={activeQuestion.id} question={activeQuestion} value={activeResponse.text} disabled={!!phase} onChange={v=>setAnswer(activeQuestion.id,pack(v,activeResponse.items))}/>
             {activeQuestion.question_type!=='mcq'&&<div className="acc-drawing-section">
               <button type="button" aria-expanded={drawOpen} onClick={()=>setDrawOpen(v=>!v)}>{drawOpen?'Hide drawing space':'Draw / show working'}</button>
               {drawOpen?<SketchPad key={activeQuestion.id} question={activeQuestion} text={activeResponse.text} items={activeResponse.items} disabled={!!phase} change={v=>setAnswer(activeQuestion.id,v)}/>:<SketchImage items={activeResponse.items}/>}
             </div>}
-            {activeResponse.items.some(a=>!a.s)&&<p className="acc-muted">You also have work on the original paper.</p>}
             <div className="acc-answers-end">
               {activeIndex<questions.length-1?<button type="button" className="primary" onClick={()=>navigate(activeIndex+1)}>Next question <ArrowRight size={17}/></button>:<button type="button" className="primary" onClick={()=>submit(false)} disabled={!!phase}><Send size={17}/>Submit assessment</button>}
             </div>

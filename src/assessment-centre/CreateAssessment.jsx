@@ -9,22 +9,11 @@ import {
   defaultBoundaries, formatBoundaries, parseAnswerList, parseBoundaries,
 } from './marking.js';
 
-const TYPE_HINTS = {
-  assignment: 'Learners upload work for written feedback against your criteria',
-  exam: 'Timed, formal conditions', homework: 'Completed at home by a deadline', end_of_topic: 'Check learning at the end of a unit',
-  plenary: 'Quick check at the end of a lesson', afl: 'Assessment for learning during teaching', worksheet: 'Practice questions and tasks',
-};
-const ANSWER_HINTS = {
-  mcq: 'Correct letter, e.g. B (or A, C if more than one is correct)',
-  numerical: 'The number, e.g. 9.8. Add a tolerance if needed',
-  short: 'Key points separated by semicolons; use / for alternatives, e.g. chlorophyll; light/sunlight',
-  extended: 'Key points separated by semicolons. Always flagged amber for you to check',
-};
 const pad = n => String(n).padStart(2, '0');
 const toLocalInput = ms => { const d = new Date(ms); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`; };
 const blankQuestion = i => ({ question_number: String(i + 1), question_type: 'short', marks_available: 1, expected_answer: '', tolerance: 0 });
 
-function DropZone({ label, hint, required, value, onChange }) {
+function DropZone({ label, required, value, onChange }) {
   const [state, setState] = useState({ busy: false, progress: 0, error: '' });
   const [over, setOver] = useState(false);
   const input = useRef(null);
@@ -51,8 +40,8 @@ function DropZone({ label, hint, required, value, onChange }) {
       >
         <input ref={input} type="file" accept={ACCEPTED_FILES} hidden onChange={e => { take(e.target.files?.[0]); e.target.value = ''; }} />
         {state.busy ? <><Upload size={22} /><b>Uploading… {Math.round(state.progress * 100)}%</b><progress value={state.progress} max={1} /></>
-          : value ? <><CircleCheck size={22} className="acc-ok" /><b>{value.name}</b><span>Click or drop a file to replace it</span></>
-          : <><Upload size={22} /><b>Drag and drop, or click to choose a file</b><span>{hint}</span></>}
+          : value ? <><CircleCheck size={22} className="acc-ok" /><b>{value.name}</b><span>Replace file</span></>
+          : <><Upload size={22} /><b>Choose file</b></>}
       </div>
       {value && !state.busy && !required && <button type="button" className="acc-link-btn" onClick={() => onChange(null)}><Trash2 size={14} />Remove</button>}
       <Notice tone="error">{state.error}</Notice>
@@ -163,7 +152,7 @@ export default function CreateAssessment({ id }) {
         <TopBar />
         <div className="acc-card acc-created">
           <h1><CircleCheck className="acc-ok" size={28} /> Assessment created</h1>
-          <p><b>{created.title}</b> is ready. Share the code or QR code with your learners.</p>
+          <p><b>{created.title}</b></p>
           <SharePanel assessment={created} />
           <div className="acc-actions">
             <button className="primary" onClick={() => go('/assessment-centre')}>Go to My Assessments</button>
@@ -187,7 +176,7 @@ export default function CreateAssessment({ id }) {
               {ASSESSMENT_TYPES.map(([value, label]) => (
                 <label key={value} className={`acc-type${form.type === value ? ' acc-selected' : ''}`}>
                   <input type="radio" name="type" disabled={!!id && (assignment || value==="assignment")} value={value} checked={form.type === value} onChange={set('type')} />
-                  <b>{label}</b><span>{TYPE_HINTS[value]}</span>
+                  <b>{label}</b>
                 </label>
               ))}
             </div>
@@ -211,26 +200,24 @@ export default function CreateAssessment({ id }) {
 
           {assignment ? <section className="acc-card">
             <h2>3. Assignment and assessment criteria</h2>
-            <p>Both documents are visible to students. Use PDF or DOCX. Keep confidential marking notes out of these files.</p>
+            <Notice tone="warn">Learner-visible documents. No confidential notes.</Notice>
             {started?<p>Brief and criteria locked after the first learner joined.</p>:<div className="acc-grid2">
-              <DropZone label="Assignment brief" required hint="What students must produce" value={paper} onChange={setPaper}/>
-              <DropZone label="Assessment criteria" required hint="Include criterion codes and descriptors" value={scheme} onChange={setScheme}/>
+              <DropZone label="Assignment brief" required value={paper} onChange={setPaper}/>
+              <DropZone label="Assessment criteria" required value={scheme} onChange={setScheme}/>
             </div>}
-            <label>Teacher instructions (visible to learners)<textarea required disabled={started} rows={5} value={instructions} maxLength={5000} onChange={e=>setInstructions(e.target.value)} placeholder="Describe the task, evidence required and any particular focus for feedback."/></label>
+            <label>Teacher instructions (visible to learners)<textarea required disabled={started} rows={5} value={instructions} maxLength={5000} onChange={e=>setInstructions(e.target.value)}/></label>
             <div className="acc-grid2">
               <label>Available from<input required type="datetime-local" value={form.start} onChange={set('start')}/></label>
               <label>Submission deadline<input required type="datetime-local" value={form.end} onChange={set('end')}/></label>
             </div>
-            <p>Each learner submits a single PDF or DOCX up to 4 MB. In Results, select the learner to generate, edit and release developmental feedback.</p>
           </section> : <>
           <div className="acc-card">
             <h2>3. Question paper and mark scheme</h2>
-            <p className="acc-muted">PDF works best. Word documents (DOC, DOCX) and images (PNG, JPG) are also accepted, up to 30 MB.</p>
             <div className="acc-grid2">
-              {started ? <p>Original paper · {paper?.name}</p> : <DropZone label="Question paper" hint="Learners see this beside their answer boxes" required={!id} value={paper} onChange={(value, file) => { setPaper(value); setSourceFile(file || null); setMapping(false); setQuestions(rows => rows.map(q => ({ ...q, area: null }))); }} />}
-              <DropZone label="Mark scheme" hint="Only you can see this" value={scheme} onChange={value => setScheme(value)} />
+              {started ? <p>Original paper · {paper?.name}</p> : <DropZone label="Question paper" required={!id} value={paper} onChange={(value, file) => { setPaper(value); setSourceFile(file || null); setMapping(false); setQuestions(rows => rows.map(q => ({ ...q, area: null }))); }} />}
+              <DropZone label="Mark scheme" value={scheme} onChange={value => setScheme(value)} />
             </div>
-            {started ? <Notice>Learners have started. Create a new assessment to change the question layout.</Notice> :
+            {started ? <Notice>Question layout locked: learners have started.</Notice> :
               <PartImport file={sourceFile} paper={paper} id={id} onPending={setPending} onApply={rows => {
                 setQuestions(rows); setCount(rows.length);
                 document.getElementById('edit-parts')?.scrollIntoView();
@@ -240,13 +227,12 @@ export default function CreateAssessment({ id }) {
           <div className="acc-card">
             <h2>4. When learners can take it</h2>
             <label className="acc-check"><input type="checkbox" disabled={started} checked={!!form.exam_mode} onChange={e => setForm({ ...form, exam_mode: e.target.checked })} />Supervised exam mode</label>
-            <p className="acc-muted acc-small">Blocks paste and drag-in answers and reports how often the tab is hidden. Other sites and devices remain accessible. Allow for assistive technology.</p>
+            {form.exam_mode && <Notice tone="warn">Paste and drop restricted; tab visibility recorded. Other sites and devices remain accessible. Allow for assistive technology.</Notice>}
             <div className="acc-grid3">
               <label>Start time <span className="acc-req">*</span><input required type="datetime-local" value={form.start} onChange={set('start')} /></label>
               <label>Finish time <span className="acc-req">*</span><input required type="datetime-local" value={form.end} onChange={set('end')} /></label>
               <label>Time limit in minutes <span className="acc-muted">(optional)</span><input type="number" min={1} max={10080} value={form.duration} onChange={set('duration')} placeholder="No limit" /></label>
             </div>
-            <p className="acc-muted acc-small">Learners can only join between the start and finish times. With a time limit, each learner’s timer starts when they begin, and their work is submitted automatically when the time is up (or at the finish time, whichever comes first).</p>
           </div>
 
           <div className="acc-card">
@@ -262,7 +248,6 @@ export default function CreateAssessment({ id }) {
 
           <div className="acc-card">
             <h2 id="edit-parts">6. Edit questions and marking criteria</h2>
-            <p className="acc-muted">Learners see these answer boxes in order. Compare the list against every question and sub-question on the original paper before sharing the code. Expected answers stay private. Give every part a unique label. For AI marking, attach a scheme and choose teacher release. Review suggestions in each submitted learner report before releasing results.</p>
             <div className="acc-inline">
               <label>Number of answer boxes<input disabled={started} type="number" min={1} max={300} value={count} onChange={e => setCount(e.target.value)} onBlur={e => resize(e.target.value)} /></label>
               <button type="button" disabled={started} onClick={() => resize(count)}>Update</button>
@@ -270,7 +255,6 @@ export default function CreateAssessment({ id }) {
             </div>
             <details className="acc-paste">
               <summary><Wand2 size={15} /> Quick fill: paste a list of answers</summary>
-              <p className="acc-muted acc-small">One question per line. Multiple-choice letters and numbers are detected automatically, and you can add marks in square brackets.</p>
               <textarea value={paste} onChange={e => setPaste(e.target.value)} rows={5} placeholder={'1 B\n2 9.8 ± 0.1\n3 chlorophyll; light/sunlight [2]\n4a mitochondria'} />
               <button type="button" onClick={fillFromList} disabled={started || !paste.trim()}>Fill questions</button>
             </details>
@@ -286,12 +270,12 @@ export default function CreateAssessment({ id }) {
                   <label className="acc-marks">Marks<input type="number" min={0} max={100} step="0.5" required value={q.marks_available} onChange={e => updateQuestion(i, { marks_available: e.target.value })} /></label>
                   <label className="acc-expected">Expected answer
                     {q.question_type === 'extended'
-                      ? <textarea rows={2} value={q.expected_answer} onChange={e => updateQuestion(i, { expected_answer: e.target.value })} placeholder={ANSWER_HINTS.extended} />
-                      : <input value={q.expected_answer} onChange={e => updateQuestion(i, { expected_answer: e.target.value })} placeholder={ANSWER_HINTS[q.question_type]} />}
+                      ? <textarea rows={2} value={q.expected_answer} onChange={e => updateQuestion(i, { expected_answer: e.target.value })} />
+                      : <input value={q.expected_answer} onChange={e => updateQuestion(i, { expected_answer: e.target.value })} />}
                   </label>
                   {q.question_type === 'numerical' && <label className="acc-marks">± tolerance<input type="number" min={0} step="any" value={q.tolerance} onChange={e => updateQuestion(i, { tolerance: e.target.value })} /></label>}
                   <label className="acc-prompt">Question text shown to learners
-                    <textarea disabled={started} rows={3} maxLength={5000} value={q.prompt || ''} placeholder="Leave blank to refer to the original paper" onChange={e => updateQuestion(i, { prompt: e.target.value })} />
+                    <textarea disabled={started} rows={3} maxLength={5000} value={q.prompt || ''} onChange={e => updateQuestion(i, { prompt: e.target.value })} />
                   </label>
                   {!started && <div className="acc-actions acc-prompt">
                     <button type="button" disabled={questions.length >= 300} onClick={() => {
@@ -310,7 +294,6 @@ export default function CreateAssessment({ id }) {
 
           <details className="acc-card">
             <summary>Grade boundaries (optional)</summary>
-            <p className="acc-muted acc-small">Indicative boundaries based on the qualification. Change them to match your own, as “grade: minimum percentage”.</p>
             <textarea rows={2} value={boundaries} onChange={e => { setBoundaries(e.target.value); setBoundariesEdited(true); }} />
           </details>
 
@@ -318,7 +301,6 @@ export default function CreateAssessment({ id }) {
           <Notice tone="error">{error}</Notice>
           <div className="acc-submit">
             <button className="primary acc-big" disabled={busy || (!assignment && pending)}><FileText size={18} />{busy ? 'Saving…' : id ? 'Save changes' : 'Create assessment'}</button>
-            <span className="acc-muted acc-small">{id ? 'Unreviewed answers are re-marked with your changes.' : 'A six-character access code and QR code will be created.'}</span>
           </div>
         </form>
       )}

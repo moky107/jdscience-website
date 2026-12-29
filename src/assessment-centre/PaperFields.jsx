@@ -83,7 +83,7 @@ export default function PaperFields({ source, id, questions, place, answers, cha
         <button type="button" disabled={!questions[index].area} onClick={() => place(index,null)}>Clear box</button>
       </>}
     </div>
-    {place && <p>Select a part, then drag across its answer space. Draw again to move it. Leave parts without boxes in the booklet.</p>}
+    {place && <p>Drag to place answer box.</p>}
     <div className="acc-sheet" style={{ visibility: ready ? 'visible' : 'hidden', touchAction: place ? 'none' : 'auto', cursor: place ? 'crosshair' : 'auto' }} {...handlers}>
       <canvas ref={canvas} aria-label={'Original question paper page ' + page} />
       {questions.map((q,i) => q.area?.page !== page ? null : place ?
