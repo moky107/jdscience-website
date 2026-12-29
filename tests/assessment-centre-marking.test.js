@@ -153,3 +153,27 @@ test('personalised feedback uses current marked evidence and omits unresolved an
   assert.equal(learnerFeedback(revised),'Teacher awarded full marks.');
   assert.equal(learnerFeedback({...revised,teacher_note:null}),null);
 });
+
+import {feedbackNarrative} from '../src/assessment-centre/marking.js';
+test('discursive feedback addresses learner directly and groups marked topic evidence',()=>{
+  const questions=[1,2,3,4,5].map(i=>({id:String(i),question_number:String(i),question_type:'short',marks_available:2}));
+  const outputs=[
+    {mark:2,topic:'atomic number',strength:'You explained the meaning of atomic number correctly.'},
+    {mark:2,topic:'Atomic number',strength:'You correctly identified the number of protons.'},
+    {mark:1,topic:'atomic number',strength:'You identified the element.',improvement:'Your explanation needs more scientific detail.',next_step:'Practise explaining the relationship between protons and atomic number.'},
+    {mark:2,topic:'electron configuration',strength:'You represented the electron shells accurately.'},
+    {mark:0,topic:'atomic number',confidence:'low',improvement:'UNCONFIRMED GAP'}
+  ];
+  const answers=questions.map((q,i)=>({question_id:q.id,student_answer:'response',...aiMarkPatch(q,{student_answer:'response'},{confidence:'high',evidence:'Observed evidence',feedback:'Feedback',...outputs[i]})}));
+  const summary=developmentSummary(questions,answers);
+  assert.equal(summary.pending,1);
+  assert.deepEqual(summary.topic_strengths,[{topic:'atomic number',total:3,correct:2}]);
+  const comment=feedbackNarrative(summary,'JD Science');
+  assert.match(comment,/^JD, you have done very well in the answers marked so far\./);
+  assert.match(comment,/You answered 2 of the 3 marked questions on atomic number correctly\./);
+  assert.match(comment,/However, in question 3, your explanation needs more scientific detail\./);
+  assert.match(comment,/To improve further, practise explaining/);
+  assert.ok(!comment.includes('UNCONFIRMED GAP'));
+  assert.ok(!comment.includes('\n'));
+  assert.match(feedbackNarrative({confirmed:0,pending:2},'JD'),/JD, your work is still being marked/);
+});
