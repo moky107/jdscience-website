@@ -394,3 +394,21 @@ h1 .acc-badge { font-size:13px; margin-left:6px; letter-spacing:0 }
 .acc-choice strong {color:var(--acc-ink)}
 .acc-choice span {min-width:0;overflow-wrap:anywhere}
 .assess.acc .acc-choice-selected {background:#e2f5ed;border-color:#268a63}
+
+/* Individual learner developmental feedback */
+.acc-development-grid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:12px}
+.acc-development-group {border:1px solid var(--acc-line);border-radius:10px;padding:12px;min-width:0;overflow-wrap:anywhere}
+.acc-development-group h3 {display:flex;align-items:center;gap:7px;font-size:16px;margin:0 0 10px;color:var(--acc-ink)}
+.acc-development-group ul {list-style:none;margin:0;padding:0}
+.acc-development-group li+li {border-top:1px solid var(--acc-line);padding-top:10px;margin-top:10px}
+.acc-development-group li p {margin:4px 0 0;line-height:1.5}
+.acc-development-group li b span {font-weight:500;color:var(--acc-muted);padding-left:4px}
+.acc-development-strength {background:#f1faf5;border-color:#b8e1c8}
+.acc-development-strength h3 svg {color:#17663a}
+.acc-development-improvement {background:#fffaf0;border-color:#eed6a7}
+.acc-development-improvement h3 svg {color:#805500}
+.acc-development-next {background:#f2f7fa}
+.acc-feedback-pending {color:#805500;background:#fff2cf;padding:10px;border-radius:8px}
+.acc-finished .acc-development-grid {grid-template-columns:1fr}
+@media(max-width:900px){.acc-development-grid {grid-template-columns:1fr}}
+@media print{.acc-development-grid {grid-template-columns:1fr}.acc-development-group{break-inside:avoid}}
