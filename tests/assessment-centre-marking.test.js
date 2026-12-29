@@ -125,3 +125,31 @@ test('AI uncertainty is amber independently of correctness; only clear marks are
   assert.equal(patch.flag_status,'amber');
   assert.equal(learnerFeedback({...patch,teacher_reviewed:true,teacher_note:'Teacher feedback'}),'Teacher feedback');
 });
+
+
+import {developmentSummary} from '../src/assessment-centre/marking.js';
+test('personalised feedback uses current marked evidence and omits unresolved answers',()=>{
+  const questions=[
+    {id:'a',question_number:'1(a)',question_type:'numerical',marks_available:3,expected_answer:'42'},
+    {id:'b',question_number:'1(b)',question_type:'extended',marks_available:4},
+    {id:'c',question_number:'2',question_type:'short',marks_available:2},
+    {id:'d',question_number:'3',question_type:'mcq',marks_available:1,expected_answer:'A'}
+  ];
+  const a={question_id:'a',student_answer:'42',...aiMarkPatch(questions[0],{student_answer:'42'},{mark:3,confidence:'high',strength:'You calculated the final value accurately.',improvement:'Not applicable',feedback:'Well done',evidence:'Exact value'})};
+  const b={question_id:'b',student_answer:'The particles move.',...aiMarkPatch(questions[1],{student_answer:'The particles move.'},{mark:2,confidence:'high',strength:'You identified particle movement.',improvement:'Explain the direction of movement.',next_step:'Practise explaining movement with a labelled diagram.',feedback:'Develop the explanation',evidence:'Particle movement'})};
+  const c={question_id:'c',student_answer:'Unclear',...aiMarkPatch(questions[2],{student_answer:'Unclear'},{mark:1,confidence:'low',strength:'Unverified strength',improvement:'Unverified gap',next_step:'Unverified action',evidence:'Ambiguous'})};
+  const d={question_id:'d',student_answer:'',suggested_mark:0,flag_status:'red'};
+  const summary=developmentSummary(questions,[a,b,c,d]);
+  assert.equal(summary.confirmed,3);assert.equal(summary.pending,1);
+  assert.equal(summary.strengths[0].text,'You calculated the final value accurately.');
+  assert.equal(summary.improvements[0].text,'Explain the direction of movement.');
+  assert.equal(summary.next_steps[0].text,'Practise explaining movement with a labelled diagram.');
+  assert.ok(summary.improvements.some(x=>x.question==='3'&&x.text.includes('No answer')));
+  assert.ok(!JSON.stringify(summary).includes('Unverified'));
+  const revised={...b,teacher_reviewed:true,final_mark:4,teacher_note:'Teacher awarded full marks.'};
+  const updated=developmentSummary(questions,[a,revised,c,d]);
+  assert.ok(!updated.improvements.some(x=>x.question==='1(b)'));
+  assert.ok(!JSON.stringify(updated).includes('Explain the direction of movement'));
+  assert.equal(learnerFeedback(revised),'Teacher awarded full marks.');
+  assert.equal(learnerFeedback({...revised,teacher_note:null}),null);
+});
