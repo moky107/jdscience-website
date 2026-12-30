@@ -1,5 +1,6 @@
 import DevelopmentFeedback from './DevelopmentFeedback.jsx';
 import ScannedScriptUpload from './ScannedScriptUpload.jsx';
+import {IssueResultsAccess} from './LearnerReturn.jsx';
 import {AssignmentResults} from './Assignment.jsx';
 import {SketchImage} from './SketchPad.jsx';
 import Paper from './Paper.jsx';
@@ -150,6 +151,7 @@ function LearnerReport({ data, submission, onSaved, onClose, onStep, refresh }) 
           <button disabled={working} onClick={suggest}>{working?'Checking against scheme…':data.assessment.mark_scheme_name?'Mark with AI using uploaded scheme':'Mark using online references (review required)'}</button> :
           <Notice tone="warn">AI marking needs a configured provider and either an uploaded mark scheme or direct online reference support. You can still mark manually.</Notice>)}
       </div>
+      <IssueResultsAccess assessmentId={id} submission={submission}/>
       <Notice tone="error">{error}</Notice>
       {submission.auto_mark_status==='failed'&&<Notice tone="warn">AI marking was interrupted. Select Mark with AI to continue from the saved marks.</Notice>}
       {scan&&<section className="acc-card">

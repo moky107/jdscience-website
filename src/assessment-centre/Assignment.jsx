@@ -1,6 +1,7 @@
 import React,{useState} from 'react';
 import {call,formatDateTime} from './api.js';
 import {Link,Notice,SharePanel,TopBar} from './AssessmentCentre.jsx';
+import {ReturnCredentials,IssueResultsAccess} from './LearnerReturn.jsx';
 
 export function AssignmentUpload({state,token,paper,refresh,apply}){
   const {assessment:a,submission:s,questions,feedback}=state;
@@ -21,17 +22,20 @@ export function AssignmentUpload({state,token,paper,refresh,apply}){
   return <main className="assess acc acc-join"><TopBar/>
     <section className="acc-card">
       <small>General assignment</small><h1>{a.title}</h1>
+      <ReturnCredentials id={s.id} token={token} hideSignOut={s.status==='in_progress'}/>
       {s.status==='submitted'?<>
         <p>Submitted {formatDateTime(s.submitted_at)}.</p>
         <h2>Developmental feedback</h2>
         <p style={{whiteSpace:'pre-wrap'}}>{feedback || 'Your teacher has not released feedback yet.'}</p>
         <button onClick={refresh}>Refresh feedback</button>
+        {feedback&&a.paper_name&&<button type="button" onClick={async()=>{try{const doc=await call('paper',{learner:token,query:{s:s.id}});location.assign(doc.url)}catch(e){setError(e.message)}}}>View assignment brief</button>}
+        {feedback&&state.original_work_available&&<button type="button" onClick={async()=>{try{const doc=await call('learner-original-work',{learner:token,query:{s:s.id}});location.assign(doc.url)}catch(e){setError(e.message)}}}>View my submitted work</button>}
       </>:<>
         <p>Due {formatDateTime(a.end_time)}</p>
         <p style={{whiteSpace:'pre-wrap'}}>{questions[0].prompt}</p>
         <div className="acc-actions">
           {paper?.url && <a href={paper.url} target="_blank" rel="noreferrer">Assignment brief ↗</a>}
-          <button onClick={async()=>{try{const doc=await call('paper',{query:{s:s.id,t:token,criteria:1}});location.assign(doc.url)}catch(e){setError(e.message)}}}>Assessment criteria</button>
+          <button onClick={async()=>{try{const doc=await call('paper',{learner:token,query:{s:s.id,criteria:1}});location.assign(doc.url)}catch(e){setError(e.message)}}}>Assessment criteria</button>
         </div>
         {paper?.error && <Notice tone="error">{paper.error}</Notice>}
         <label>Completed work (PDF/DOCX, max 4 MB)<input type="file" accept=".pdf,.docx" disabled={busy} onChange={e=>setFile(e.target.files[0])}/></label>
@@ -62,6 +66,7 @@ function Feedback({data,submission:s,refresh}){
   }
   return <section className="acc-card">
     <h2>{s.student_name}</h2>
+    <IssueResultsAccess assessmentId={data.assessment.id} submission={s}/>
     <p>{s.submitted_at?formatDateTime(s.submitted_at):'Awaiting upload'} · {s.released_feedback?'Feedback released':'Private review'}</p>
     {s.work_key && <>
       <div className="acc-actions"><button disabled={busy} onClick={()=>run('open')}>Open submitted work</button>

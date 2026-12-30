@@ -109,6 +109,10 @@ async function recompute(store, assessment, questions, submission) {
     const ready=questions.every(q=>answers.some(a=>a.question_id===q.id&&(a.teacher_reviewed?a.final_mark!=null:a.suggested_mark!=null&&!needsReview(a))));
     if(!ready)Object.assign(patch,{total_mark:null,percentage:null,grade:null});
     else patch.auto_mark_status='done';
+  } else if(submission.status!=='in_progress' && ['pending','processing','failed'].includes(submission.auto_mark_status) &&
+    questions.every(q=>answers.some(a=>a.question_id===q.id&&(a.teacher_reviewed?a.final_mark!=null:!!aiMarkDetails(a)&&a.suggested_mark!=null&&!needsReview(a))))){
+    // A completed teacher/AI review can finish an interrupted automatic marking run.
+    patch.auto_mark_status='done';
   }
   const [row] = await store.db.update('submissions', { id: submission.id }, patch);
   return { submission: row || { ...submission, ...patch }, answers, summary: s };
@@ -725,26 +729,80 @@ async function join({ store, body }) {
 async function learner(store, id, token) {
   if (!uuidPattern.test(String(id || '')) || !token) fail('Please join the assessment again with your access code.', 401);
   const [submission] = await store.db.select('submissions', { id });
-  const ok = submission && timingSafeEqual(Buffer.from(sha256(token)), Buffer.from(String(submission.access_token_hash)));
+  const ok = submission && typeof submission.access_token_hash === 'string' && /^[0-9a-f]{64}$/.test(submission.access_token_hash) && timingSafeEqual(Buffer.from(sha256(token)), Buffer.from(submission.access_token_hash));
   if (!ok) fail('Please join the assessment again with your access code.', 401);
   const [assessment] = await store.db.select('assessments', { id: submission.assessment_id });
   if (!assessment) fail('This assessment has been removed by the teacher.', 404);
   return { submission, assessment, questions: await questionsOf(store, assessment.id) };
 }
 
+// Returned learner credentials are opaque; public assessment codes or names are never proof of identity.
+const learnerCredential = (req, fallback) => String(req?.headers?.authorization || '').replace(/^Bearer /i,'') || fallback;
+const learnerReleaseVisible = (assessment, submission) => submission.status !== 'in_progress' &&
+  (assessment.type==='assignment' ? !!submission.released_feedback : resultsVisible(assessment));
+function learnerReturnStatus(assessment,submission) {
+  if(submission.status==='in_progress')return 'in_progress';
+  if(assessment.type==='assignment')return submission.released_feedback?'ready':'awaiting_release';
+  if((submission.flagged_count||0)>0 || ['pending','processing','failed'].includes(submission.auto_mark_status) || submission.total_mark==null)return 'awaiting_marking';
+  return learnerReleaseVisible(assessment,submission)?'ready':'awaiting_release';
+}
+async function resumeLearner({store,body,req}){
+  let {assessment,submission,questions}=await learner(store,body.s,body.t);
+  if(body.legacy_active_only===true && (submission.status!=='in_progress'||body.name===undefined))fail('A private results code is required for submitted work.',401);
+  if(body.access_code!==undefined||body.name!==undefined){
+    const identity=value=>String(value||'').trim().replace(/\s+/g,' ').toLocaleLowerCase('en-GB');
+    if(!identity(body.name)||identity(body.name)!==identity(submission.student_name)||
+      (body.access_code!==undefined&&normaliseCode(body.access_code)!==assessment.access_code))fail('The name or personal access code does not match this assessment.',401);
+  }
+  if(overdue(assessment,submission))submission=await finalise(store,assessment,questions,submission,true);
+  if(submission.auto_mark_status==='processing'&&Date.now()-Date.parse(submission.auto_mark_started_at)>120000){
+    const [expired]=await store.db.update('submissions',{id:submission.id,auto_mark_status:'processing'},{auto_mark_status:'failed'});submission=expired||submission;
+  }
+  if(submission.status!=='in_progress')submission=await autoMarkSubmission(store,assessment,questions,submission,req);
+  return {submission_id:submission.id, access_code:assessment.access_code, status:submission.status,return_status:learnerReturnStatus(assessment,submission)};
+}
+// Teachers may securely replace a lost learner key or issue one for a physical script.
+// This invalidates any previous code for the selected submitted work.
+async function issueLearnerAccess({store,teacher,body}){
+  const assessment=await owned(store,teacher,body.id);
+  if(!uuidPattern.test(String(body.submission_id||'')))fail('Submission not found.',404);
+  const [submission]=await store.db.select('submissions',{id:body.submission_id,assessment_id:assessment.id});
+  if(!submission)fail('Submission not found.',404);
+  if(submission.status==='in_progress')fail('Access can only be reissued after submission.',409);
+  const token=randomBytes(24).toString('base64url');
+  const [saved]=await store.db.update('submissions',{id:submission.id,assessment_id:assessment.id,access_token_hash:submission.access_token_hash},{access_token_hash:sha256(token)});
+  if(!saved)fail('The access code was changed. Refresh and try again.',409);
+  return {submission_id:saved.id,token};
+}
+async function learnerOriginalWork({store,query,req}){
+  const {assessment,submission}=await learner(store,query.s,learnerCredential(req,query.t));
+  if(!learnerReleaseVisible(assessment,submission))fail('Your results have not been released yet.',403);
+  const scan=isScanned(submission);
+  const assignment=assessment.type==='assignment' && submission.work_key?.startsWith('assessments/work/'+submission.id+'/');
+  if(!scan&&!assignment)fail('No original submitted file is available.',404);
+  const ext=submission.work_key.split('.').pop().toLowerCase();
+  const mime=({pdf:'application/pdf',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',webp:'image/webp'})[ext];
+  if(!mime)fail('No original submitted file is available.',404);
+  return {url:await store.blobs.getUrl(submission.work_key,{name:'submitted-work.'+ext,type:mime,seconds:600}),name:'submitted-work.'+ext,mime,ext};
+}
+
 async function learnerState(store, assessment, questions, submission) {
   const answers = await store.db.select('submission_answers', { submission_id: submission.id });
-  const visible = submission.status !== 'in_progress' && resultsVisible(assessment);
-  const qs = questions.map(q => pick(q, ['id', 'position', 'area', 'prompt', 'question_number', 'question_type', 'marks_available']));
+  const visible = learnerReleaseVisible(assessment,submission);
+  // Preserve existing private online saved responses before release; the results UI does not display them until release.
+  const revealWork = !isScanned(submission) || visible;
+  const qs = revealWork ? questions.map(q => pick(q, ['id', 'position', 'area', 'prompt', 'question_number', 'question_type', 'marks_available'])) : [];
   return {
     assessment: pick(assessment, PUBLIC_FIELDS),
     questions: qs,
-    answers: Object.fromEntries(answers.map(a => [a.question_id, a.student_answer])),
+    answers: revealWork ? Object.fromEntries(answers.map(a => [a.question_id, a.student_answer])) : {},
     submission: {
       auto_mark_status:submission.auto_mark_status||null, tab_exits: submission.tab_exits || 0, id: submission.id, student_name: submission.student_name, status: submission.status, started_at: submission.started_at,
       submitted_at: submission.submitted_at, last_saved_at: submission.last_saved_at, deadline: new Date(deadlineFor(assessment, submission.started_at)).toISOString(),
     },
     server_time: new Date().toISOString(),
+    return_status:learnerReturnStatus(assessment,submission),
+    ...(visible?{original_work_available:!!submission.work_key,scanned:isScanned(submission)}:{}),
     ...(assessment.type==='assignment'?{feedback:submission.released_feedback || null}:{}),
     result: visible && assessment.type!=='assignment' ? {
       total: submission.total_mark, available: assessment.total_marks, percentage: submission.percentage, grade: submission.grade,
@@ -758,7 +816,7 @@ async function learnerState(store, assessment, questions, submission) {
 }
 
 async function sit({ store, query, req }) {
-  let { submission, assessment, questions } = await learner(store, query.s, query.t);
+  let { submission, assessment, questions } = await learner(store, query.s, learnerCredential(req,query.t));
   if (overdue(assessment, submission)) submission = await finalise(store, assessment, questions, submission, true);
   if(submission.auto_mark_status==='processing'&&Date.now()-Date.parse(submission.auto_mark_started_at)>120000){const [expired]=await store.db.update('submissions',{id:submission.id,auto_mark_status:'processing'},{auto_mark_status:'failed'});submission=expired||submission;}
   if(submission.status!=='in_progress')submission=await autoMarkSubmission(store,assessment,questions,submission,req);
@@ -835,8 +893,9 @@ export async function blob({ store, query, req, res }) {
   await pipeline(Readable.fromWeb(source.body), res);
 }
 
-async function paper({ store, query }) {
-  const { assessment } = await learner(store, query.s, query.t);
+async function paper({ store, query, req }) {
+  const { assessment,submission } = await learner(store, query.s, learnerCredential(req,query.t));
+  if(submission.status!=='in_progress'&&!learnerReleaseVisible(assessment,submission))fail('Your results have not been released yet.',403);
   return fileLink(store, assessment, assessment.type==='assignment' && query.criteria==='1'?'mark_scheme':'paper');
 }
 
@@ -867,6 +926,9 @@ const ACTIONS = {
   mark: { method: 'POST', teacher: true, run: mark },
   lookup: { method: 'GET', run: lookup },
   join: { method: 'POST', run: join },
+  'resume-learner':{method:'POST',run:resumeLearner},
+  'issue-learner-access':{method:'POST',teacher:true,run:issueLearnerAccess},
+  'learner-original-work':{method:'GET',run:learnerOriginalWork},
   sit: { method: 'GET', run: sit },
   paper: { method: 'GET', run: paper },
   save: { method: 'POST', run: save },
