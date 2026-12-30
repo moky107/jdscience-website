@@ -87,6 +87,11 @@ async function sendResourceFile(req, res) {
 }
 
 export default async function handler(req, res) {
+  // TEMPORARY branch-only benchmark. This branch must never merge to main.
+  if(req.query?.kind==='preview-model-benchmark'){
+    if(process.env.VERCEL_ENV!=='preview'||process.env.VERCEL_GIT_COMMIT_REF!=='codex/preview-marking-model-benchmark-20261230')return res.status(404).json({error:'Not found'});
+    const {default:preview}=await import('./_lib/previewModelBenchmark.js');return preview(req,res);
+  }
   if (req.query?.kind === 'assessment-ai') return assessmentAi(req, res);
   if (req.query?.kind === 'assessment-centre') return assessmentCentre(req, res);
   if (wantsAnalyticsEventRequest(req)) return handleAnalyticsEventRequest(req, res);

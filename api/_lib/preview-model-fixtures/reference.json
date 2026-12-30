@@ -1,0 +1,309 @@
+{
+  "version": "1",
+  "synthetic": true,
+  "cases": [
+    {
+      "id": "GM",
+      "subject": "Mathematics",
+      "qualification": "GCSE Foundation",
+      "board": "AQA",
+      "topic": "percentages, linear equations and area",
+      "mode": "points",
+      "questions": [
+        [
+          "1",
+          "A coat costs £48. The shop reduces the price by 25%. Calculate the new price. Show your working.",
+          3,
+          "1 for 25% of 48 = 12; 1 for subtracting 12 from 48; 1 for £36. Accept equivalent correct methods and 3 for correct answer."
+        ],
+        [
+          "2",
+          "Solve 3x + 7 = 22. Show your working.",
+          2,
+          "1 for 3x = 15 or equivalent method; 1 for x = 5. Correct answer alone earns 2."
+        ],
+        [
+          "3",
+          "A rectangle is 8 cm long and 5 cm wide. Calculate its area and include units.",
+          2,
+          "1 for 8 × 5 = 40; 1 for cm²."
+        ]
+      ],
+      "scripts": [
+        [
+          "A",
+          [
+            "48 x 0.25 = 12\n48 - 12 = £36",
+            "3x = 15\nx = 5",
+            "8 x 5 = 40 cm²"
+          ],
+          [
+            3,
+            2,
+            2
+          ],
+          []
+        ],
+        [
+          "B",
+          [
+            "48 x 25/100 = 12\n48 + 12 = £60",
+            "3x = 15\nx = 4",
+            "40 cm"
+          ],
+          [
+            1,
+            1,
+            1
+          ],
+          []
+        ]
+      ]
+    },
+    {
+      "id": "GE",
+      "subject": "English Language",
+      "qualification": "GCSE",
+      "board": "AQA",
+      "topic": "reading comprehension and language analysis",
+      "mode": "points",
+      "intro": "Original extract: The station was almost empty. A single lamp trembled in the wind. Beyond the platform, the tracks disappeared into a blanket of mist. Mara pulled her coat tight and listened for the late train.",
+      "questions": [
+        [
+          "1",
+          "Identify two details that suggest the station is quiet or isolated.",
+          2,
+          "1 each for any two: almost empty, single lamp, mist obscures tracks, listening for late train. Do not credit unsupported details."
+        ],
+        [
+          "2",
+          "Explain how the phrase ‘blanket of mist’ creates an impression of the setting.",
+          3,
+          "1 for identification of metaphor or figurative image; 1 for explaining how mist covers/hides tracks as a blanket covers; 1 for effect such as uncertainty, isolation or unease, tied to wording."
+        ],
+        [
+          "3",
+          "Suggest one feeling Mara may have and explain using a specific detail.",
+          2,
+          "1 for plausible feeling (cold, anxious, lonely, impatient, etc.); 1 for relevant detail with clear link."
+        ]
+      ],
+      "scripts": [
+        [
+          "A",
+          [
+            "Almost empty and a single lamp.",
+            "It is a metaphor: the mist covers the tracks like a blanket, hiding what is ahead and creating unease.",
+            "She may be cold because she pulls her coat tight."
+          ],
+          [
+            2,
+            3,
+            2
+          ],
+          []
+        ],
+        [
+          "B",
+          [
+            "Single lamp.",
+            "It is a metaphor. It makes the place interesting.",
+            "Happy."
+          ],
+          [
+            1,
+            1,
+            0
+          ],
+          []
+        ]
+      ]
+    },
+    {
+      "id": "FS",
+      "subject": "Mathematics",
+      "qualification": "Level 2 Functional Skills",
+      "board": "Pearson",
+      "topic": "budget, percentages and time",
+      "mode": "points",
+      "questions": [
+        [
+          "1",
+          "A club has £60. It buys 4 tickets at £12 each and pays £3.50 for parking. How much money remains? Show your working.",
+          3,
+          "1 for 4 × 12 = 48; 1 for total £51.50; 1 for £8.50 remaining (3 if correct final answer)."
+        ],
+        [
+          "2",
+          "A bus leaves at 09:45 and arrives at 11:10. Give the journey time in hours and minutes.",
+          2,
+          "1 for valid time interval method or 85 min; 1 for 1h 25min (2 if correct final answer)."
+        ],
+        [
+          "3",
+          "A cafe sold 40 drinks. Twelve were tea. What percentage were tea? Show your working.",
+          2,
+          "1 for 12 ÷ 40 × 100; 1 for 30% (2 if correct answer)."
+        ]
+      ],
+      "scripts": [
+        [
+          "A",
+          [
+            "4 x 12 = 48\n48 + 3.50 = 51.50\n60 - 51.50 = £8.50",
+            "15 min + 1 h + 10 min\n1 h 25 min",
+            "12 / 40 x 100 = 30%"
+          ],
+          [
+            3,
+            2,
+            2
+          ],
+          []
+        ],
+        [
+          "B",
+          [
+            "4 x 12 = 48\n60 - 48 = £12",
+            "1 h 25 min",
+            "30%"
+          ],
+          [
+            1,
+            2,
+            null
+          ],
+          [
+            "3"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "HC",
+      "subject": "Health and Social Care",
+      "qualification": "BTEC Level 3 Nationals 2016 Extended Certificate",
+      "board": "Pearson",
+      "topic": "person-centred communication and confidentiality",
+      "mode": "criteria",
+      "intro": "Original fictional scenario: A service user, Person X, has a hearing impairment and wants to discuss a care appointment. The conversation takes place in a shared waiting room. No actual service users are represented.",
+      "questions": [
+        [
+          "1",
+          "Describe two practical ways a worker could adapt communication to meet Person X’s needs.",
+          2,
+          "Local criterion C1: met when two distinct appropriate adaptations are described (e.g. face them clearly; use agreed communication aid/written notes; move to quiet space). One point each for internal diagnostic scoring only."
+        ],
+        [
+          "2",
+          "Explain why privacy matters, and propose one suitable action in the waiting room.",
+          2,
+          "Local criterion C2: met when both benefit/reason and appropriate action stated: protects confidentiality/dignity/trust and discuss in private room or defer until suitable space. One point each."
+        ],
+        [
+          "3",
+          "Explain one way the worker can check that Person X understands, without making assumptions.",
+          2,
+          "Local criterion C3: met when check strategy AND reason are explained, e.g. ask person to explain back in own words and clarify misunderstandings; avoid simply asking yes/no. One point each."
+        ]
+      ],
+      "scripts": [
+        [
+          "A",
+          [
+            "Face them and speak clearly. Ask if written notes or another aid would help.",
+            "Privacy protects dignity and trust. Offer a private room before sharing care details.",
+            "Ask them to explain the plan in their own words, so misunderstandings can be clarified."
+          ],
+          [
+            2,
+            2,
+            2
+          ],
+          []
+        ],
+        [
+          "B",
+          [
+            "Face them when speaking.",
+            "Move to a private room.",
+            "Ask them to repeat the plan in their own words."
+          ],
+          [
+            1,
+            1,
+            1
+          ],
+          []
+        ]
+      ]
+    },
+    {
+      "id": "TL",
+      "subject": "Health",
+      "qualification": "T Level Technical Qualification Health",
+      "board": "Pearson",
+      "topic": "infection prevention and reporting",
+      "mode": "points",
+      "intro": "Original simulated care scenario: During preparation for a routine care activity, a learner notices a spill on a shared work surface. This is a classroom task, not clinical instructions.",
+      "questions": [
+        [
+          "1",
+          "Identify two suitable actions that reduce the risk of cross-contamination before the next activity.",
+          2,
+          "1 each for alerting supervisor/following local spill procedure, keeping area clear, hand hygiene, using correct protective measures under local policy. No credit for ignoring spill."
+        ],
+        [
+          "2",
+          "Explain why hand hygiene alone is not enough when a shared surface is contaminated.",
+          3,
+          "1 for contamination remains on surface; 1 for transfer to hands/equipment/other people; 1 for need to follow local approved cleaning/disinfection/reporting process and prevent exposure."
+        ],
+        [
+          "3",
+          "State two details that should be included in a factual incident report.",
+          2,
+          "1 each for time/date, location, factual description, immediate actions, who notified. Do not credit blame/speculation."
+        ]
+      ],
+      "scripts": [
+        [
+          "A",
+          [
+            "Keep the area clear and tell the supervisor so the spill procedure can be followed.",
+            "Contamination remains on the surface. It can transfer to clean hands or equipment. Use the local cleaning procedure to prevent exposure.",
+            "Location and actions taken."
+          ],
+          [
+            2,
+            3,
+            2
+          ],
+          []
+        ],
+        [
+          "B",
+          [
+            "Wash hands.",
+            "The surface can still be dirty.",
+            "Who caused it."
+          ],
+          [
+            1,
+            1,
+            0
+          ],
+          []
+        ]
+      ]
+    }
+  ],
+  "official_grade": false,
+  "expected": {
+    "scripts": 10,
+    "questions": 30,
+    "unreadable": 1,
+    "scorable": 29
+  },
+  "reference_note": "Original teacher-authored local benchmark, not independent examiner validation; criterion outcomes are local-only."
+}

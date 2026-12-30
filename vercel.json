@@ -2,7 +2,7 @@
   "functions": {
     "api/education-posts.js": {
       "maxDuration": 60,
-      "includeFiles": "content/{lessons,shop/btec-hsc-unit2-walkthroughs}/**"
+      "includeFiles": "{content/lessons/**,content/shop/btec-hsc-unit2-walkthroughs/**,api/_lib/preview-model-fixtures/**}"
     },
     "api/admin-education-posts.js": {
       "maxDuration": 60
