@@ -1,4 +1,7 @@
 import {markingProvider} from './markingProvider.js';
+import {isMarkit,markitPrepare,markitResearch,markitCreate,markitList,markitConfig,markitGrade} from './markitWorkflow.js';
+import {markitEntitlement,reserveMarkitUse,settleMarkitUse} from './markitQuota.js';
+import {gradeMarkit} from './markitGrader.js';
 import { pipeline } from 'node:stream/promises';
 import { Readable } from 'node:stream';
 // /api/assessment-centre?action=... (routed through api/education-posts.js to stay within the function limit)
@@ -92,7 +95,8 @@ async function signin({ store, body }) {
 }
 
 // ------------------------------------------------------------------ helpers shared by teacher and learner actions
-const boundariesOf = a => (Array.isArray(a.grade_boundaries) && a.grade_boundaries.length ? a.grade_boundaries : defaultBoundaries(a.qualification || ''));
+const boundariesOf = a => isMarkit(a)?(a.grade_boundaries||[]):(Array.isArray(a.grade_boundaries) && a.grade_boundaries.length ? a.grade_boundaries : defaultBoundaries(a.qualification || ''));
+const privateAssessment=a=>{if(!isMarkit(a))return a;const {access_code,...safe}=a;return safe;};
 const questionsOf = async (store, assessmentId) => store.db.select('assessment_questions', { assessment_id: assessmentId }, { order: ['position', 'asc'] });
 
 async function owned(store, teacher, id) {
@@ -105,7 +109,15 @@ async function recompute(store, assessment, questions, submission) {
   const answers = await store.db.select('submission_answers', { submission_id: submission.id });
   const s = summarise(questions, answers, boundariesOf(assessment));
   const patch = submission.status === 'in_progress' ? { flagged_count: s.flagged } : { total_mark: s.total, percentage: s.percentage, grade: s.grade, flagged_count: s.flagged };
-  if(isScanned(submission)){
+  if(isMarkit(assessment)){
+    const unresolved=questions.filter(q=>!answers.some(a=>a.question_id===q.id&&a.teacher_reviewed&&a.final_mark!=null)).length;
+    const ready=unresolved===0;
+    const criterion=assessment.markit_metadata?.grade_mode==='criteria';
+    const grade=ready?(assessment.grade_boundaries?.length&&!criterion?s.grade:submission.grade||null):null;
+    Object.assign(patch,{flagged_count:unresolved,total_mark:ready?s.total:null,percentage:ready&&!criterion?s.percentage:null,grade});
+    if(ready)patch.auto_mark_status='done';
+    Object.assign(s,{flagged:unresolved,total:patch.total_mark,percentage:patch.percentage,grade:patch.grade});
+  }else if(isScanned(submission)){
     const ready=questions.every(q=>answers.some(a=>a.question_id===q.id&&(a.teacher_reviewed?a.final_mark!=null:a.suggested_mark!=null&&!needsReview(a))));
     if(!ready)Object.assign(patch,{total_mark:null,percentage:null,grade:null});
     else patch.auto_mark_status='done';
@@ -235,7 +247,7 @@ const blobKey = (stored) => String(stored || '').replace(/^(r2|local):/, '');
 
 // ------------------------------------------------------------------ teacher actions
 async function list({ store, teacher }) {
-  const assessments = await store.db.select('assessments', { teacher_id: teacher.id }, { order: ['created_at', 'desc'] });
+  const assessments = (await store.db.select('assessments', { teacher_id: teacher.id }, { order: ['created_at', 'desc'] })).filter(a=>!isMarkit(a));
   const subs = await store.db.select('submissions', {}, { in: ['assessment_id', assessments.map(a => a.id)], columns: 'id,assessment_id,status,flagged_count' });
   return {
     teacher,
@@ -329,11 +341,12 @@ async function create({ store, teacher, body, req }) {
 async function get({ store, teacher, query }) {
   const assessment = await owned(store, teacher, query.id);
   const started = (await store.db.select('submissions', { assessment_id: assessment.id }, { columns: 'id' })).length > 0;
-  return { assessment, started, questions: await questionsOf(store, assessment.id) };
+  return { assessment:privateAssessment(assessment), started, questions: await questionsOf(store, assessment.id) };
 }
 
 async function update({ store, teacher, body, req }) {
   const assessment = await owned(store, teacher, body.id);
+  if(isMarkit(assessment))fail('Markit jobs use reviewed private criteria. Create a new private job to change its assessment criteria.',409);
   const fields = await checkFiles(store, assessmentFields(body, teacher, true));
   const start = fields.start_time || assessment.start_time, end = fields.end_time || assessment.end_time;
   if (Date.parse(end) <= Date.parse(start)) fail('The finish time must be after the start time.');
@@ -395,8 +408,27 @@ async function remarkAll(store, assessment, questions) {
 
 async function remove({ store, teacher, body }) {
   const assessment = await owned(store, teacher, body.id);
-  const work=await store.db.select('submissions',{assessment_id:assessment.id});
-  await store.db.remove('assessments', { id: assessment.id, teacher_id: teacher.id });
+  let work;
+  if(isMarkit(assessment)){
+    // Close the private job to new marking claims before inspecting active work.
+    // A claimed batch rechecks this state before reserving a free use/provider call.
+    if(assessment.status==='active'){
+      const [closed]=await store.db.update('assessments',{id:assessment.id,teacher_id:teacher.id,status:'active'},{status:'archived'});
+      if(!closed)fail('This Markit job is changing. Refresh and try again.',409);
+    }
+    try{
+      work=await store.db.select('submissions',{assessment_id:assessment.id});
+      if(work.some(s=>s.auto_mark_status==='processing'&&Date.now()-Date.parse(s.auto_mark_started_at)<120000))fail('Wait for the active Markit batch to finish before deleting this job.',409);
+      for(const s of work)await settleMarkitUse(store,teacher,s.id);
+      await store.db.remove('assessments',{id:assessment.id,teacher_id:teacher.id});
+    }catch(e){
+      if(assessment.status==='active')await store.db.update('assessments',{id:assessment.id,status:'archived'},{status:'active'}).catch(()=>{});
+      throw e;
+    }
+  }else{
+    work=await store.db.select('submissions',{assessment_id:assessment.id});
+    await store.db.remove('assessments', { id: assessment.id, teacher_id: teacher.id });
+  }
   for(const s of work)if(s.work_key&&(assessment.type==='assignment'||isScanned(s)))await store.blobs?.remove(s.work_key);
   for (const key of [assessment.paper_url, assessment.mark_scheme_url]) if (key) await store.blobs?.remove(blobKey(key));
   return { ok: true };
@@ -433,6 +465,7 @@ async function upload({ store, teacher, req, query }) {
 // records. No live learner account or access code is needed to record a physical script.
 async function createScannedSubmission({store,teacher,body}){
   const assessment=await owned(store,teacher,body.id);
+  if(isMarkit(assessment))fail('Create a private Markit job to import external scripts; this job cannot accept additional public assessment scans.',409);
   if(assessment.type==='assignment'||!assessment.paper_url||!assessment.mark_scheme_url)
     fail('Create a question-based assessment with its original paper and marking scheme first.');
   if(assessment.status==='archived')fail('Restore the assessment before uploading scripts.',409);
@@ -513,8 +546,9 @@ async function suggestMarks({store,teacher,body,req}) {
   if(!uuidPattern.test(String(body.submission_id)))fail('Invalid submission.');
   const [submission]=await store.db.select('submissions',{assessment_id:assessment.id,id:body.submission_id});
   if(!submission || submission.status==='in_progress')fail('Choose a submitted paper.');
-  if(!assessment.paper_url)fail('Upload a question paper first.');
-  if(!assessment.mark_scheme_url && (assessment.type==='assignment'||isScanned(submission)||body.online_reference!==true))fail('Upload a marking scheme or explicitly choose online reference marking.');
+  if(isMarkit(assessment)&&assessment.status!=='active')fail('This private Markit job is no longer accepting marking.',409);
+  if(!isMarkit(assessment)&&!assessment.paper_url)fail('Upload a question paper first.');
+  if(!isMarkit(assessment)&&!assessment.mark_scheme_url && (assessment.type==='assignment'||isScanned(submission)||body.online_reference!==true))fail('Upload a marking scheme or explicitly choose online reference marking.');
   if(body.consent!==true)fail('Confirm permission to process this paper.');
   const provider=markingProvider(process.env, req);
   if(!provider)fail('AI marking needs a server credential.',503);
@@ -545,10 +579,18 @@ async function suggestMarks({store,teacher,body,req}) {
     const [claimed]=await store.db.update('submissions',{id:submission.id,auto_mark_status:submission.auto_mark_status},{auto_mark_status:'processing',auto_mark_started_at:new Date().toISOString()});
     if(!claimed)fail('This script is already being marked.',409);
     try{
+      if(isMarkit(assessment)){
+        const [currentJob]=await store.db.select('assessments',{id:assessment.id,teacher_id:teacher.id,status:'active'});
+        if(!currentJob)fail('This private Markit job is being removed.',409);
+        const prior=await store.db.select('submission_answers',{submission_id:submission.id});
+        if(prior.some(a=>!a.teacher_reviewed&&!aiMarkDetails(a)))await reserveMarkitUse(store,teacher,submission.id);
+      }
       const result=await gradeQuestionSubmission({store,assessment,submission,questions,provider,read,timeout:40000});
+      if(isMarkit(assessment))await settleMarkitUse(store,teacher,submission.id);
       await store.db.update('submissions',{id:submission.id,auto_mark_status:'processing'},{auto_mark_status:result.remaining?'pending':'done'});
       return result;
     }catch(error){
+      if(isMarkit(assessment))await settleMarkitUse(store,teacher,submission.id).catch(()=>{});
       await store.db.update('submissions',{id:submission.id,auto_mark_status:'processing'},{auto_mark_status:'failed'}).catch(()=>{});
       throw error;
     }
@@ -571,10 +613,13 @@ async function gradeQuestionSubmission({store,assessment,submission,questions,pr
   if(!waiting.length){await recompute(store,assessment,questions,submission);return {suggestions:[],remaining:false};}
   const batch=waiting.slice(0,MARK_BATCH);
   const {grade,gradeScanned,researchCriteria}=await import('./schemeGrader.js');
-  const reference=assessment.mark_scheme_url?null:await researchCriteria({questions:batch,...provider});
-  const paper=await read('paper'),scheme=assessment.mark_scheme_url?await read('mark_scheme'):null,scan=await readScanned(store,submission);
-  if(scan&&paper.bytes.length+(scheme?.bytes.length||0)+scan.bytes.length>32_000_000)fail('The combined paper, scheme and scan exceed 32 MB. Compress the scan and try again.',413);
-  const suggestions=await (scan?gradeScanned:grade)({paper,scheme,scan,reference,questions:batch,answers,timeout,...provider});
+  const markit=isMarkit(assessment);
+  const reference=markit||assessment.mark_scheme_url?null:await researchCriteria({questions:batch,...provider});
+  const paper=assessment.paper_url?await read('paper'):null,scheme=assessment.mark_scheme_url?await read('mark_scheme'):null,scan=await readScanned(store,submission);
+  if(scan&&(paper?.bytes.length||0)+(scheme?.bytes.length||0)+scan.bytes.length>32_000_000)fail('The combined paper, scheme and scan exceed 32 MB. Compress the scan and try again.',413);
+  const suggestions=markit?await gradeMarkit({paper,scheme,scan,questions:batch,provider,usageScope:submission.id,context:{
+    subject:assessment.subject,qualification:assessment.qualification,board:assessment.exam_board,...assessment.markit_metadata
+  }}):await (scan?gradeScanned:grade)({paper,scheme,scan,reference,questions:batch,answers,timeout,...provider});
   const byQuestion=new Map(batch.map(q=>[q.id,q]));
   const changes=[];
   for(const suggestion of suggestions){
@@ -628,7 +673,8 @@ async function results({ store, teacher, query, req }) {
   const done = subs.filter(s => s.status !== 'in_progress');
   const doneIds = new Set(done.map(s => s.id));
   // Do not turn not-yet-marked scripts into zero attainment in reports.
-  const pendingScanIds=new Set(done.filter(s=>isScanned(s)&&(s.percentage==null||s.flagged_count>0||s.auto_mark_status!=='done')).map(s=>s.id));
+  const markit=isMarkit(assessment);
+  const pendingScanIds=new Set(done.filter(s=>isScanned(s)&&((markit?s.total_mark==null:s.percentage==null)||s.flagged_count>0||s.auto_mark_status!=='done')).map(s=>s.id));
   const breakdown = questions.map(q => {
     const qa = answers.filter(a => a.question_id === q.id && doneIds.has(a.submission_id));
     const assessed=qa.filter(a=>!pendingScanIds.has(a.submission_id));
@@ -641,13 +687,33 @@ async function results({ store, teacher, query, req }) {
       red: qa.filter(a => a.flag_status === 'red').length, awaiting: qa.filter(a => a.flag_status === 'amber' && !a.teacher_reviewed).length,
     };
   });
-  const pct = done.filter(s=>!pendingScanIds.has(s.id)).map(s => Number(s.percentage) || 0);
+  const pct = done.filter(s=>!pendingScanIds.has(s.id)&&(!markit||s.percentage!=null)).map(s => Number(s.percentage) || 0);
+  const entitlement=markit?await markitEntitlement(store,teacher):null;
+  const usage=markit?await store.db.select('markit_usage',{teacher_id:teacher.id}):[];
+  function draftFor(submission,learnerAnswers){
+    if(!markit||submission.total_mark!=null||!questions.length)return null;
+    const values=questions.map(q=>{
+      const answer=learnerAnswers.find(a=>a.question_id===q.id);
+      const value=answer?.teacher_reviewed?answer.final_mark:answer?.suggested_mark;
+      return value!=null&&Number.isFinite(Number(value))&&Number(value)>=0&&Number(value)<=Number(q.marks_available)?Number(value):null;
+    });
+    if(values.some(v=>v===null))return null;
+    const criterion=assessment.markit_metadata?.grade_mode==='criteria';
+    const summary=summarise(questions,learnerAnswers,boundariesOf(assessment));
+    return {status:'provisional',total:Math.round(values.reduce((n,v)=>n+v,0)*100)/100,
+      percentage:criterion?null:summary.percentage,grade:criterion||!assessment.grade_boundaries?.length?null:summary.grade};
+  }
   return {
-    assessment: { ...assessment, availability: availability(assessment), boundaries: boundariesOf(assessment) },
+    assessment: { ...privateAssessment(assessment), availability: markit?'private':availability(assessment), boundaries: boundariesOf(assessment) },
+    ...(markit?{markitEntitlement:entitlement}:{}),
     questions,
     markingKeyConfigured: Boolean(markingProvider(process.env, req)),
     markingGateway: !!markingProvider(process.env, req)?.gateway,
-    submissions: subs.map(s => ({ ...s, answers: answers.filter(a => a.submission_id === s.id) })),
+    submissions: subs.map(s => {
+      const learnerAnswers=answers.filter(a=>a.submission_id===s.id);
+      const used=usage.find(u=>u.submission_id===s.id)?.status;
+      return {...s,...(markit?{markit_usage:used==='consumed'?'used':used||null,markit_draft:draftFor(s,learnerAnswers)}:{}),answers:learnerAnswers};
+    }),
     stats: {
       started: subs.length, submitted: done.length, in_progress: subs.length - done.length,pending_scans:pendingScanIds.size,
       average_percentage: pct.length ? Math.round((pct.reduce((a, b) => a + b, 0) / pct.length) * 10) / 10 : null,
@@ -681,19 +747,21 @@ async function mark({ store, teacher, body }) {
   } else if (body.decision === 'reset') Object.assign(patch, { final_mark: null, teacher_reviewed: false });
   else if (body.note === undefined) fail('Nothing to change.');
   const [saved] = await store.db.update('submission_answers', { id: answer.id }, patch);
-  const { submission: updated, summary } = await recompute(store, assessment, questions, submission);
+  const { submission: updated, summary } = await recompute(store, assessment, questions, isMarkit(assessment)&&body.decision?{...submission,grade:null}:submission);
   const { access_token_hash, ...safe } = updated;
   return { answer: saved, submission: safe, summary };
 }
 
 async function release({ store, teacher, body }) {
   const assessment = await owned(store, teacher, body.id);
+  if(isMarkit(assessment))fail('Markit is a private teacher marking workflow. Download and share approved feedback separately.',409);
   const [saved] = await store.db.update('assessments', { id: assessment.id, teacher_id: teacher.id }, { results_released: !!body.released, updated_at: new Date().toISOString() });
   return { assessment: saved };
 }
 
 async function remark({ store, teacher, body }) {
   const assessment = await owned(store, teacher, body.id);
+  if(isMarkit(assessment))fail('Use Markit marking and individual teacher review to revise this job.',409);
   await remarkAll(store, assessment, await questionsOf(store, assessment.id));
   return { ok: true };
 }
@@ -703,7 +771,7 @@ async function byCode(store, code) {
   const c = normaliseCode(code);
   if (c.length !== 6) fail('Access codes have six letters and numbers.');
   const [assessment] = await store.db.select('assessments', { access_code: c });
-  return assessment || fail('No assessment matches that code. Please check it and try again.', 404);
+  return assessment&&!isMarkit(assessment)?assessment:fail('No assessment matches that code. Please check it and try again.', 404);
 }
 const unavailableMessage = 'This assessment is not currently available.';
 
@@ -732,7 +800,7 @@ async function learner(store, id, token) {
   const ok = submission && typeof submission.access_token_hash === 'string' && /^[0-9a-f]{64}$/.test(submission.access_token_hash) && timingSafeEqual(Buffer.from(sha256(token)), Buffer.from(submission.access_token_hash));
   if (!ok) fail('Please join the assessment again with your access code.', 401);
   const [assessment] = await store.db.select('assessments', { id: submission.assessment_id });
-  if (!assessment) fail('This assessment has been removed by the teacher.', 404);
+  if (!assessment||isMarkit(assessment)) fail('This assessment is not available.', 404);
   return { submission, assessment, questions: await questionsOf(store, assessment.id) };
 }
 
@@ -765,6 +833,7 @@ async function resumeLearner({store,body,req}){
 // This invalidates any previous code for the selected submitted work.
 async function issueLearnerAccess({store,teacher,body}){
   const assessment=await owned(store,teacher,body.id);
+  if(isMarkit(assessment))fail('External Markit work is teacher-only. Download the approved result to share with authorised recipients.',409);
   if(!uuidPattern.test(String(body.submission_id||'')))fail('Submission not found.',404);
   const [submission]=await store.db.select('submissions',{id:body.submission_id,assessment_id:assessment.id});
   if(!submission)fail('Submission not found.',404);
@@ -900,6 +969,12 @@ async function paper({ store, query, req }) {
 }
 
 const ACTIONS = {
+  'markit-list':{method:'GET',teacher:true,run:markitList},
+  'markit-config':{method:'GET',teacher:true,run:markitConfig},
+  'markit-prepare':{method:'POST',teacher:true,run:ctx=>markitPrepare({...ctx,provider:markingProvider(process.env,ctx.req)})},
+  'markit-research':{method:'POST',teacher:true,run:ctx=>markitResearch({...ctx,questionRows,provider:markingProvider(process.env,ctx.req)})},
+  'markit-create':{method:'POST',teacher:true,run:ctx=>markitCreate({...ctx,questionRows})},
+  'markit-grade':{method:'POST',teacher:true,run:ctx=>markitGrade({...ctx,owned,questionsOf})},
   'create-scanned-submission':{method:'POST',teacher:true,run:createScannedSubmission},
   'scanned-file':{method:'GET',teacher:true,run:scannedFile},
   'generate-worksheet': {method:'POST',teacher:true,run:async ({body,req})=>{
