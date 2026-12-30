@@ -106,3 +106,19 @@ test('general assignment PDF distinguishes released and saved draft feedback; no
   assert.ok(all.text.includes('Feedback released'));
   assert.ok(!all.text.includes('Confirmed class average'));
 });
+
+test('Markit criterion mode shows teacher-confirmed outcome without percentage; provisional estimate is explicitly separate',async()=>{
+  const criterion={...data,assessment:{...data.assessment,workflow:'markit',markit_metadata:{grade_mode:'criteria'}}};
+  const outcome={...final,percentage:null,grade:'Merit criterion achieved',work_key:'assessments/scans/synthetic',answers:[{...mark1,teacher_reviewed:true,final_mark:2},mark2]};
+  const snap=resultSnapshot(criterion,outcome);
+  assert.equal(snap.final,true);assert.equal(snap.percentage,'Not applicable');assert.equal(snap.grade,'Merit criterion achieved');
+  const pdf=await render(individualResultsDocument(criterion,outcome));
+  assert.ok(pdf.text.includes('Merit criterion achieved'));assert.ok(pdf.text.includes('Not applicable'));assert.ok(pdf.text.includes('Teacher-confirmed assessment outcome'));
+  const classPdf=await render(classResultsDocument({...criterion,submissions:[outcome]}));
+  assert.ok(classPdf.text.includes('Confirmed class average: Not applicable'));
+  const marking={...data,assessment:{...data.assessment,workflow:'markit',markit_metadata:{grade_mode:'marks'}}};
+  const pending={...outcome,percentage:null,total_mark:null,grade:null,flagged_count:1,markit_draft:{status:'provisional',total:4,percentage:80,grade:'Draft grade 9'},answers:[mark1,{...mark2,teacher_reviewed:false,final_mark:null}]};
+  const draft=resultSnapshot(marking,pending);assert.equal(draft.final,false);assert.equal(draft.grade,'Pending');assert.equal(draft.draftGrade,'Draft grade 9');
+  const draftPdf=await render(individualResultsDocument(marking,pending));
+  assert.ok(draftPdf.text.includes('AI draft estimate only'));assert.ok(draftPdf.text.includes('Draft grade 9 (not final)'));
+});

@@ -1,0 +1,163 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {PDFDocument} from 'pdf-lib';
+import {randomUUID} from 'node:crypto';
+const dir=fs.mkdtempSync(path.join(os.tmpdir(),'markit-api-'));
+process.env.ASSESSMENT_CENTRE_STORE='local';process.env.ASSESSMENT_CENTRE_LOCAL_DIR=dir;
+const {default:handler}=await import('../api/_lib/assessmentCentre.js');
+const {getStore}=await import('../api/_lib/assessmentCentreStore.js');
+const {reserveMarkitUse,markitEntitlement,settleMarkitUse}=await import('../api/_lib/markitQuota.js');
+const pdf=await PDFDocument.create();pdf.addPage([595,842]);const scanBytes=Buffer.from(await pdf.save());
+const env={key:process.env.OPENAI_API_KEY,premium:process.env.MARKIT_PREMIUM_TEACHER_IDS,cap:process.env.MARKIT_PREMIUM_MAX_SCRIPTS,fetch:globalThis.fetch};
+async function call(action,{method='GET',body,token,query={},raw}={}){
+  const req={method,query:{action,...query},headers:token?{authorization:'Bearer '+token}:{},body:raw??body};
+  const res={statusCode:0,headers:{},setHeader(k,v){this.headers[k]=v;},end(v){this.raw=v;}};
+  await handler(req,res);let data;try{data=JSON.parse(res.raw);}catch{data=res.raw;}
+  return {status:res.statusCode,data};
+}
+async function ok(action,args){const r=await call(action,args);assert.equal(r.status,200,JSON.stringify(r.data));return r.data;}
+const post=(action,token,body)=>call(action,{method:'POST',token,body});
+const good=(action,token,body)=>ok(action,{method:'POST',token,body});
+const teacher=async prefix=>good('signup',null,{email:prefix+'-'+randomUUID()+'@example.test',name:'Synthetic teacher',password:'longpassword'});
+const upload=async(t,purpose='scan',name='scan.pdf')=>{
+ const r=await ok('upload',{method:'POST',token:t,query:{name,type:'application/pdf',...(purpose?{purpose}:{})},raw:scanBytes});
+ return {key:r.key,name,type:'application/pdf'};
+};
+const q={question_number:'1',prompt:'Explain the character’s choice using evidence from the text.',question_type:'extended',marks_available:2,expected_answer:'Award one mark for a clear claim and one for relevant textual evidence.'};
+const base={title:'Private external practice',subject:'English Literature',qualification:'GCSE',exam_board:'AQA',task_context:'Review an anonymised essay response.',source_mode:'teacher',grade_mode:'marks',grade_boundaries:[{grade:'High',min:70},{grade:'Developing',min:0}],criteria_reviewed:true,consent:true,questions:[q]};
+const make=async(t,extra={})=>good('markit-create',t,{...base,student_name:'Candidate '+randomUUID().slice(0,8),scan:await upload(t),...extra});
+const result=(t,id)=>ok('results',{token:t,query:{id}});
+const conf=t=>ok('markit-config',{token:t});
+const list=t=>ok('markit-list',{token:t});
+const aiResponse=results=>({ok:true,json:async()=>({status:'completed',model:'gpt-4.1',usage:{input_tokens:123,output_tokens:45},output:[{content:[{type:'output_text',text:JSON.stringify(results)}]}]})});
+function fakeMark(_url,options){
+ const payload=JSON.parse(options.body);
+ assert.equal(payload.tools,undefined,'No web tool can receive student evidence.');
+ assert.ok(payload.instructions.includes('not science by default'));
+ assert.ok(!options.body.includes('Candidate '),'No separate learner reference sent to model.');
+ const context=JSON.parse(payload.input[0].content.at(-1).text);
+ return aiResponse({results:context.questions.map(q=>({label:q.label,mark:q.maximum,transcription:'Legible response with evidence',scan_page:1,confidence:'high',evidence:'A clear claim supported by relevant evidence.',feedback:'You linked the claim and evidence clearly.',review_reason:'',strength:'You used clear evidence.',improvement:null,next_step:null,topic:'Subject evidence'}))});
+}
+
+test('scan-first Markit jobs stay private; prepare is draft-only, dual suggestions provisional until teacher review; failed first batch releases quota and deletion never refunds consumed use',async()=>{
+ const user=await teacher('markit-basic'),other=await teacher('markit-other'),t=user.token,otherT=other.token;
+ process.env.OPENAI_API_KEY='synthetic-test-only';
+ try{
+  assert.equal((await call('markit-config')).status,401);
+  assert.equal((await conf(t)).remaining,5);
+  const scan=await upload(t);
+  globalThis.fetch=async(_url,options)=>{
+   const p=JSON.parse(options.body);assert.equal(p.tools,undefined);assert.ok(p.instructions.includes('never invent a mark allocation'));
+   assert.ok(options.body.includes(scanBytes.toString('base64')));
+   assert.ok(!options.body.includes('Candidate Secret'));
+   return aiResponse({questions:[{label:'1',prompt:q.prompt,type:'extended',maximum:null,criteria:''}],guidance:'Teacher review required.'});
+  };
+  const prepared=await good('markit-prepare',t,{...base,scan,student_name:'Candidate Secret'});
+  assert.equal(prepared.questions[0].marks_available,'');assert.equal(prepared.draft,true);assert.equal((await conf(t)).remaining,5);
+  assert.equal((await post('markit-create',t,{...base,scan,student_name:'Candidate Secret',criteria_reviewed:false})).status,400);
+  assert.equal((await post('markit-create',otherT,{...base,scan,student_name:'Candidate Secret'})).status,400);
+  const job=await good('markit-create',t,{...base,scan,student_name:'Candidate Secret'});
+  const id=job.assessment.id,sid=job.submission_id;
+  assert.equal(job.assessment.workflow,'markit');assert.equal(job.assessment.access_code,undefined);assert.equal(job.submission_ids.length,1);
+  assert.equal((await ok('list',{token:t})).assessments.length,0);
+  assert.equal((await list(t)).assessments.length,1);
+  assert.equal((await list(otherT)).assessments.length,0);
+  assert.equal((await call('results',{token:otherT,query:{id}})).status,404);
+  const store=await getStore(),[internal]=await store.db.select('assessments',{id});
+  assert.equal((await call('lookup',{query:{code:internal.access_code}})).status,404);
+  assert.equal((await post('join',null,{code:internal.access_code,name:'Synthetic requester',agreed:true})).status,404);
+  assert.equal((await post('issue-learner-access',t,{id,submission_id:sid})).status,409);
+  assert.equal((await post('release',t,{id,released:true})).status,409);
+  assert.equal((await post('create-scanned-submission',t,{id,key:scan.key,student_name:'Bypass',consent:true})).status,409);
+  let r=await result(t,id);
+  assert.equal(r.assessment.access_code,undefined);assert.equal(r.submissions[0].grade,null);assert.equal(r.submissions[0].markit_draft,null);
+  assert.equal(r.submissions[0].access_token_hash,undefined);
+  globalThis.fetch=async()=>({ok:false,status:502});
+  assert.equal((await post('suggest-marks',t,{id,submission_id:sid,consent:true})).status,502);
+  assert.equal((await conf(t)).remaining,5,'Failed provider request releases unused reservation.');
+  globalThis.fetch=fakeMark;
+  await good('suggest-marks',t,{id,submission_id:sid,consent:true});
+  r=await result(t,id);const s=r.submissions[0];
+  assert.equal(s.markit_usage,'used');assert.equal(s.total_mark,null);assert.equal(s.grade,null);
+  assert.deepEqual(s.markit_draft,{status:'provisional',total:2,percentage:100,grade:'High'});
+  assert.equal(s.answers[0].flag_status,'amber');assert.equal(s.answers[0].suggested_mark,2);
+  assert.match(s.answers[0].ai_reasoning,/"scan_page_verified":true/);
+  assert.equal((await conf(t)).remaining,4);
+  await good('suggest-marks',t,{id,submission_id:sid,consent:true});
+  assert.equal((await conf(t)).remaining,4,'Same script does not consume again.');
+  await good('mark',t,{answer_id:s.answers[0].id,decision:'accept'});
+  r=await result(t,id);assert.equal(r.submissions[0].grade,'High');assert.equal(r.submissions[0].percentage,100);assert.equal(r.submissions[0].markit_draft,null);
+  await good('delete',t,{id});assert.equal((await conf(t)).remaining,4,'Deleting consumed job does not restore free quota.');
+ }finally{globalThis.fetch=env.fetch;}
+});
+test('five lifetime free reservations cannot be exceeded concurrently; failures release only unused slots and basic cannot spoof bulk access',async()=>{
+ const user=await teacher('markit-quota'),t=user.token,store=await getStore();
+ const scripts=await Promise.all([upload(t),upload(t)]);
+ const rejected=await post('markit-create',t,{...base,plan:'premium',scripts:scripts.map((scan,i)=>({student_name:'P'+i,scan}))});
+ assert.equal(rejected.status,403);assert.equal((await list(t)).assessments.length,0);
+ const ids=Array.from({length:6},()=>randomUUID());
+ const attempts=await Promise.allSettled(ids.map(id=>reserveMarkitUse(store,user.teacher,id)));
+ assert.equal(attempts.filter(r=>r.status==='fulfilled').length,5);
+ assert.equal(attempts.filter(r=>r.status==='rejected').length,1);
+ assert.equal((await markitEntitlement(store,user.teacher)).remaining,0);
+ const one=attempts.find(r=>r.status==='fulfilled').value;
+ const retry=await reserveMarkitUse(store,user.teacher,one.submission_id);assert.equal(retry.slot,one.slot);
+ await settleMarkitUse(store,user.teacher,one.submission_id);
+ assert.equal((await conf(t)).remaining,1);
+ const used=await reserveMarkitUse(store,user.teacher,randomUUID());
+ assert.ok(used);assert.equal((await conf(t)).remaining,0);
+ assert.equal((await post('markit-create',t,{...base,student_name:'Another',scan:scripts[0]})).status,403);
+});
+test('premium is server provisioned; partial batch invalidity rolls back; criterion outcome is manual and never a percentage grade',async()=>{
+ const user=await teacher('markit-premium'),t=user.token;process.env.MARKIT_PREMIUM_TEACHER_IDS=user.teacher.id;process.env.MARKIT_PREMIUM_MAX_SCRIPTS='2';
+ try{
+  assert.equal((await conf(t)).maxScripts,2);
+  const scans=await Promise.all([upload(t),upload(t),upload(t)]),scheme=await upload(t,null,'rubric.pdf');
+  const batch={...base,subject:'Health and Social Care',qualification:'BTEC Level 3',source_mode:'uploaded',mark_scheme:scheme,grade_mode:'criteria',grade_boundaries:null,
+   questions:[{...q,question_number:'P1',prompt:'Explain person-centred practice.',expected_answer:'Reviewed criterion P1'}],scripts:scans.slice(0,2).map((scan,i)=>({student_name:'Ref '+i,scan}))};
+  assert.equal((await post('markit-create',t,{...batch,scripts:scans.map((scan,i)=>({student_name:'Ref '+i,scan}))})).status,403);
+  assert.equal((await post('markit-create',t,{...batch,scripts:[batch.scripts[0],{student_name:'Invalid',scan:{key:'wrong'}}]})).status,400);
+  assert.equal((await list(t)).assessments.length,0);
+  const job=await good('markit-create',t,batch),id=job.assessment.id,sid=job.submission_ids[0];assert.equal(job.submission_ids.length,2);
+  globalThis.fetch=fakeMark;await good('suggest-marks',t,{id,submission_id:sid,consent:true});
+  let r=await result(t,id),s=r.submissions.find(x=>x.id===sid);
+  assert.equal(s.markit_draft.grade,null);assert.equal(s.markit_draft.percentage,null);assert.equal(s.markit_usage,null);
+  assert.equal((await post('markit-grade',t,{id,submission_id:sid,grade:'Pass',confirm:true})).status,409);
+  await good('mark',t,{answer_id:s.answers[0].id,decision:'accept'});
+  r=await result(t,id);s=r.submissions.find(x=>x.id===sid);assert.equal(s.grade,null);assert.equal(s.percentage,null);
+  await good('markit-grade',t,{id,submission_id:sid,grade:'P1 achieved',confirm:true});
+  r=await result(t,id);s=r.submissions.find(x=>x.id===sid);assert.equal(s.grade,'P1 achieved');assert.equal(s.percentage,null);assert.equal(r.stats.average_percentage,null);
+  await good('mark',t,{answer_id:s.answers[0].id,decision:'reset'});
+  assert.equal((await result(t,id)).submissions.find(x=>x.id===sid).grade,null);
+  await good('delete',t,{id});
+ }finally{globalThis.fetch=env.fetch;delete process.env.MARKIT_PREMIUM_TEACHER_IDS;delete process.env.MARKIT_PREMIUM_MAX_SCRIPTS;}
+});
+
+test('online reference research passes only teacher-approved task metadata and binds verification to teacher and original reviewed prompt',async()=>{
+ const user=await teacher('markit-online'),t=user.token,other=await teacher('markit-online-other');
+ const source='https://www.aqa.org.uk/subjects/history/specification';let web=0,draft=0;
+ globalThis.fetch=async(url,options)=>{
+  if(!String(url).includes('api.openai.com'))return {ok:false,status:404};
+  const p=JSON.parse(options.body);
+  if(p.tools){
+   web++;assert.ok(!options.body.includes(q.prompt));assert.ok(!options.body.includes('SECRET LEARNER ANSWER'));assert.ok(!options.body.includes(scanBytes.toString('base64')));
+   return {ok:true,json:async()=>({status:'completed',output:[{type:'web_search_call',action:{sources:[{url:source}]}},{content:[{type:'output_text',text:'Verified history curriculum.'}]}]})};
+  }
+  draft++;assert.equal(p.tools,undefined);assert.ok(!options.body.includes('SECRET LEARNER ANSWER'));assert.ok(!options.body.includes(scanBytes.toString('base64')));
+  return aiResponse({source_sufficient:true,questions:[{label:'1',maximum:2,supported:true,scoring:'points',criteria:[{min:0,max:2,description:'A relevant historical evidence point and explanation.'}],source_urls:[source]}]});
+ };
+ try{
+  const reviewed={...base,subject:'History',source_mode:'online',questions:[{...q,expected_answer:'SECRET LEARNER ANSWER'}],question_text_confirmed:true};
+  assert.equal((await post('markit-research',t,{...reviewed,question_text_confirmed:false})).status,400);
+  const response=await good('markit-research',t,{...reviewed,scan:await upload(t),student_name:'SECRET LEARNER NAME'});
+  assert.equal(web,1);assert.equal(draft,1);assert.ok(response.reference_token);assert.ok(response.sources.includes(source));assert.ok(response.draft);
+  const body={...reviewed,questions:[{...q,expected_answer:'Teacher-reviewed historical criterion'}],criteria_text:response.criteria,reference_token:response.reference_token,student_name:'Candidate',scan:await upload(t)};
+  assert.equal((await post('markit-create',t,{...body,questions:[{...q,prompt:'Changed question wording'}]})).status,400);
+  assert.equal((await post('markit-create',other.token,{...body,scan:await upload(other.token)})).status,400);
+  const created=await good('markit-create',t,body);assert.equal(created.assessment.markit_metadata.sources[0],source);
+  await good('delete',t,{id:created.assessment.id});
+ }finally{globalThis.fetch=env.fetch;}
+});

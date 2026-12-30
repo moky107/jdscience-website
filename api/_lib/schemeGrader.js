@@ -1,3 +1,4 @@
+import {scanPageCount} from './scannedPage.js';
 import {unpack} from '../../src/assessment-centre/response.js';
 import {StoreError} from './assessmentCentreStore.js';
 
@@ -79,17 +80,17 @@ export async function gradeScanned(options){
   const primary=process.env.ASSESSMENT_MARKING_MODEL||'gpt-4.1';
   const validator=process.env.ASSESSMENT_SCAN_VALIDATOR_MODEL||'gpt-4.1-mini';
   if(primary.replace(/^openai\//,'')===validator.replace(/^openai\//,''))reject('Scanned marking requires a distinct validator model. Ask the site administrator to configure it.');
-  const [first,second]=await Promise.all([grade({...options,model:primary}),grade({...options,model:validator})]);
+  const [first,second,pageCount]=await Promise.all([grade({...options,model:primary}),grade({...options,model:validator}),scanPageCount(options.scan)]);
   // Compare independently read text conservatively, not punctuation or character
   // confusions in calculations. If they differ, let the teacher read the scan.
   const normal=s=>s.trim().normalize('NFC').replace(/\s+/g,' ');
   return first.map(a=>{
     const b=second.find(s=>s.id===a.id);
-    const same=b&&a.mark!==null&&a.mark===b.mark&&a.confidence==='high'&&b.confidence==='high'&&a.scan_page===b.scan_page&&a.scan_page!=null&&normal(a.transcription)===normal(b.transcription);
+    const same=b&&a.mark!==null&&a.mark===b.mark&&a.confidence==='high'&&b.confidence==='high'&&a.scan_page===b.scan_page&&a.scan_page!=null&&(pageCount===null||a.scan_page<=pageCount)&&normal(a.transcription)===normal(b.transcription);
     const evidence='Primary (scan page '+(a.scan_page||'unknown')+'): '+a.evidence+'\nIndependent validator (scan page '+(b?.scan_page||'unknown')+'): '+(b?.evidence||'Unavailable');
     if(same){
       const question=options.questions.find(q=>q.id===a.id);
-      const combined={...a,evidence:evidence.slice(0,2000)};
+      const combined={...a,evidence:evidence.slice(0,2000),...(pageCount!==null&&a.scan_page<=pageCount?{scan_page_verified:true}:{})};
       // Two vision models can both miss small pen marks. An apparent blank is
       // not safe evidence for a zero, and selected answer boxes need a human check.
       if(!normal(a.transcription))return {...combined,mark:null,confidence:'low',

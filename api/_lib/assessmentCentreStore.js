@@ -77,7 +77,8 @@ const DEFAULTS = {
 const UNIQUE = {
   assessments: [['access_code']],
   assessment_questions: [['assessment_id', 'position']],
-  submissions: [['id']],
+  submissions: [['id'],['work_key']],
+  markit_usage: [['teacher_id','slot'],['teacher_id','submission_id']],
   submission_answers: [['submission_id', 'question_id']],
   teachers: [['email']],
 };
@@ -100,6 +101,7 @@ function documentTables(backend) {
   const tableOf = (doc, name) => (doc[name] ||= []);
   const assertUnique = (rows, row, table, self = row) => {
     for (const keys of UNIQUE[table] || []) {
+      if(keys.some(k=>row[k]==null))continue;
       if (rows.some(r => r !== self && keys.every(k => r[k] === row[k]))) throw new StoreError('Duplicate value', 409, 'duplicate');
     }
   };
@@ -181,7 +183,9 @@ function documentTables(backend) {
 }
 
 function fileDocument(file) {
-  const read = async () => {
+  // The local test/development driver must compare and write synchronously in
+  // one event-loop turn, not await between its ETag comparison and replacement.
+  const read = () => {
     try {
       const text = fs.readFileSync(file, 'utf8');
       return { doc: JSON.parse(text), etag: createHash('sha256').update(text).digest('hex') };
@@ -190,7 +194,7 @@ function fileDocument(file) {
   return {
     read,
     async write(doc, etag) {
-      if ((await read()).etag !== etag) return false;
+      if (read().etag !== etag) return false;
       fs.mkdirSync(path.dirname(file), { recursive: true });
       fs.writeFileSync(file + '.tmp', JSON.stringify(doc));
       fs.renameSync(file + '.tmp', file);

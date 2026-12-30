@@ -222,7 +222,7 @@ export function aiMarkPatch(question, answer, suggestion) {
   }
   const flag_status = confidence !== 'high' ? 'amber' : suggestion.mark === 0 ? 'red' : 'green';
   return { suggested_mark: suggestion.mark, flag_status,
-    ai_reasoning: AI_PREFIX + JSON.stringify({confidence, reason, evidence:suggestion.evidence, feedback:suggestion.feedback,strength:suggestion.strength||null,improvement:suggestion.improvement||null,next_step:suggestion.next_step||null,topic:suggestion.topic||null,sources:suggestion.sources||[]}),
+    ai_reasoning: AI_PREFIX + JSON.stringify({confidence, reason, evidence:suggestion.evidence, feedback:suggestion.feedback,strength:suggestion.strength||null,improvement:suggestion.improvement||null,next_step:suggestion.next_step||null,topic:suggestion.topic||null,sources:suggestion.sources||[],...(suggestion.scan_page_verified===true&&Number.isSafeInteger(suggestion.scan_page)&&suggestion.scan_page>0?{scan_page:suggestion.scan_page,scan_page_verified:true}:{})}),
     updated_at: new Date().toISOString() };
 }
 // Do not repeat outdated AI judgement after a teacher changes the mark.
@@ -241,7 +241,7 @@ const questionAction = q => ({
   mcq:'Revisit the topic and practise explaining why each alternative is or is not correct.',
   numerical:'Reattempt the calculation, show each step, check units and review the final value.',
   extended:'Plan the key points, explain each one with relevant evidence, then compare your response with your teacher’s feedback.',
-  short:'Revisit the relevant concept, then answer the question again using precise scientific vocabulary.'
+  short:'Revisit the relevant concept, then answer the question again using precise subject-specific vocabulary.'
 }[q.question_type] || 'Review your feedback, practise the relevant skill and reattempt the question.');
 
 // Build a live, question-linked summary from the current marking decision. No class comparison,

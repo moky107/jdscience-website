@@ -38,6 +38,18 @@ export function resultSnapshot(data,submission){
   const answers=byQuestion(submission);
   const pendingQuestions=submitted?questions.filter(q=>!answerResult(q,answers.get(q.id),true).confirmed).length:0;
   const reviewCount=submitted?Math.max(Number(submission.flagged_count)||0,pendingQuestions):0;
+  if(a.workflow==='markit'){
+    const criterion=a.markit_metadata?.grade_mode==='criteria';
+    const ready=submitted&&!pendingAi(submission)&&reviewCount===0&&finite(submission.total_mark)&&(criterion||finite(submission.percentage));
+    const final=Boolean(ready&&typeof submission.grade==='string'&&submission.grade.trim());
+    const draft=!ready&&submission.markit_draft?.status==='provisional'&&finite(submission.markit_draft.total)?submission.markit_draft:null;
+    const total=ready?number(submission.total_mark):draft?number(draft.total)+' (draft)':'Pending';
+    const available=finite(a.total_marks)?Number(a.total_marks):questions.reduce((sum,q)=>sum+(Number(q.marks_available)||0),0);
+    const status=!submitted?'Not submitted':final?'Teacher-confirmed result':ready?'Marks reviewed; teacher outcome pending':reviewCount?reviewCount+' answer'+(reviewCount===1?'':'s')+' awaiting review':'Marking pending';
+    return {assignment:false,markit:true,criterion,submitted,final,provisional:!!draft,reviewCount,status,marks:total+' / '+number(available),
+      percentage:criterion?'Not applicable':ready?number(submission.percentage)+'%':draft&&finite(draft.percentage)?number(draft.percentage)+'% (draft)':'Pending',
+      grade:final?submission.grade:'Pending',draftGrade:draft?.grade||null,numericPercentage:final&&!criterion?Number(submission.percentage):null};
+  }
   const resolvable=submitted&&!pendingAi(submission)&&reviewCount===0&&finite(submission.total_mark)&&finite(submission.percentage)&&typeof submission.grade==='string'&&submission.grade.trim();
   const final=Boolean(resolvable);
   const provisional=submitted&&!final&&finite(submission.total_mark)&&finite(submission.percentage);
@@ -66,13 +78,13 @@ function baseDocument(title,generatedAt){
       label:{bold:true,color:muted,fontSize:9,margin:[0,5,0,2]},body:{margin:[0,0,0,4]},small:{fontSize:9,color:muted,margin:[0,4,0,4]},tableHead:{bold:true,color:'#ffffff',fillColor:teal,fontSize:9}},
     content:[]};
 }
-const meta=a=>[typeLabel(a.type),a.subject,a.qualification,a.exam_board].filter(Boolean).join(' · ');
+const meta=a=>[a.workflow==='markit'?'Markit external work':typeLabel(a.type),a.subject,a.qualification,a.exam_board].filter(Boolean).join(' · ');
 const headings=labels=>labels.map(text=>tag(text,{style:'tableHead'}));
 const tableLayout={hLineWidth:()=>.5,vLineWidth:()=>0,hLineColor:()=>line,paddingLeft:()=>7,paddingRight:()=>7,paddingTop:()=>6,paddingBottom:()=>6,
   fillColor:(rowIndex)=>rowIndex>0&&rowIndex%2===0?'#f1f7f7':null};
-const summaryTable=r=>({table:{headerRows:1,widths:['*','*','*'],body:[headings(['Marks','Percentage','Grade']),
+const summaryTable=r=>({table:{headerRows:1,widths:['*','*','*'],body:[headings([r.criterion?'Criterion points':'Marks','Percentage',r.criterion?'Teacher outcome':'Grade']),
   [tag(r.marks,{bold:true,fontSize:14}),tag(r.percentage,{bold:true,fontSize:14}),tag(r.grade,{bold:true,fontSize:14})]]},layout:tableLayout,margin:[0,8,0,5]});
-const reportNotice=r=>!r.submitted?'This assessment has not been submitted. No result or learner feedback has been finalised.':r.final?'All recorded marks are confirmed. The grade uses this assessment’s configured boundaries; it is not an official qualification award.':r.provisional?'Marks and percentage shown are provisional. The final grade is withheld until marking and review are complete.':'The final result is pending. Unconfirmed marks have not been counted as a final grade.';
+const reportNotice=r=>r.markit?(r.final?'Teacher-confirmed assessment outcome, not an official qualification award.':r.provisional?'AI draft estimate only; all required teacher review must be completed before a grade is final.'+(r.draftGrade?' Estimated grade: '+r.draftGrade+' (not final).':''):'The final assessment outcome is pending. No unconfirmed suggestion is a final grade.') : !r.submitted?'This assessment has not been submitted. No result or learner feedback has been finalised.':r.final?'All recorded marks are confirmed. The grade uses this assessment’s configured boundaries; it is not an official qualification award.':r.provisional?'Marks and percentage shown are provisional. The final grade is withheld until marking and review are complete.':'The final result is pending. Unconfirmed marks have not been counted as a final grade.';
 
 function responseText(answer,isScanned){
   const {text,items}=unpack(String(answer?.student_answer??''));
@@ -136,9 +148,9 @@ export function classResultsDocument(data,{generatedAt=new Date().toISOString()}
     keyValue('Assessment',meta(a)||'Assessment Centre'),keyValue('Learners',rows.length),keyValue('Submitted',rows.filter(x=>x.result.submitted).length));
   const assignment=a.type==='assignment';
   if(!assignment){
-    const confirmed=rows.filter(x=>x.result.final),average=confirmed.length?confirmed.reduce((sum,x)=>sum+x.result.numericPercentage,0)/confirmed.length:null;
+    const confirmed=rows.filter(x=>x.result.final),scored=confirmed.filter(x=>x.result.numericPercentage!=null),average=scored.length?scored.reduce((sum,x)=>sum+x.result.numericPercentage,0)/scored.length:null;
     content.push(keyValue('Final results',confirmed.length),keyValue('Awaiting marking or review',rows.filter(x=>x.result.submitted&&!x.result.final).length),
-      keyValue('Confirmed class average',average===null?'Pending':number(average)+'%'),
+      keyValue('Confirmed class average',a.workflow==='markit'&&a.markit_metadata?.grade_mode==='criteria'?'Not applicable':average===null?'Pending':number(average)+'%'),
       tag('Class average includes final results only. Pending and provisional grades are excluded. Grades use this assessment’s configured boundaries, not official qualification awards.',{style:'small'}));
   }else content.push(tag('General assignment feedback status. Numerical marks and grades are not applicable.',{style:'small'}));
   const body=assignment?[headings(['Learner','Submitted','Feedback status'])]:
