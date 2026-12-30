@@ -128,7 +128,7 @@ export function Join({ initialCode }) {
           {!open && <Notice>{info.availability==='scheduled'?'This assessment opens on '+formatDateTime(a.start_time)+'.':'Assessment closed. Your results remain accessible.'}</Notice>}
           <form className="acc-resume" onSubmit={e=>checkReturn(e)}>
             <h2>Already started or submitted?</h2>
-            <label>Same full name you used for this assessment<input required value={returnName} onChange={e=>{setReturnName(e.target.value);setReturnStatus(null);verified.current=null;}} maxLength={120} autoComplete="off"/></label>
+            <label>Same surname or name entered at sign-in<input required value={returnName} onChange={e=>{setReturnName(e.target.value);setReturnStatus(null);verified.current=null;}} maxLength={120} autoComplete="off"/></label>
             <label>Private access key from sign-in (or replacement key)<input required type="password" value={returnCode} onChange={e=>{setReturnCode(e.target.value);setReturnStatus(null);verified.current=null;}} autoComplete="off" spellCheck="false"/></label>
             <label className="acc-check"><input type="checkbox" checked={returnRemember} onChange={e=>setReturnRemember(e.target.checked)}/> Remember active assessment access on this personal device (not on a shared college device)</label>
             <button type="submit" className="primary" disabled={returnBusy||!returnName.trim()||!returnCode.trim()}>{returnBusy?'Checking…':'Continue / view results'}</button>
@@ -143,15 +143,15 @@ export function Join({ initialCode }) {
           </form>
           {open&&<form onSubmit={start}>
             <h2>New assessment attempt</h2>
-            <label>Your full name
-              <input required minLength={2} maxLength={120} autoComplete="name" value={name} onChange={e => setName(e.target.value)} placeholder="First name and surname" />
+            <label>Your surname or full name
+              <input required minLength={2} maxLength={120} autoComplete="name" value={name} onChange={e => setName(e.target.value)} placeholder="Surname or full name" />
             </label>
             <label>Your private access key (keep it safe)<input readOnly value={personalSecret} onFocus={e=>e.target.select()}/></label>
             <button type="button" onClick={async()=>{try{await navigator.clipboard.writeText(personalSecret);setCopyMessage('Copied. Keep this key somewhere private.');}catch{setCopyMessage('Select the key above to copy it or write it down.');}}}>Copy access key</button>
             <button type="button" onClick={()=>{setPersonalSecret(generatePersonalSecret());setSecretSaved(false);setCopyMessage('');}}>Generate another key</button>
             <p role="status">{copyMessage}</p>
             <label className="acc-check"><input type="checkbox" checked={secretSaved} onChange={e=>setSecretSaved(e.target.checked)}/> I have saved my private access key.</label>
-            <p>Use the same assessment code, full name and private access key to continue the assessment or view results once your teacher releases them. No second class code is needed.</p>
+            <p>Use the same assessment code, surname or name and private access key to continue the assessment or view results once your teacher releases them. No second class code is needed.</p>
             {a.exam_mode && <Notice>Supervised exam. Paste and drop are disabled. Your teacher can see how often you hide this tab. Tell your teacher about accidental interruptions.</Notice>}
             <div className="acc-terms">
               <h2>Assessment terms</h2>

@@ -817,8 +817,8 @@ const wrongIdentity=()=>fail('The assessment code, name or private access key do
 async function join({ store, body }) {
   const assessment = await byCode(store, body.code);
   if (availability(assessment) !== 'open') fail(unavailableMessage, 403);
-  const name = text(String(body.name || '').replace(/\s+/g, ' '), 120, 'your full name', true);
-  if (name.length < 2) fail('Please enter your full name.');
+  const name = text(String(body.name || '').replace(/\s+/g, ' '), 120, 'your surname or name', true);
+  if (name.length < 2) fail('Please enter your surname or full name.');
   if (body.agreed !== true) fail('Please read and accept the assessment terms.');
   // Older clients may not yet send a secret. Give them a secure generated one
   // rather than granting result access through the in-exam session token.
@@ -1010,7 +1010,7 @@ async function learnerState(store, assessment, questions, submission,resultsAuth
       marks: Object.fromEntries(answers.map(a => [a.question_id, { mark: a.suggested_mark == null && !a.teacher_reviewed ? null : markOf(a), flag: a.flag_status, reviewed: a.teacher_reviewed, note: learnerFeedback(a), guidance: questionGuidance(byQuestion.get(a.question_id),a,{scanned:isScanned(submission)}) }])),
     } : null,
     results_message: submission.status === 'in_progress' ? null : visible ? null
-      : releaseAvailable(assessment,submission)?'Sign in with the same assessment code, full name and private access key to see your results.':'Your teacher will review and release your results.',
+      : releaseAvailable(assessment,submission)?'Sign in with the same assessment code, surname or name and private access key to see your results.':'Your teacher will review and release your results.',
   };
 }
 

@@ -10,7 +10,7 @@ export function ReturnCredentials({id,token,teacher=false,hideSignOut=false,hasP
   if(!id||!token)return null;
   if(!teacher&&(hasPersonalSecret||isResultGrant(token)))return <section className="acc-card no-print" style={{margin:'12px 0'}}>
     <b>Private learner access</b>
-    <p>Keep the private access key you saved at sign-in. Use the same assessment code, full name and key to view results after your teacher releases them.</p>
+    <p>Keep the private access key you saved at sign-in. Use the same assessment code, surname or name and key to view results after your teacher releases them.</p>
     {!hideSignOut&&<div className="acc-actions"><Link to="/assessment-centre/return">Sign in to view results</Link><button type="button" onClick={()=>{forgetLearner(id);go('/assessment-centre/return')}}>Sign out on this device</button></div>}
   </section>;
   const code=privateResultsCode(id,token),link=privateResultsLink(location.origin,id,token);
@@ -20,7 +20,7 @@ export function ReturnCredentials({id,token,teacher=false,hideSignOut=false,hasP
   }
   return <section className="acc-card no-print" style={{margin:'12px 0'}}>
     <b>{teacher?'Private results access for this learner':'Save your private results code before leaving'}</b>
-    <p>{teacher?'Give this only to the learner through your usual secure channel. They will use it with the original assessment code and their full name.':'You need this personal code, your full name and the original assessment code.'} Do not share it publicly.</p>
+    <p>{teacher?'Give this only to the learner through your usual secure channel. They will use it with the original assessment code and their surname or name.':'You need this personal code, your surname or name and the original assessment code.'} Do not share it publicly.</p>
     <div className="acc-actions">
       <button type="button" onClick={()=>copy(code)}><Copy size={15}/>Copy code</button>
       <button type="button" onClick={()=>copy(link)}><Copy size={15}/>Copy private results link</button>
@@ -52,7 +52,7 @@ export function LearnerReturn(){
     e?.preventDefault();
     const assessmentCode=tidyTeacherResultCode(code),legacy=parseResultsCode(privateSecret);
     const old=/^[A-F0-9]{16}$/.test(assessmentCode);
-    if(!name.trim()||!privateSecret.trim()||(!/^[A-Z0-9]{6}$/.test(assessmentCode)&&!old)){setError('Enter the original assessment code, the same full name and your private access key.');return;}
+    if(!name.trim()||!privateSecret.trim()||(!/^[A-Z0-9]{6}$/.test(assessmentCode)&&!old)){setError('Enter the original assessment code, the same surname or name and your private access key.');return;}
     setBusy(true);setError('');setStatus('');
     try{
       const out=await call(old?'retrieve-results':'recover-learner',{method:'POST',body:{...(old?{results_code:assessmentCode}:{access_code:assessmentCode}),name:name.trim(),personal_secret:legacy?legacy.s+'.'+legacy.t:privateSecret.trim()}});
@@ -65,14 +65,14 @@ export function LearnerReturn(){
   useEffect(()=>{
     const fragment=location.hash;
     // Legacy links may fill the recovery credential but cannot authorise
-    // results without the full name and original assessment code.
+    // results without the surname or name and original assessment code.
     if(fragment){history.replaceState(null,'',location.pathname);setPrivateSecret(fragment.slice(1));}
   },[]);
   return <main className="assess acc acc-join"><TopBar><Link to="/assessment-centre/join">Join an assessment</Link></TopBar>
     <form className="acc-card" onSubmit={retrieve}>
       <div className="acc-card-head"><i className="acc-learner"><KeyRound size={22}/></i><div><h1>View my results</h1></div></div>
       <label>Original assessment code from your teacher<input required value={code} onChange={e=>{setCode(e.target.value);setStatus('');}} autoComplete="off" autoCapitalize="characters" spellCheck="false" autoFocus/></label>
-      <label>Same full name used at sign-in<input required value={name} onChange={e=>setName(e.target.value)} maxLength={120} autoComplete="off"/></label>
+      <label>Same surname or name entered at sign-in<input required value={name} onChange={e=>setName(e.target.value)} maxLength={120} autoComplete="off"/></label>
       <label>Private access key from sign-in (or replacement key)<input required type="password" autoComplete="off" autoCapitalize="none" spellCheck="false" value={privateSecret} onChange={e=>setPrivateSecret(e.target.value)}/></label>
       <Notice tone="error">{error}</Notice>
       {status&&<Notice>{status}</Notice>}

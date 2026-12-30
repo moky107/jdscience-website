@@ -28,7 +28,7 @@ export function AssignmentUpload({state,token,paper,refresh,apply}){
       {s.status==='submitted'?<>
         <p>Submitted {formatDateTime(s.submitted_at)}.</p>
         <h2>Developmental feedback</h2>
-        <p style={{whiteSpace:'pre-wrap'}}>{feedback || 'Use your original assessment code, full name and private access key to view released feedback.'}</p>
+        <p style={{whiteSpace:'pre-wrap'}}>{feedback || 'Use your original assessment code, surname or name and private access key to view released feedback.'}</p>
         {!feedback&&<Link className="acc-button primary" to="/assessment-centre/return">Sign in to view feedback</Link>}
         <button onClick={refresh}>Refresh feedback</button>
         {feedback&&a.paper_name&&<button type="button" onClick={async()=>{try{const doc=await call('paper',{learner:token,query:{s:s.id}});location.assign(doc.url)}catch(e){setError(e.message)}}}>View assignment brief</button>}
