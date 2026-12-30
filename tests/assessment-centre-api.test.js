@@ -489,3 +489,18 @@ test('QR candidate idempotency prevents repeat and cross-owner scan imports with
   assert.equal((await call('results',{token:other,query:{id:otherId}})).body.submissions.length,0);
   await call('delete',{method:'POST',token:owner,body:{id}});await call('delete',{method:'POST',token:other,body:{id:otherId}});
 });
+
+test('reviewed paper total blocks incorrect configured question parts; manual paperless assessment still works',async()=>{
+  const {token}=(await call('signup',{method:'POST',body:{email:'qa-paper-review@example.invalid',password:'longpassword',name:'Paper Review QA'}})).body;
+  const rows=[{question_number:'1(a)',prompt:'Explain the result.',question_type:'short',marks_available:2,expected_answer:'reason'},
+    {question_number:'1(b)',prompt:'Choose the correct option.',question_type:'mcq',marks_available:1,expected_answer:'B'}];
+  const base={title:'Synthetic reviewed paper',type:'exam',start_time:iso(-60000),end_time:iso(3600000),results_release:'teacher',questions:rows};
+  const review={confirmed:true,total_marks:100,part_count:2};
+  assert.equal((await call('create',{method:'POST',token,body:{...base,paper_review:review}})).status,400);
+  assert.equal((await call('create',{method:'POST',token,body:{...base,paper_review:{confirmed:false,total_marks:3,part_count:2}}})).status,400);
+  const ok=await call('create',{method:'POST',token,body:{...base,paper_review:{confirmed:true,total_marks:3,part_count:2}}});
+  assert.equal(ok.status,200,JSON.stringify(ok.body));
+  assert.equal(ok.body.assessment.question_count,2);assert.equal(ok.body.assessment.total_marks,3);
+  const manual=await call('create',{method:'POST',token,body:{...base,title:'Teacher-created questions'}});
+  assert.equal(manual.status,200);assert.equal(manual.body.assessment.total_marks,3);
+});

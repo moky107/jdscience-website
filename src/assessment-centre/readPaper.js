@@ -29,12 +29,23 @@ export async function pdfPageText(page) {
   const lines=[];
   const { items } = await page.getTextContent();
   const rows = [];
-  for (const item of items) {
-    if (!item.str?.trim()) continue;
-    const [, , , , x, y] = item.transform;
-    let row = rows.find(r => Math.abs(r.y - y) < 3);
-    if (!row) { row = { y, items: [] }; rows.push(row); }
-    row.items.push({ x, text: item.str.trim(), width: item.width });
+  const glyphs = items.filter(item=>item.str?.trim()).map(item=>({
+    x:item.transform[4], y:item.transform[5], width:item.width, height:Math.abs(item.height||item.transform[3]), text:item.str.trim()
+  }));
+  // PDF fonts frequently represent scientific exponents and units as separate
+  // smaller glyphs above their baseline. Only attach immediately adjacent
+  // numeric glyphs; otherwise retain ordinary original layout.
+  const superscript = Object.fromEntries([...'+-−0123456789'].map((c,i)=>[c,[...'⁺⁻⁻⁰¹²³⁴⁵⁶⁷⁸⁹'][i]]));
+  for(const glyph of glyphs){
+    if(!/^[+\-−]?\d{1,3}$/.test(glyph.text))continue;
+    const candidates=glyphs.filter(base=>base!==glyph&&base.height>glyph.height*1.25&&
+      glyph.y-base.y>=2&&glyph.y-base.y<=base.height*.65&&Math.abs(glyph.x-base.x-base.width)<=1.5&&/[0-9a-z)]$/i.test(base.text));
+    if(candidates.length===1){glyph.y=candidates[0].y;glyph.text=[...glyph.text].map(c=>superscript[c]||c).join('');}
+  }
+  for (const glyph of glyphs) {
+    let row = rows.find(r => Math.abs(r.y - glyph.y) < 3);
+    if (!row) { row = { y:glyph.y, items: [] }; rows.push(row); }
+    row.items.push({ x:glyph.x, text:glyph.text, width:glyph.width });
   }
   for (const row of rows.sort((a,b) => b.y - a.y)) {
     const parts = row.items.sort((a,b) => a.x - b.x);
