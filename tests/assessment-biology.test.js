@@ -57,7 +57,7 @@ test('June 2023 Unit 1 biology Q1, from uploaded files to released feedback',asy
   const {assessment}=await post('create',{title:'Unit 1 Biology Q1',type:'end_of_topic',subject:'Biology',qualification:'BTEC',exam_board:'Pearson Edexcel',
     results_release:'teacher',questions,paper,mark_scheme,start_time:iso(-60000),end_time:iso(3600000)});
   const {id}=assessment;
-  const {submission_id:s,token:t}=await post('join',{code:assessment.access_code,name:'Synthetic Candidate',agreed:true},null);
+  const {submission_id:s,token:t,personal_secret}=await post('join',{code:assessment.access_code,name:'Synthetic Candidate',agreed:true},null);
   const sit=async()=> (await call('sit',{query:{s,t}})).body;
   const ids=(await sit()).questions.map(q=>q.id);
   const answers={
@@ -97,8 +97,10 @@ test('June 2023 Unit 1 biology Q1, from uploaded files to released feedback',asy
     await post('mark',{answer_id:answer.id,decision:'set',mark:r.mark,note:r.feedback,unlocked:true});
   }
   assert.equal((await sit()).result,null);
-  await post('release',{id,released:true});
-  const {result}=await sit();
+  const {assessment:released}=await post('release',{id,released:true});
+  assert.equal((await sit()).result,null);
+  const grant=await post('retrieve-results',{results_code:released.results_code,name:'Synthetic Candidate',personal_secret},null);
+  const {result}=(await call('sit',{query:{s},token:grant.token})).body;
   assert.equal(result.total,4);
   assert.equal(result.available,5);
   assert.equal(result.marks[ids[2]].note,suggestions[2].feedback);

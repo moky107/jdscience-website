@@ -8,7 +8,7 @@ import { ArrowLeft, CircleCheck, FileText, Trash2, Upload, Wand2 } from 'lucide-
 import { call, uploadFile, getConfig } from './api.js';
 import { Link, Notice, SharePanel, TopBar, useCentre } from './AssessmentCentre.jsx';
 import {
-  ACCEPTED_FILES, ASSESSMENT_TYPES, EXAM_BOARDS, QUALIFICATIONS, QUESTION_TYPES, RELEASE_OPTIONS,
+  ACCEPTED_FILES, ASSESSMENT_TYPES, EXAM_BOARDS, QUALIFICATIONS, QUESTION_TYPES,
   defaultBoundaries, formatBoundaries, parseAnswerList, parseBoundaries,
 } from './marking.js';
 
@@ -59,7 +59,7 @@ export default function CreateAssessment({ id }) {
   const start = Math.ceil(Date.now() / 300000) * 300000;
   const [form, setForm] = useState({
     type: 'end_of_topic', title: '', subject: '', qualification: 'GCSE', exam_board: 'AQA', board_other: '',
-    start: toLocalInput(start), end: toLocalInput(start + 3600000), duration: '', results_release: 'immediately', auto_ai_marking:false,
+    start: toLocalInput(start), end: toLocalInput(start + 3600000), duration: '', results_release: 'teacher', auto_ai_marking:false,
   });
   const [mapping, setMapping] = useState(false);
   const [sourceFile, setSourceFile] = useState(null);
@@ -171,7 +171,7 @@ export default function CreateAssessment({ id }) {
       exam_mode: !!form.exam_mode, title: form.title, type: form.type, subject: form.subject, qualification: form.qualification,
       exam_board: form.exam_board === 'Other' ? form.board_other : form.exam_board,
       start_time: new Date(startMs).toISOString(), end_time: new Date(endMs).toISOString(),
-      duration_minutes: form.duration === '' ? null : Number(form.duration), results_release: form.results_release,
+      duration_minutes: form.duration === '' ? null : Number(form.duration), results_release: 'teacher',
       grade_boundaries: parsedBoundaries, questions: questions.map(q => ({ ...q, marks_available: Number(q.marks_available), tolerance: Number(q.tolerance) || 0 })),
     };
     if(assignment)Object.assign(body,{duration_minutes:null,results_release:'teacher',grade_boundaries:null,exam_mode:false,
@@ -339,13 +339,7 @@ export default function CreateAssessment({ id }) {
             <label className="acc-check"><input type="checkbox" checked={!!form.auto_ai_marking} disabled={started||markingAvailable!==true||!paper||!scheme} onChange={e=>{if(!id||!e.target.checked||window.confirm('Confirm permission to send the paper, mark scheme and learner answers without learner names to the configured AI provider.'))setForm(f=>({...f,auto_ai_marking:e.target.checked}));}}/>Automatically mark with AI using the uploaded mark scheme</label>
             {markingAvailable===false&&<Notice tone="warn">AI marking provider unavailable. Automatic answer checks and teacher review remain available.</Notice>}
 
-            <div className="acc-radios">
-              {RELEASE_OPTIONS.map(([value, label]) => (
-                <label key={value} className={form.results_release === value ? 'acc-selected' : ''}>
-                  <input type="radio" name="release" value={value} checked={form.results_release === value} onChange={set('results_release')} />{label}
-                </label>
-              ))}
-            </div>
+            <p>Results are private until you release them and share the result code with learners.</p>
           </div>
 
           <div className="acc-card">

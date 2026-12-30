@@ -236,6 +236,45 @@ export function learnerFeedback(answer) {
   return answer.teacher_note || currentAiFeedback(answer)?.feedback || null;
 }
 
+// A stored AI comment is learner-directed. Render a separate teacher-facing
+// comment locally, without another model call or changing the saved feedback.
+// Do not rewrite raw learner responses, quoted evidence or the teacher's draft.
+const lowerInitial = value => value ? value[0].toLowerCase()+value.slice(1) : value;
+const raiseInitial = value => value ? value[0].toUpperCase()+value.slice(1) : value;
+export function teacherPerspective(value,{action=false}={}){
+  if(typeof value!=='string'||!value.trim())return '';
+  const learnerWord='the learner';
+  const pastOrModal='had|was|were|did|could|can|would|should|might|must|may|will|selected|identified|calculated|explained|used|showed|shown|earned|gave|missed|confused|wrote|included|excluded|named|stated|described|answered|provided|recognised|demonstrated|linked|compared|applied|achieved|made|completed|plotted|understood|got|lost|attempted|omitted|needed|read|chose|worked|found|recorded|defined|performed|reached|substituted|converted|balanced|labelled|evaluated|analysed';
+  const inflect={are:'is',were:'was',have:'has',do:'does',need:'needs',show:'shows',understand:'understands',know:'knows',lack:'lacks',make:'makes',demonstrate:'demonstrates',provide:'provides',use:'uses',identify:'identifies',explain:'explains',give:'gives',get:'gets',include:'includes',miss:'misses',fail:'fails',confuse:'confuses',answer:'answers',appear:'appears',seem:'seems',state:'states',select:'selects',calculate:'calculates'};
+  const makeSubject=(match,adverbs,verb)=> (match[0]==='Y'?'The learner':learnerWord)+' '+adverbs+(inflect[verb.toLowerCase()]||verb);
+  const simpleAction=/^(add|address|analyse|apply|attempt|calculate|check|choose|clarify|compare|complete|consider|correct|define|demonstrate|describe|draw|evaluate|explain|give|identify|include|label|link|name|outline|plan|plot|practise|provide|read|recalculate|reattempt|redo|refer|remember|repeat|review|revise|revisit|select|show|solve|state|substitute|support|use|write|work)\b/i;
+  const quoted=String(value).trim().split(/("[^"\n]*"|“[^”\n]*”)/g);
+  const projected=quoted.map((part,i)=>{
+    if(i%2)return part;
+    return part
+      .replace(/\byou['’]re\b/gi,m=>(m[0]==='Y'?'The learner':'the learner')+' is')
+      .replace(/\byou['’]ve\b/gi,m=>(m[0]==='Y'?'The learner':'the learner')+' has')
+      .replace(/\byou['’]ll\b/gi,m=>(m[0]==='Y'?'The learner':'the learner')+' will')
+      .replace(/\byou['’]d\b/gi,m=>m[0]==='Y'?'They’d':'they’d')
+      .replace(new RegExp('\\b(you)\\s+((?:(?:correctly|accurately|clearly|partly|partially|successfully|incorrectly|adequately|effectively|appropriately|precisely|fully|only|also|not|still|already|consistently)\\s+)*?)('+Object.keys(inflect).join('|')+'|'+pastOrModal+')\\b','gi'),(m,_,adverbs,verb)=>makeSubject(m,adverbs,verb))
+      .replace(/\b(help|helps|helped|support|supports|supported|allow|allows|allowed|enable|enables|enabled|give|gives|gave|show|shows|showed|tell|tells|told|ask|asks|asked|remind|reminds|reminded|guide|guides|guided|teach|teaches|taught|for|to|with|from|about|by|of|on)\s+you\b/gi,(_,word)=>word+' the learner')
+      .replace(/\byours\b/gi,m=>m[0]==='Y'?'The learner’s':'the learner’s')
+      .replace(/\byourself\b/gi,'themselves')
+      .replace(/\byour\b/gi,m=>m[0]==='Y'?'The learner’s':'the learner’s')
+      .replace(/\byou\b/gi,m=>m[0]==='Y'?'They':'they');
+  }).join('');
+  // Convert standalone instructions as well as direct pronouns.
+  return projected.replace(/(^|[.!?]\s+|\n+)([^.!?\n]+)/g,(all,lead,clause)=>{
+    const trimmed=clause.trimStart();
+    const leading=clause.slice(0,clause.length-trimmed.length);
+    if(simpleAction.test(trimmed))return lead+leading+'The learner should '+lowerInitial(trimmed);
+    if((action||/^to (?:gain|earn|receive|get|secure|achieve)\b/i.test(trimmed))&&/^(?:to (?:gain|earn|receive|get|secure|achieve)\b|for full marks\b)/i.test(trimmed)&&trimmed.includes(',')){
+      const at=trimmed.indexOf(',');const tail=trimmed.slice(at+1).trimStart();
+      if(simpleAction.test(tail))return lead+leading+raiseInitial(trimmed.slice(0,at))+', the learner should '+lowerInitial(tail);
+    }
+    return lead+clause;
+  });
+}
 const feedbackText = value => typeof value==='string' ? value.trim().slice(0,800) : '';
 const questionAction = q => ({
   mcq:'Revisit the topic and practise explaining why each alternative is or is not correct.',
@@ -243,6 +282,69 @@ const questionAction = q => ({
   extended:'Plan the key points, explain each one with relevant evidence, then compare your response with your teacher’s feedback.',
   short:'Revisit the relevant concept, then answer the question again using precise subject-specific vocabulary.'
 }[q.question_type] || 'Review your feedback, practise the relevant skill and reattempt the question.');
+
+// After explicit release, explain a confirmed deterministic marking decision
+// using only its question-specific criterion, not the entire scheme or raw key.
+// Do not guess when no exact criterion was recorded or the teacher changed the mark.
+function ruleImprovement(question,answer,mark,lost){
+  if(!question?.expected_answer?.trim()||aiMarkDetails(answer)||answer.suggested_mark==null||
+    Number(answer.suggested_mark)!==mark||answer.teacher_note)return null;
+  const result=markAnswer(question,answer.student_answer);
+  if(Number(result.suggested_mark)!==mark||(!answer.teacher_reviewed&&result.flag_status==='amber'))return null;
+  const attempt=unpack(answer.student_answer||'');
+  if(attempt.items.some(a=>a.d))return null;
+  if(question.question_type==='mcq'){
+    const option=mcqLetters(question.expected_answer);
+    return option?'To earn the mark, select '+(option.length>1?'options ':'option ')+option.split('').join(', ')+'. Explain why '+(option.length>1?'these options are':'this option is')+' correct.':null;
+  }
+  if(question.question_type==='numerical'){
+    const {value,tolerance}=expectedNumber(question.expected_answer,question.tolerance);
+    return value!=null?'To earn the remaining mark'+(lost===1?'':'s')+', calculate '+value+(tolerance?' (accepted within ±'+tolerance+')':'')+'. Show your working and include the required unit if the question asks for one.':null;
+  }
+  const p=pointsMark(question,[attempt.text,...attempt.items.map(a=>a.t||'')].join(' '));
+  const perPoint=p.points.length>p.marks?1:p.points.length?p.marks/p.points.length:0;
+  const needed=perPoint>0?Math.max(1,Math.ceil(lost/perPoint)):0;
+  const missing=p.missing.slice(0,needed).map(v=>String(v).trim()).filter(v=>v&&v.length<=300);
+  if(!missing.length)return null;
+  return 'To earn the remaining mark'+(lost===1?'':'s')+', include '+(missing.length>1?'the following missing points: ':'this missing point: ')+missing.join('; ')+'. Use precise subject language and explain the evidence required by this question.';
+}
+// Return only confirmed, current feedback: never expose unpublished evidence,
+// the answer key, a provisional gap, or AI notes superseded by a teacher decision.
+// The API calls this only after results are released. Manual marks without a
+// criterion-specific note are honest about the missing detail.
+export function questionGuidance(question,answer,{audience='learner',scanned=false}={}){
+  const maximum=Number(question?.marks_available);
+  if(!answer||!Number.isFinite(maximum)||maximum<=0||needsReview(answer)||
+    (answer.teacher_reviewed?answer.final_mark==null:answer.suggested_mark==null||!['green','red'].includes(answer.flag_status)))return null;
+  const mark=Number(markOf(answer));
+  if(!Number.isFinite(mark)||mark<0||mark>maximum)return null;
+  const lost=Math.round((maximum-mark)*100)/100;
+  const ai=currentAiFeedback(answer), note=typeof answer.teacher_note==='string'?answer.teacher_note.trim().slice(0,2000):'';
+  const attempted=hasWork(answer.student_answer||'');
+  const teacher=audience==='teacher', project=t=>teacher?teacherPerspective(t):t;
+  const fallback=lost===0?'You earned all the available marks.':`You earned ${mark} of ${maximum} marks.`;
+  let improvement=null,next_step=null;
+  if(lost>0){
+    if(note){
+      // A teacher-authored note is authoritative; it may already contain all
+      // the required guidance. Do not resurrect the superseded AI feedback.
+      improvement=note;
+    }else{
+      improvement=feedbackText(ai?.improvement)||(!scanned?ruleImprovement(question,answer,mark,lost):null)||(!attempted&&!scanned?'No answer was recorded. Attempt the question and demonstrate the required evidence.':
+        !aiMarkDetails(answer)&&!answer.teacher_reviewed&&question.question_type==='mcq'?'Your selected option did not match the marking criterion. Identify the relevant concept before selecting an option.':
+        !aiMarkDetails(answer)&&!answer.teacher_reviewed&&question.question_type==='numerical'?'Your final value did not match the marking criterion. Check the calculation and its required units.':
+        (teacher?'The specific missing criterion has not been recorded. The examiner should identify the evidence needed for the remaining marks.':'The specific missing criterion has not been recorded. Ask your teacher which evidence was needed for the remaining marks.'));
+    }
+    next_step=feedbackText(ai?.next_step)||(!attempted&&!scanned?'Attempt this question and check every required part before submitting.':questionAction(question));
+  }
+  const aiComment=typeof ai?.feedback==='string'?ai.feedback.trim().slice(0,2000):'';
+  const feedback=(lost>0&&note)?fallback:note||aiComment||fallback;
+  const strength=feedbackText(ai?.strength)||null;
+  return {mark,maximum,lost,feedback:project(feedback),
+    strength:strength&&strength!==feedback?project(strength):null,
+    improvement:improvement?(teacher?teacherPerspective(improvement,{action:true}):improvement):null,
+    next_step:next_step&&next_step!==improvement?(teacher?teacherPerspective(next_step,{action:true}):next_step):null};
+}
 
 // Build a live, question-linked summary from the current marking decision. No class comparison,
 // no hidden mark-scheme content and no provisional answer is treated as an established weakness.
@@ -286,26 +388,30 @@ export function developmentSummary(questions, answers) {
 
 // Render the same evidence as a natural tutor-style comment, without another model call.
 // It is recomputed when teacher marks change, so it never relies on an outdated AI overview.
-export function feedbackNarrative(summary,studentName=''){
+export function feedbackNarrative(summary,studentName='',audience='learner'){
   if(!summary)return '';
   const {strengths=[],improvements=[],next_steps=[],topic_strengths=[],confirmed=0,pending=0,earned=0,available=0}=summary;
-  const first=String(studentName).trim().split(/\s+/)[0];
+  const teacher=audience==='teacher';
+  const first=teacher?'':String(studentName).trim().split(/\s+/)[0];
   const address=first?first+', ':'';
   const clean=value=>String(value||'').trim().replace(/\s+/g,' ').replace(/[.!?]+$/,'');
   const end=value=>{const t=String(value||'').trim().replace(/\s+/g,' ');return t?(/[.!?]$/.test(t)?t:t+'.'):'';};
   const lowerYou=t=>t.replace(/^(You|Your)\b/,m=>m.toLowerCase());
   const atQuestion=item=>{
-    const t=clean(item.text);
+    const t=clean(teacher?teacherPerspective(item.text):item.text);
+    if(teacher)return end('In question '+item.question+', '+(/^[A-Z][a-z]/.test(t)?lowerInitial(t):t));
     return /^(You|Your)\b/i.test(t)?end('In question '+item.question+', '+lowerYou(t)):end(t+' (question '+item.question+')');
   };
+  if(!confirmed&&teacher)return 'The learner’s work is still being marked. Specific feedback will be available after review.';
   if(!confirmed)return address+(first?'your':'Your')+' work is still being marked. I will be able to give you specific feedback once your answers have been reviewed.';
   const parts=[];
   const ratio=available>0?earned/available:0;
   const scope=pending?' in the answers marked so far':' in this assessment';
   let opening=ratio>=.8?'you have done very well':ratio>=.6?'you have generally done well':ratio>=.4?'you have shown some understanding of the material':'there are several areas you can strengthen';
-  if(!first)opening=opening[0].toUpperCase()+opening.slice(1);
+  if(teacher)opening=ratio>=.8?'The learner has done very well':ratio>=.6?'The learner has generally done well':ratio>=.4?'The learner has shown some understanding of the material':'The learner has several areas to strengthen';
+  else if(!first)opening=opening[0].toUpperCase()+opening.slice(1);
   parts.push(end(address+opening+scope));
-  topic_strengths.forEach(t=>parts.push(end('You answered '+t.correct+' of the '+t.total+' marked questions on '+t.topic+' correctly')));
+  topic_strengths.forEach(t=>parts.push(end((teacher?'The learner answered ':'You answered ')+t.correct+' of the '+t.total+' marked questions on '+t.topic+' correctly')));
   const grouped=new Set(topic_strengths.map(t=>t.topic.toLowerCase()));
   const varied=strengths.filter(s=>!grouped.has(String(s.topic||'').toLowerCase()));
   const positive=grouped.size?(varied.length?varied.slice(0,2):strengths.slice(0,1)):strengths.slice(0,2);
@@ -317,14 +423,14 @@ export function feedbackNarrative(summary,studentName=''){
     }
     const actions=next_steps.filter(a=>improvements.slice(0,2).some(i=>i.question===a.question)).slice(0,2);
     if(actions.length){
-      const firstAction=clean(actions[0].text);
+      const firstAction=clean(teacher?teacherPerspective(actions[0].text,{action:true}):actions[0].text);
       if(firstAction)parts.push(end('To improve further, '+(firstAction.match(/^[A-Z][a-z]/)?firstAction[0].toLowerCase()+firstAction.slice(1):firstAction)));
-      if(actions[1])parts.push(end(actions[1].text));
+      if(actions[1])parts.push(end(teacher?teacherPerspective(actions[1].text,{action:true}):actions[1].text));
     }
   }else if(!pending){
-    parts.push('Keep building on your progress by applying what you have learnt to new practice questions.');
+    parts.push(teacher?'The learner should keep building on this progress by applying what they have learnt to new practice questions.':'Keep building on your progress by applying what you have learnt to new practice questions.');
   }
-  if(pending)parts.push('I will update this feedback once the remaining answers have been reviewed.');
+  if(pending)parts.push(teacher?'Further feedback will be available once the remaining answers have been reviewed.':'I will update this feedback once the remaining answers have been reviewed.');
   return parts.join(' ');
 }
 

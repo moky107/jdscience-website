@@ -39,7 +39,7 @@ test('account usage renders as a closed disclosure for basic/premium and hides w
 test('learner access and privacy/release terms are retained; teacher marking controls and moderation remain',()=>{
   const learner=source('Learner.jsx'),report=source('Results.jsx'),batch=source('BatchScannedScripts.jsx');
   assert.match(learner,/Same full name you used for this assessment/);
-  assert.match(learner,/Personal results code or private link/);
+  assert.match(learner,/Private secret used at sign-in/);assert.match(learner,/Result code supplied by your teacher/);
   assert.match(learner,/Assessment terms/);
   assert.match(learner,/awaiting_marking/);assert.match(learner,/awaiting_release/);
   assert.match(learner,/Refresh status/);assert.match(learner,/not on a shared college device/);

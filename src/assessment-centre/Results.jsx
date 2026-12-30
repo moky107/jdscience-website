@@ -1,5 +1,6 @@
 import MarkitUsage from './MarkitUsage.jsx';
 import DevelopmentFeedback from './DevelopmentFeedback.jsx';
+import QuestionFeedback from './QuestionFeedback.jsx';
 import ResultsPdfButton from './ResultsPdfButton.jsx';
 import AnnotatedWorkButton from './AnnotatedWorkButton.jsx';
 import ScannedScriptUpload from './ScannedScriptUpload.jsx';
@@ -15,7 +16,7 @@ import {
 } from 'lucide-react';
 import { call, formatDateTime } from './api.js';
 import { Link, Notice, SharePanel, StatusBadge, TopBar, useCentre } from './AssessmentCentre.jsx';
-import { markOf, needsReview, releaseLabel, typeLabel, aiMarkDetails, developmentSummary } from './marking.js';
+import { markOf, needsReview, typeLabel, aiMarkDetails, developmentSummary, questionGuidance, teacherPerspective } from './marking.js';
 import {markitEntitlement} from './markitUi.js';
 
 const BatchScannedScripts=lazy(()=>import('./BatchScannedScripts.jsx'));
@@ -28,7 +29,7 @@ export const Flag = ({ value, reviewed }) => (
 const STATUS = { in_progress: 'In progress', submitted: 'Submitted', auto_submitted: 'Submitted (time up)' };
 const fmt = n => (n == null ? '–' : Number.isInteger(Number(n)) ? String(n) : Number(n).toFixed(1));
 
-function AnswerReview({ question, answer, onSaved, scanned=false }) {
+function AnswerReview({ question, answer, onSaved, scanned=false, criterionMode=false }) {
   const [unlocked, setUnlocked] = useState(false);
   const [draft,setDraft]=useState(()=>newReviewDraft(answer,scanned));
   const [busy, setBusy] = useState(false);
@@ -42,6 +43,7 @@ function AnswerReview({ question, answer, onSaved, scanned=false }) {
   const locked = answer.flag_status !== 'amber' && !answer.teacher_reviewed && !unlocked;
   const awaiting = needsReview(answer);
   const ai = aiMarkDetails(answer);
+  const guidance = questionGuidance(question,answer,{audience:'teacher',scanned});
   async function send(decision) {
     const payload=reviewSavePayload(draft,decision,unlocked);
     if(busyRef.current||!payload)return;
@@ -69,15 +71,16 @@ function AnswerReview({ question, answer, onSaved, scanned=false }) {
         <div><small className="acc-eyebrow">Mark scheme</small><blockquote className="acc-scheme">{question.expected_answer || <i className="acc-muted">No expected answer entered</i>}</blockquote></div>
       </div>
       {ai ? <div className="acc-card acc-ai-evidence">
-        <b>AI marking · {ai.confidence} confidence</b>
-        {ai.reason && <p>{ai.reason}</p>}
+        <b>AI marking · {ai.confidence} confidence{answer.teacher_reviewed&&Number(answer.final_mark)!==Number(answer.suggested_mark)?' (superseded mark suggestion)':''}</b>
+        {ai.reason && <p>{teacherPerspective(ai.reason)}</p>}
         <p>{ai.evidence}</p>
         {!!ai.sources?.length&&<details><summary>Online reference sources (not an official scheme)</summary><ul>{ai.sources.filter(url=>typeof url==='string'&&url.startsWith('https://')).map(url=><li key={url}><a href={url} target="_blank" rel="noreferrer">{url}</a></li>)}</ul></details>}
-        <p>Feedback · {ai.feedback}</p>
-        {ai.strength&&<p><b>Strength:</b> {ai.strength}</p>}
-        {ai.improvement&&<p><b>Improve:</b> {ai.improvement}</p>}
-        {ai.next_step&&<p><b>Next step:</b> {ai.next_step}</p>}
+        {!guidance&&<><p><b>Draft feedback for review:</b> {teacherPerspective(ai.feedback)}</p>
+        {ai.strength&&<p><b>Suggested strength:</b> {teacherPerspective(ai.strength)}</p>}
+        {ai.improvement&&<p><b>Suggested missing criterion:</b> {teacherPerspective(ai.improvement,{action:true})}</p>}
+        {ai.next_step&&<p><b>Suggested next step:</b> {teacherPerspective(ai.next_step,{action:true})}</p>}</>}
       </div> : answer.ai_reasoning && <p className="acc-reason">{answer.ai_reasoning}</p>}
+      <QuestionFeedback guidance={guidance} criterionMode={criterionMode}/>
       <div className="acc-review-actions no-print">
         {locked ? (
           <>
@@ -96,14 +99,14 @@ function AnswerReview({ question, answer, onSaved, scanned=false }) {
           </>
         )}
       </div>
-      <label className="acc-note no-print">Feedback for this answer <span className="acc-muted">(optional)</span>
+      <label className="acc-note no-print">Learner-facing feedback for this answer <span className="acc-muted">(optional; this is what the learner receives)</span>
         <textarea rows={1} value={note} disabled={busy} onChange={e=>{const value=e.target.value;setDraft(previous=>editReviewDraft(previous,'note',value));}} maxLength={2000} />
       </label>
       <div className="acc-review-actions no-print">
         <button type="button" disabled={busy||!noteDirty} onClick={()=>send('feedback')}>Save feedback</button>
         {(noteDirty||markDirty)&&<span className="acc-muted" role="status">{noteDirty?'Unsaved feedback. Save feedback separately or save/accept the mark to save both.':'Unsaved mark. Select Save mark to apply it.'}</span>}
       </div>
-      {answer.teacher_note && <p className="acc-print-note">Feedback: {answer.teacher_note}</p>}
+      {answer.teacher_note && <p className="acc-print-note">Saved learner-facing comment: {teacherPerspective(answer.teacher_note)}</p>}
       <Notice tone="error">{error}</Notice>
     </div>
   );
@@ -230,12 +233,12 @@ function LearnerReport({ data, submission, onSaved, onClose, onStep, refresh }) 
         <Notice tone="info">Verify AI transcription against the original.</Notice>
       </section>}
       {paper && <div className="acc-paper" style={{height:'75vh'}}><Paper url={paper} questions={data.questions}
-        answers={Object.fromEntries(submission.answers.map(a=>[a.question_id,a.student_answer]))}/></div>}
+        answers={Object.fromEntries(submission.answers.map(a=>[a.question_id,a.student_answer]))} canDownload={submission.status!=='in_progress'}/></div>}
       {flagged > 0 && <Notice tone="warn"><TriangleAlert size={15} /> {flagged} answer{flagged === 1 ? '' : 's'} flagged amber need{flagged === 1 ? 's' : ''} your decision. {scanned?'The final grade and class analysis exclude this paper until all uncertain marks are reviewed.':'The total includes the suggested marks until you decide.'}</Notice>}
       {submission.status === 'in_progress' && <Notice>This learner has not submitted yet.</Notice>}
       {submission.status!=='in_progress'&&<DevelopmentFeedback summary={developmentSummary(data.questions,submission.answers)} studentName={submission.student_name} teacher/>}
       {submission.status!=='in_progress' && data.questions.map(q => (
-        <AnswerReview key={q.id} question={q} answer={byQuestion.get(q.id)} onSaved={onSaved} scanned={scanned}/>
+        <AnswerReview key={q.id} question={q} answer={byQuestion.get(q.id)} onSaved={onSaved} scanned={scanned} criterionMode={criterionMode}/>
       ))}
     </div>
   );
@@ -312,6 +315,7 @@ export default function Results({ id, markitRoute=false, initialSubmissionId=nul
     catch (e) { tab?.close(); setError(e.message); }
   }
   async function release(released) {
+    if(released&&(data.stats.in_progress>0||data.stats.awaiting_review>0)&&!window.confirm('Some learners are still sitting this assessment or some marks need review. Releasing now may expose provisional feedback while others are working. Release anyway?'))return;
     try { await call('release', { method: 'POST', teacher: true, body: { id, released } }); load(); } catch (e) { setError(e.message); }
   }
   function download() {
@@ -325,7 +329,7 @@ export default function Results({ id, markitRoute=false, initialSubmissionId=nul
   const { assessment: a, stats } = data;
   if(markitRoute&&!markit)return <div className="assess acc"><TopBar/><Notice tone="error">This assessment is not a Markit job.</Notice><Link to="/assessment-centre/markit">Back to Markit</Link></div>;
   if(!markit&&a.type==='assignment')return <AssignmentResults data={data} refresh={load} openFile={openFile} select={setSelected} current={current} error={error}/>;
-  const releasedNow = a.results_release === 'immediately' || (a.results_release === 'after_deadline' && a.availability === 'closed') || a.results_released;
+  const releasedNow = !!(a.results_released&&a.results_code);
 
   if(current)return <div className="assess acc acc-results acc-printing-report">
     <TopBar/><LearnerReport key={current.id} data={data} submission={current} onSaved={saved} refresh={load} onClose={()=>{setSelected(null);scrollTo(0,0)}} onStep={step}/>
@@ -340,8 +344,13 @@ export default function Results({ id, markitRoute=false, initialSubmissionId=nul
         <div className="acc-actions"><button onClick={load} disabled={!!bulkMarking}><RefreshCw size={15}/>Refresh</button><button onClick={download} disabled={!data.submissions.length}><Download size={15}/>Download results</button>
           <ResultsPdfButton data={data} disabled={!data.submissions.length||!!bulkMarking||batchBusy}/>
           {data.markingKeyConfigured&&(markit||a.mark_scheme_url)&&unmarked.length>0&&<button className="primary" disabled={!!bulkMarking||batchBusy} onClick={markClass}>{bulkMarking||(markit?'Mark with AI ('+unmarked.length+' scripts)':'Mark submitted papers ('+unmarked.length+')')}</button>}
-          {!markit&&a.results_release!=='immediately'&&(a.results_released?<button onClick={()=>release(false)}>Withdraw results</button>:<button className="primary" onClick={()=>release(true)}><Send size={15}/>Release results</button>)}
+          {!markit&&(releasedNow?<button onClick={()=>release(false)}>Withdraw results</button>:<button className="primary" onClick={()=>release(true)}><Send size={15}/>Release results</button>)}
         </div>
+        {!markit&&releasedNow&&<section className="acc-card">
+          <h3>Result code</h3><label>Share only with your class after releasing results<input readOnly value={a.results_code} onFocus={e=>e.target.select()}/></label>
+          <button type="button" onClick={()=>navigator.clipboard.writeText(a.results_code).catch(()=>{})}>Copy result code</button>
+          <p>Each learner also needs their own full name and private secret. The result code alone reveals nothing about any learner.</p>
+        </section>}
         <details className="acc-extra-actions"><summary>{markit?'Source documents':'Assessment settings'}</summary><div className="acc-actions">
           {!markit&&<button onClick={()=>setSharing(true)}><QrCode size={15}/>{a.access_code}</button>}
           {a.paper_url&&<button onClick={()=>openFile('paper')}>Question paper</button>}

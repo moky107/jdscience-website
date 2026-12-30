@@ -13,6 +13,17 @@ export function parseResultsCode(input){
   return match?{s:match[1],t:match[2]}:null;
 }
 
+// A strong, human-readable candidate secret, generated on the device before
+// the learner starts; the learner records it and enters it to confirm.
+const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+export const tidyPersonalSecret=value=>String(value||'').trim().toUpperCase().replace(/[\s-]/g,'');
+export function generatePersonalSecret(){
+  const bytes=new Uint8Array(24);crypto.getRandomValues(bytes);
+  return Array.from(bytes,b=>alphabet[b&31]).join('').match(/.{1,6}/g).join('-');
+}
+export const tidyTeacherResultCode=value=>String(value||'').trim().toUpperCase().replace(/[\s-]/g,'');
+export const isResultGrant=value=>/^r1\.\d{13}\.[A-Za-z0-9_-]{43}$/.test(String(value||''));
+
 // Isolated so device-retention privacy rules can be regression-tested without a browser or user records.
 export function learnerStorage(local,session){
   const sit=id=>'jdAcSit:'+id, remembered=id=>'jdAcRemember:'+id,last=code=>'jdAcLast:'+code;
@@ -37,7 +48,7 @@ export function learnerStorage(local,session){
       return id&&local.getItem(remembered(id))==='1'&&local.getItem(sit(id))?id:null;
     },
     forget(id){
-      session.removeItem(sit(id));local.removeItem(sit(id));local.removeItem(remembered(id));local.removeItem('jdAcDraft:'+id);
+      session.removeItem(sit(id));session.removeItem('jdAcDraft:'+id);local.removeItem(sit(id));local.removeItem(remembered(id));local.removeItem('jdAcDraft:'+id);
       for(let i=local.length-1;i>=0;i--){const key=local.key(i);if(key?.startsWith('jdAcLast:')&&local.getItem(key)===id)local.removeItem(key);}
     }
   }
