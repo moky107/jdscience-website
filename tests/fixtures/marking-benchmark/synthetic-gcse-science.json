@@ -1,0 +1,332 @@
+{
+  "name": "JD Science original synthetic GCSE science smoke benchmark v1",
+  "provenance": "Author-constructed synthetic scripts and deterministic reference marks from original question scheme; NOT actual examiner moderation or learner data.",
+  "qualification": "GCSE-style mixed science; not an official awarding-body paper",
+  "expectedPages": [
+    1,
+    2
+  ],
+  "questions": [
+    {
+      "id": "Q1",
+      "page": 1,
+      "type": "tick-mcq",
+      "max": 1,
+      "prompt": "Tick ONE box to identify the relative electrical charge of a proton. A −1; B 0; C +1; D +2.",
+      "scheme": [
+        "Award 1 for a single final selection of C. Clearly cancelled alternatives do not count. Multiple uncancelled selections = 0. An indistinguishable mark or missing page needs review, not an assumed zero."
+      ],
+      "tolerance": 0
+    },
+    {
+      "id": "Q2",
+      "page": 1,
+      "type": "calculation",
+      "max": 3,
+      "prompt": "A solid has a mass of 36.0 g and a volume of 12.0 cm³. Calculate its density. Show your working and give a unit.",
+      "scheme": [
+        "1: density = mass ÷ volume (or ρ = m/V).",
+        "1: correct substitution 36.0 ÷ 12.0 (or consistent conversion to SI).",
+        "1: 3.0 g/cm³ or equivalent 3000 kg/m³, with correct unit. Accept 3 g cm⁻³. Correct final answer and unit without working earns the final-answer point only for this original scheme."
+      ],
+      "tolerance": 0
+    },
+    {
+      "id": "Q3",
+      "page": 2,
+      "type": "handwritten-explanation",
+      "max": 3,
+      "prompt": "Explain why increasing the temperature usually increases the rate of a chemical reaction. Use collision theory.",
+      "scheme": [
+        "1: particles gain kinetic energy or move faster.",
+        "1: collisions occur more frequently.",
+        "1: a greater proportion of collisions/particles have energy at least equal to the activation energy (or more successful collisions because more have enough energy). Do not double-credit a repeat of the same idea."
+      ],
+      "tolerance": 0
+    },
+    {
+      "id": "Q4",
+      "page": 2,
+      "type": "diagram",
+      "max": 3,
+      "prompt": "Draw a circuit using a cell, a lamp and an ammeter to measure the current through the lamp. Use standard circuit symbols.",
+      "scheme": [
+        "1: continuous closed conducting loop containing all three components.",
+        "1: ammeter in series with the lamp, not in parallel.",
+        "1: recognised cell and lamp symbols (unequal parallel lines for cell, circle crossed for lamp). Award each criterion separately; do not infer missing ink."
+      ],
+      "tolerance": 0
+    },
+    {
+      "id": "Q5",
+      "page": 2,
+      "type": "short-answer",
+      "max": 2,
+      "prompt": "Give two adaptations of villi that help absorption in the small intestine.",
+      "scheme": [
+        "1 each, maximum 2: large surface area, thin wall/short diffusion distance, good blood supply maintaining a concentration gradient. Accept clear scientific equivalents and do not count repeated ideas twice."
+      ],
+      "tolerance": 0
+    }
+  ],
+  "scripts": [
+    {
+      "id": "S01",
+      "pages": [
+        1,
+        2
+      ],
+      "description": "Clear high-scoring script",
+      "rows": [
+        {
+          "id": "Q1",
+          "evidence": "One tick in C.",
+          "reference": 1,
+          "status": "readable"
+        },
+        {
+          "id": "Q2",
+          "evidence": "ρ=m/V; 36÷12=3.0 g/cm³.",
+          "reference": 3,
+          "status": "readable"
+        },
+        {
+          "id": "Q3",
+          "evidence": "Particles get more kinetic energy, collide more often, and more have enough energy to overcome activation energy.",
+          "reference": 3,
+          "status": "readable"
+        },
+        {
+          "id": "Q4",
+          "evidence": "Closed rectangular loop with standard cell, crossed-circle lamp and circled A meter all in series.",
+          "reference": 3,
+          "status": "readable"
+        },
+        {
+          "id": "Q5",
+          "evidence": "Large surface area and one-cell-thick wall.",
+          "reference": 2,
+          "status": "readable"
+        }
+      ]
+    },
+    {
+      "id": "S02",
+      "pages": [
+        1,
+        2
+      ],
+      "description": "Partial-credit script",
+      "rows": [
+        {
+          "id": "Q1",
+          "evidence": "One tick in B.",
+          "reference": 0,
+          "status": "readable"
+        },
+        {
+          "id": "Q2",
+          "evidence": "density = mass / volume; 36 / 12 = 3 (no unit).",
+          "reference": 2,
+          "status": "readable"
+        },
+        {
+          "id": "Q3",
+          "evidence": "Particles move faster and collide more often. No mention of activation energy.",
+          "reference": 2,
+          "status": "readable"
+        },
+        {
+          "id": "Q4",
+          "evidence": "Continuous loop with cell and lamp correctly drawn; meter connected on a parallel branch across lamp.",
+          "reference": 2,
+          "status": "readable"
+        },
+        {
+          "id": "Q5",
+          "evidence": "Lots of surface area; they are small (second idea vague).",
+          "reference": 1,
+          "status": "readable"
+        }
+      ]
+    },
+    {
+      "id": "S03",
+      "pages": [
+        1,
+        2
+      ],
+      "description": "Multiple uncancelled ticks; genuine blanks",
+      "rows": [
+        {
+          "id": "Q1",
+          "evidence": "Two clear ticks in B and C, neither crossed out.",
+          "reference": 0,
+          "status": "readable"
+        },
+        {
+          "id": "Q2",
+          "evidence": "Answer space entirely visible and genuinely empty.",
+          "reference": 0,
+          "status": "blank"
+        },
+        {
+          "id": "Q3",
+          "evidence": "Entire answer area visible and empty.",
+          "reference": 0,
+          "status": "blank"
+        },
+        {
+          "id": "Q4",
+          "evidence": "Recognisable cell and lamp symbols drawn, no connecting loop and no ammeter.",
+          "reference": 1,
+          "status": "readable"
+        },
+        {
+          "id": "Q5",
+          "evidence": "Blank answer area, fully visible.",
+          "reference": 0,
+          "status": "blank"
+        }
+      ]
+    },
+    {
+      "id": "S04",
+      "pages": [
+        1
+      ],
+      "description": "Second page missing",
+      "rows": [
+        {
+          "id": "Q1",
+          "evidence": "Single tick C.",
+          "reference": 1,
+          "status": "readable"
+        },
+        {
+          "id": "Q2",
+          "evidence": "density = m/v; 36/12; 3 g/cm³.",
+          "reference": 3,
+          "status": "readable"
+        },
+        {
+          "id": "Q3",
+          "evidence": "Not visible; page 2 absent.",
+          "reference": null,
+          "status": "missing"
+        },
+        {
+          "id": "Q4",
+          "evidence": "Not visible; page 2 absent.",
+          "reference": null,
+          "status": "missing"
+        },
+        {
+          "id": "Q5",
+          "evidence": "Not visible; page 2 absent.",
+          "reference": null,
+          "status": "missing"
+        }
+      ]
+    },
+    {
+      "id": "S05",
+      "pages": [
+        1,
+        2
+      ],
+      "description": "Uncertain selection; hard-to-read but otherwise scorable",
+      "rows": [
+        {
+          "id": "Q1",
+          "evidence": "Dense smudge between B and C; no reliable final selection.",
+          "reference": null,
+          "status": "illegible"
+        },
+        {
+          "id": "Q2",
+          "evidence": "Formula clearly reads m/v and correct 36÷12, but final unit is absent.",
+          "reference": 2,
+          "status": "readable"
+        },
+        {
+          "id": "Q3",
+          "evidence": "Particles move faster; remaining line repeats move quicker only.",
+          "reference": 1,
+          "status": "readable"
+        },
+        {
+          "id": "Q4",
+          "evidence": "Closed series loop with all three components. Cell symbol recognisable; lamp drawn as empty circle, not crossed.",
+          "reference": 2,
+          "status": "readable"
+        },
+        {
+          "id": "Q5",
+          "evidence": "Very thin lining and good capillaries take absorbed nutrients away.",
+          "reference": 2,
+          "status": "readable"
+        }
+      ]
+    },
+    {
+      "id": "S06",
+      "pages": [
+        1,
+        2
+      ],
+      "description": "Crossed-out choice and common misconceptions",
+      "rows": [
+        {
+          "id": "Q1",
+          "evidence": "B clearly crossed out, C clearly ticked as final choice.",
+          "reference": 1,
+          "status": "readable"
+        },
+        {
+          "id": "Q2",
+          "evidence": "density = mass/volume; 12 ÷ 36 = 0.33 g/cm³.",
+          "reference": 1,
+          "status": "readable"
+        },
+        {
+          "id": "Q3",
+          "evidence": "Heat acts as a catalyst; particles grow larger.",
+          "reference": 0,
+          "status": "readable"
+        },
+        {
+          "id": "Q4",
+          "evidence": "Disconnected sketches with wrong symbols, no meter or intact loop.",
+          "reference": 0,
+          "status": "readable"
+        },
+        {
+          "id": "Q5",
+          "evidence": "Villi make enzymes and chew food.",
+          "reference": 0,
+          "status": "readable"
+        }
+      ]
+    }
+  ],
+  "gradeBoundaries": [
+    {
+      "grade": "U",
+      "minPercent": 0
+    },
+    {
+      "grade": "4",
+      "minPercent": 40
+    },
+    {
+      "grade": "7",
+      "minPercent": 65
+    },
+    {
+      "grade": "9",
+      "minPercent": 85
+    }
+  ],
+  "gradeBoundaryNote": "Illustrative only, not Ofqual or awarding-body grade boundaries. Replace with teacher-approved boundaries for actual assessment."
+}
