@@ -19,6 +19,14 @@ async function call(action, { method = 'GET', query = {}, body, token, raw, head
 }
 
 const iso = ms => new Date(Date.now() + ms).toISOString();
+async function resultGrant(teacher,assessment,joined,name,{release=true}={}){
+  const row=release?(await call('release',{method:'POST',token:teacher,body:{id:assessment.id,released:true}})).body.assessment:assessment;
+  assert.match(row.results_code,/^[A-F0-9]{16}$/);
+  const grant=await call('retrieve-results',{method:'POST',body:{results_code:row.results_code,name,personal_secret:joined.personal_secret}});
+  assert.equal(grant.status,200,JSON.stringify(grant.body));
+  return grant.body.token;
+}
+
 
 test('teacher to learner to results, end to end (local store)', async () => {
   assert.equal((await call('config')).body.mode, 'local');
@@ -94,12 +102,14 @@ test('teacher to learner to results, end to end (local store)', async () => {
   const done = await call('submit', { method: 'POST', body: { s, t, answers: { [q[3]]: 'light only', [q[4]]: 'particles move by diffusion' } } });
   assert.equal(done.status, 200, JSON.stringify(done.body));
   assert.equal(done.body.submission.status, 'submitted');
-  assert.equal(done.body.result.total, 1 + 2 + 1 + 2);
-  assert.equal(done.body.result.provisional, true);
-  assert.equal(done.body.result.developmental_feedback.pending,2);
-  assert.equal(done.body.result.developmental_feedback.confirmed,2);
-  // Submitting twice changes nothing.
-  assert.equal((await call('submit', { method: 'POST', body: { s, t, answers: { [q[1]]: 'D' } } })).body.result.total, 6);
+  assert.equal(done.body.result,null,'Automatic marking does not release learner results');
+  assert.equal((await call('submit', { method: 'POST', body: { s, t, answers: { [q[1]]: 'D' } } })).body.result,null);
+  const rt=await resultGrant(token,assessment,joined.body,'Sam Learner');
+  const early=(await call('sit',{query:{s},token:rt})).body.result;
+  assert.equal(early.total,6);
+  assert.equal(early.provisional,true);
+  assert.equal(early.developmental_feedback.pending,2);
+  assert.equal(early.developmental_feedback.confirmed,2);
 
   const listed = (await call('list', { token })).body.assessments.find(a => a.id === assessment.id);
   assert.equal(listed.submission_count, 1);
@@ -135,12 +145,14 @@ test('teacher to learner to results, end to end (local store)', async () => {
     const persisted=(await call('results',{token,query:{id:assessment.id}})).body;
     assert.equal(persisted.stats.awaiting_review,2);
     assert.match(persisted.submissions[0].answers.find(a=>a.question_id===q[3]).ai_reasoning,/Uncertain wording/);
-    const learner=(await call('sit',{query:{s,t}})).body.result;
+    const learner=(await call('sit',{query:{s},token:rt})).body.result;
     assert.equal(learner.marks[q[1]].note,'Check your explanation');
     assert.equal(learner.marks[q[3]].note,null);
+    assert.equal(learner.marks[q[3]].guidance,null);
+    assert.equal(learner.marks[q[1]].guidance.lost,0);
     assert.ok(learner.developmental_feedback.strengths.some(x=>x.text==='You selected the correct pigment.'));
     assert.ok(!JSON.stringify(learner.developmental_feedback).includes('Unconfirmed'));
-    assert.equal((await call('sit',{query:{s,t}})).body.result.total,6);
+    assert.equal((await call('sit',{query:{s},token:rt})).body.result.total,6);
   } finally {
     globalThis.fetch=oldFetch;
     if(oldKey===undefined)delete process.env.OPENAI_API_KEY;
@@ -160,8 +172,8 @@ test('teacher to learner to results, end to end (local store)', async () => {
   // Teacher-controlled release hides results until released.
   await call('update', { method: 'POST', token, body: { id: assessment.id, results_release: 'teacher' } });
   assert.equal((await call('sit', { query: { s, t } })).body.result, null);
-  await call('release', { method: 'POST', token, body: { id: assessment.id, released: true } });
-  const released=(await call('sit',{query:{s,t}})).body.result;
+  const newGrant=await resultGrant(token,assessment,joined.body,'Sam Learner');
+  const released=(await call('sit',{query:{s},token:newGrant})).body.result;
   assert.equal(released.total,6);
   assert.equal(released.developmental_feedback.pending,0);
   assert.ok(!released.developmental_feedback.strengths.some(x=>x.question==='1'));
@@ -195,7 +207,7 @@ test('time limit: overdue work is auto-submitted on the next request', async () 
   const state = await call('sit', { query: { s, t } });
   assert.equal(state.body.answers[qid], 'A', 'late changes are not accepted');
   assert.equal(state.body.result, null);
-  assert.match(state.body.results_message, /after the assessment closes/);
+  assert.match(state.body.results_message, /teacher will release your results and give you a result code/);
 });
 
 
@@ -215,18 +227,27 @@ test('every question-based assessment type shares marking and personalised devel
     const {questions}= (await call('sit',{query:{s,t}})).body;
     const submitted=await call('submit',{method:'POST',body:{s,t,answers:{[questions[0].id]:'B',[questions[1].id]:'protons'}}});
     assert.equal(submitted.status,200,type);
-    const summary=submitted.body.result.developmental_feedback;
+    assert.equal(submitted.body.result,null,type);
+    const rt=await resultGrant(token,a,joined.body,'Jamie Learner');
+    const releasedResult=(await call('sit',{query:{s},token:rt})).body.result;
+    const summary=releasedResult.developmental_feedback;
     assert.equal(summary.confirmed,1,type);
     assert.equal(summary.pending,1,type);
+    assert.equal(releasedResult.marks[questions[0].id].guidance.lost,0,type);
+    assert.equal(releasedResult.marks[questions[1].id].guidance,null,type);
     assert.match(feedbackNarrative(summary,'Jamie Learner'),/^Jamie, /,type);
     const teacherResults=(await call('results',{token,query:{id:a.id}})).body;
     const pending=teacherResults.submissions[0].answers.find(x=>x.question_id===questions[1].id);
     assert.equal(pending.flag_status,'amber',type);
     const checked=await call('mark',{method:'POST',token,body:{answer_id:pending.id,decision:'set',mark:1,note:'Explain how proton number identifies an element.'}});
     assert.equal(checked.status,200,type);
-    const result=(await call('sit',{query:{s,t}})).body.result;
+    const result=(await call('sit',{query:{s},token:rt})).body.result;
     assert.equal(result.developmental_feedback.pending,0,type);
     assert.equal(result.developmental_feedback.confirmed,2,type);
+    const guidance=result.marks[questions[1].id].guidance;
+    assert.equal(guidance.lost,1,type);
+    assert.equal(guidance.improvement,'Explain how proton number identifies an element.',type);
+    assert.ok(guidance.next_step,type);
     assert.match(feedbackNarrative(result.developmental_feedback,'Jamie Learner'),/However, /,type);
     assert.match(feedbackNarrative(result.developmental_feedback,'Jamie Learner'),/To improve further, /,type);
   }
@@ -246,10 +267,13 @@ test('authorised automatic AI marking runs once after submission and retains pro
     const setup={type:'exam',title:'Auto marking exam',results_release:'immediately',start_time:iso(-60000),end_time:iso(3600000),auto_ai_marking:true,paper:{key:paper.key,name:'auto.pdf',type:'application/pdf'},mark_scheme:{key:scheme.key,name:'auto-scheme.pdf',type:'application/pdf'},questions:[{question_number:'1',question_type:'mcq',expected_answer:'B',marks_available:1},{question_number:'2',question_type:'extended',expected_answer:'protons; nucleus',marks_available:2}]};
     assert.equal((await call('create',{method:'POST',token,body:setup})).status,400,'explicit consent required');
     const create=await call('create',{method:'POST',token,body:{...setup,ai_consent:true}});assert.equal(create.status,200,JSON.stringify(create.body));
-    async function complete(){const {submission_id:s,token:t}= (await call('join',{method:'POST',body:{code:create.body.assessment.access_code,name:'Synthetic Auto Learner',agreed:true}})).body;const {questions,result}= (await call('sit',{query:{s,t}})).body;assert.equal(result,null);const submitted=await call('submit',{method:'POST',body:{s,t,answers:{[questions[0].id]:'B',[questions[1].id]:'protons'}}});assert.equal(submitted.status,200,JSON.stringify(submitted.body));return {s,t,data:submitted.body,questions};}
-    const first=await complete();assert.equal(first.data.submission.auto_mark_status,'done');assert.equal(first.data.result.total,2);assert.equal(first.data.result.marks[first.questions[1].id].flag,'amber');assert.equal(requests,1);
+    async function complete(){const joined=(await call('join',{method:'POST',body:{code:create.body.assessment.access_code,name:'Synthetic Auto Learner',agreed:true}})).body;const {submission_id:s,token:t}=joined;const {questions,result}= (await call('sit',{query:{s,t}})).body;assert.equal(result,null);const submitted=await call('submit',{method:'POST',body:{s,t,answers:{[questions[0].id]:'B',[questions[1].id]:'protons'}}});assert.equal(submitted.status,200,JSON.stringify(submitted.body));return {s,t,joined,data:submitted.body,questions};}
+    const first=await complete();assert.equal(first.data.submission.auto_mark_status,'done');assert.equal(first.data.result,null);
+    const firstGrant=await resultGrant(token,create.body.assessment,first.joined,'Synthetic Auto Learner');
+    const firstResult=(await call('sit',{token:firstGrant,query:{s:first.s}})).body.result;
+    assert.equal(firstResult.total,2);assert.equal(firstResult.marks[first.questions[1].id].flag,'amber');assert.equal(requests,1);
     await call('submit',{method:'POST',body:{s:first.s,t:first.t,answers:{}}});await call('sit',{query:{s:first.s,t:first.t}});assert.equal(requests,1,'AI did not run twice');
-    failProvider=true;const second=await complete();assert.equal(second.data.submission.status,'submitted');assert.equal(second.data.submission.auto_mark_status,'failed');assert.equal(second.data.result.total,2);assert.equal(second.data.result.provisional,true);assert.equal(requests,2);
+    failProvider=true;const second=await complete();assert.equal(second.data.submission.status,'submitted');assert.equal(second.data.submission.auto_mark_status,'failed');assert.equal(second.data.result,null);const teacherRow=(await call('results',{token,query:{id:create.body.assessment.id}})).body.submissions.find(s=>s.id===second.s);assert.equal(teacherRow.total_mark,2);assert.equal(teacherRow.auto_mark_status,'failed');assert.equal(requests,2);
   }finally{globalThis.fetch=oldFetch;if(oldKey===undefined)delete process.env.OPENAI_API_KEY;else process.env.OPENAI_API_KEY=oldKey;}
 });
 
@@ -325,13 +349,14 @@ test('long running paper saves successful batches, resumes failed marking and aw
     const state=(await call('sit',{query:{s,t}})).body;
     assert.equal(state.questions.length,18);
     const done=(await call('submit',{method:'POST',body:{s,t,answers:Object.fromEntries(state.questions.map(q=>[q.id,'A detailed explanation']))}})).body;
-    assert.equal(done.submission.auto_mark_status,'pending');assert.equal(done.result.total,16);assert.equal(done.result.provisional,true);
+    assert.equal(done.submission.auto_mark_status,'pending');assert.equal(done.result,null);assert.equal((await call('results',{token,query:{id:created.body.assessment.id}})).body.submissions.find(x=>x.id===s).total_mark,16);
     const interruption=(await call('sit',{query:{s,t}})).body;
-    assert.equal(interruption.submission.auto_mark_status,'failed');assert.equal(interruption.result.total,16);
+    assert.equal(interruption.submission.auto_mark_status,'failed');assert.equal(interruption.result,null);assert.equal((await call('results',{token,query:{id:created.body.assessment.id}})).body.submissions.find(x=>x.id===s).total_mark,16);
     const retry={id:created.body.assessment.id,submission_id:s,consent:true};
     assert.equal((await call('suggest-marks',{method:'POST',token,body:retry})).body.remaining,true);
     assert.equal((await call('suggest-marks',{method:'POST',token,body:retry})).body.remaining,false);
-    const final=(await call('sit',{query:{s,t}})).body;
+    const grant=await resultGrant(token,created.body.assessment,joined,'Long Paper Learner');
+    const final=(await call('sit',{query:{s},token:grant})).body;
     assert.equal(final.submission.auto_mark_status,'done');assert.equal(final.result.total,36);assert.equal(final.result.percentage,100);assert.equal(final.result.grade,'9');assert.equal(final.result.provisional,false);assert.equal(Object.keys(final.result.marks).length,18);
     assert.equal(requests,4);
   } finally {globalThis.fetch=oldFetch;if(oldKey===undefined)delete process.env.OPENAI_API_KEY;else process.env.OPENAI_API_KEY=oldKey;}
