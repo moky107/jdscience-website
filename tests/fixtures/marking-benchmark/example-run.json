@@ -1,0 +1,328 @@
+{
+  "label": "Illustration: fabricated AI and moderation marks for testing metric calculations, NOT measured JD Science performance",
+  "config": {
+    "primary": "synthetic-mock-A",
+    "validator": "synthetic-mock-B",
+    "promptVersion": "fixture-only",
+    "schemeVersion": "v1",
+    "independent": true,
+    "createdAt": "2026-12-30"
+  },
+  "rows": [
+    {
+      "scriptId": "S01",
+      "questionId": "Q1",
+      "primaryMark": 1,
+      "validatorMark": 1,
+      "primaryConfidence": "high",
+      "validatorConfidence": "high",
+      "flagged": false
+    },
+    {
+      "scriptId": "S01",
+      "questionId": "Q2",
+      "primaryMark": 3,
+      "validatorMark": 3,
+      "primaryConfidence": "high",
+      "validatorConfidence": "high",
+      "flagged": false
+    },
+    {
+      "scriptId": "S01",
+      "questionId": "Q3",
+      "primaryMark": 3,
+      "validatorMark": 3,
+      "primaryConfidence": "high",
+      "validatorConfidence": "high",
+      "flagged": false
+    },
+    {
+      "scriptId": "S01",
+      "questionId": "Q4",
+      "primaryMark": 3,
+      "validatorMark": 3,
+      "primaryConfidence": "high",
+      "validatorConfidence": "high",
+      "flagged": false
+    },
+    {
+      "scriptId": "S01",
+      "questionId": "Q5",
+      "primaryMark": 2,
+      "validatorMark": 2,
+      "primaryConfidence": "high",
+      "validatorConfidence": "high",
+      "flagged": false
+    },
+    {
+      "scriptId": "S02",
+      "questionId": "Q1",
+      "primaryMark": 0,
+      "validatorMark": 0,
+      "primaryConfidence": "high",
+      "validatorConfidence": "high",
+      "flagged": false
+    },
+    {
+      "scriptId": "S02",
+      "questionId": "Q2",
+      "primaryMark": 2,
+      "validatorMark": 2,
+      "primaryConfidence": "high",
+      "validatorConfidence": "high",
+      "flagged": false
+    },
+    {
+      "scriptId": "S02",
+      "questionId": "Q3",
+      "primaryMark": 3,
+      "validatorMark": 2,
+      "primaryConfidence": "high",
+      "validatorConfidence": "high",
+      "flagged": true,
+      "reviewMark": 2,
+      "reviewSeconds": 18
+    },
+    {
+      "scriptId": "S02",
+      "questionId": "Q4",
+      "primaryMark": 2,
+      "validatorMark": 2,
+      "primaryConfidence": "high",
+      "validatorConfidence": "high",
+      "flagged": false
+    },
+    {
+      "scriptId": "S02",
+      "questionId": "Q5",
+      "primaryMark": 1,
+      "validatorMark": 1,
+      "primaryConfidence": "high",
+      "validatorConfidence": "high",
+      "flagged": false
+    },
+    {
+      "scriptId": "S03",
+      "questionId": "Q1",
+      "primaryMark": 1,
+      "validatorMark": 1,
+      "primaryConfidence": "high",
+      "validatorConfidence": "high",
+      "flagged": false
+    },
+    {
+      "scriptId": "S03",
+      "questionId": "Q2",
+      "primaryMark": 0,
+      "validatorMark": 0,
+      "primaryConfidence": "high",
+      "validatorConfidence": "high",
+      "flagged": false
+    },
+    {
+      "scriptId": "S03",
+      "questionId": "Q3",
+      "primaryMark": 0,
+      "validatorMark": 0,
+      "primaryConfidence": "high",
+      "validatorConfidence": "high",
+      "flagged": false
+    },
+    {
+      "scriptId": "S03",
+      "questionId": "Q4",
+      "primaryMark": 1,
+      "validatorMark": 1,
+      "primaryConfidence": "high",
+      "validatorConfidence": "high",
+      "flagged": false
+    },
+    {
+      "scriptId": "S03",
+      "questionId": "Q5",
+      "primaryMark": 0,
+      "validatorMark": 0,
+      "primaryConfidence": "high",
+      "validatorConfidence": "high",
+      "flagged": false
+    },
+    {
+      "scriptId": "S04",
+      "questionId": "Q1",
+      "primaryMark": 1,
+      "validatorMark": 1,
+      "primaryConfidence": "high",
+      "validatorConfidence": "high",
+      "flagged": false
+    },
+    {
+      "scriptId": "S04",
+      "questionId": "Q2",
+      "primaryMark": 3,
+      "validatorMark": 3,
+      "primaryConfidence": "high",
+      "validatorConfidence": "high",
+      "flagged": false
+    },
+    {
+      "scriptId": "S04",
+      "questionId": "Q3",
+      "primaryMark": null,
+      "validatorMark": null,
+      "primaryConfidence": "low",
+      "validatorConfidence": "low",
+      "flagged": true,
+      "blockedReason": "missing"
+    },
+    {
+      "scriptId": "S04",
+      "questionId": "Q4",
+      "primaryMark": null,
+      "validatorMark": null,
+      "primaryConfidence": "low",
+      "validatorConfidence": "low",
+      "flagged": true,
+      "blockedReason": "missing"
+    },
+    {
+      "scriptId": "S04",
+      "questionId": "Q5",
+      "primaryMark": null,
+      "validatorMark": null,
+      "primaryConfidence": "low",
+      "validatorConfidence": "low",
+      "flagged": true,
+      "blockedReason": "missing"
+    },
+    {
+      "scriptId": "S05",
+      "questionId": "Q1",
+      "primaryMark": null,
+      "validatorMark": null,
+      "primaryConfidence": "low",
+      "validatorConfidence": "low",
+      "flagged": true,
+      "blockedReason": "illegible"
+    },
+    {
+      "scriptId": "S05",
+      "questionId": "Q2",
+      "primaryMark": 2,
+      "validatorMark": 2,
+      "primaryConfidence": "high",
+      "validatorConfidence": "high",
+      "flagged": false
+    },
+    {
+      "scriptId": "S05",
+      "questionId": "Q3",
+      "primaryMark": 1,
+      "validatorMark": 1,
+      "primaryConfidence": "high",
+      "validatorConfidence": "high",
+      "flagged": false
+    },
+    {
+      "scriptId": "S05",
+      "questionId": "Q4",
+      "primaryMark": 1,
+      "validatorMark": 2,
+      "primaryConfidence": "high",
+      "validatorConfidence": "high",
+      "flagged": true,
+      "reviewMark": 2,
+      "reviewSeconds": 18
+    },
+    {
+      "scriptId": "S05",
+      "questionId": "Q5",
+      "primaryMark": 2,
+      "validatorMark": 2,
+      "primaryConfidence": "high",
+      "validatorConfidence": "high",
+      "flagged": false
+    },
+    {
+      "scriptId": "S06",
+      "questionId": "Q1",
+      "primaryMark": 1,
+      "validatorMark": 1,
+      "primaryConfidence": "high",
+      "validatorConfidence": "high",
+      "flagged": false
+    },
+    {
+      "scriptId": "S06",
+      "questionId": "Q2",
+      "primaryMark": 1,
+      "validatorMark": 2,
+      "primaryConfidence": "high",
+      "validatorConfidence": "high",
+      "flagged": true,
+      "reviewMark": 1,
+      "reviewSeconds": 18
+    },
+    {
+      "scriptId": "S06",
+      "questionId": "Q3",
+      "primaryMark": 0,
+      "validatorMark": 0,
+      "primaryConfidence": "high",
+      "validatorConfidence": "high",
+      "flagged": false
+    },
+    {
+      "scriptId": "S06",
+      "questionId": "Q4",
+      "primaryMark": 0,
+      "validatorMark": 0,
+      "primaryConfidence": "high",
+      "validatorConfidence": "high",
+      "flagged": false
+    },
+    {
+      "scriptId": "S06",
+      "questionId": "Q5",
+      "primaryMark": 0,
+      "validatorMark": 0,
+      "primaryConfidence": "high",
+      "validatorConfidence": "high",
+      "flagged": false
+    }
+  ],
+  "scriptStates": [
+    {
+      "scriptId": "S01",
+      "released": true
+    },
+    {
+      "scriptId": "S02",
+      "released": true
+    },
+    {
+      "scriptId": "S03",
+      "released": true
+    },
+    {
+      "scriptId": "S04",
+      "released": false
+    },
+    {
+      "scriptId": "S05",
+      "released": false
+    },
+    {
+      "scriptId": "S06",
+      "released": true
+    }
+  ],
+  "timings": {
+    "provenance": "illustrative fabricated timing values; not actual workload evidence",
+    "manualActiveSeconds": 540,
+    "scanSeconds": 45,
+    "uploadActiveSeconds": 30,
+    "reviewActiveSeconds": 120,
+    "exportActiveSeconds": 20,
+    "aiElapsedSeconds": 100
+  }
+}
