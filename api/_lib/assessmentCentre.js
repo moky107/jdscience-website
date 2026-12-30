@@ -1,4 +1,5 @@
 import {markingProvider} from './markingProvider.js';
+import {reviewRequired,moderatedTotals} from '../../src/assessment-centre/moderation.js';
 import {isMarkit,markitPrepare,markitResearch,markitCreate,markitList,markitConfig,markitGrade} from './markitWorkflow.js';
 import {markitEntitlement,reserveMarkitUse,settleMarkitUse} from './markitQuota.js';
 import {gradeMarkit} from './markitGrader.js';
@@ -105,9 +106,31 @@ async function owned(store, teacher, id) {
   return row || fail('Assessment not found.', 404);
 }
 
+// A released calculation is a snapshot, not a live view of draft mark edits.
+// The digest is derived on the server and also checked when retrieving results.
+function moderationRevision(assessment,questions,answers){
+  const byQuestion=new Map((answers||[]).map(a=>[a.question_id,a]));
+  return sha256(JSON.stringify([
+    assessment.id,assessment.qualification,assessment.exam_board,assessment.subject,assessment.total_marks,
+    assessment.mark_scheme_url,assessment.grade_boundaries,assessment.grade_policy,boundariesOf(assessment),
+    questions.map(q=>{const a=byQuestion.get(q.id);return [q.id,q.marks_available,q.expected_answer,q.tolerance,q.question_type,
+      a?.id,a?.student_answer,a?.suggested_mark,a?.final_mark,a?.teacher_reviewed,a?.flag_status,a?.ai_reasoning,a?.teacher_note,a?.updated_at];})
+  ]));
+}
+function moderationSummary(assessment,submission,questions,answers){
+  return isMarkit(assessment)?summarise(questions,answers,boundariesOf(assessment)):moderatedTotals(assessment,submission,questions,answers,boundariesOf(assessment));
+}
+function withdrawnResult(){
+  return {results_released:false,results_released_at:null,results_release_nonce:randomUUID(),moderation_revision:null,moderation_calculated_at:null};
+}
+async function invalidateResult(store,assessment,submission){
+  if(!isMarkit(assessment)&&assessment.type!=='assignment'&&submission.status!=='in_progress')
+    await store.db.update('submissions',{id:submission.id},withdrawnResult());
+}
+
 async function recompute(store, assessment, questions, submission) {
   const answers = await store.db.select('submission_answers', { submission_id: submission.id });
-  const s = summarise(questions, answers, boundariesOf(assessment));
+  const s = moderationSummary(assessment,submission,questions,answers);
   const patch = submission.status === 'in_progress' ? { flagged_count: s.flagged } : { total_mark: s.total, percentage: s.percentage, grade: s.grade, flagged_count: s.flagged };
   if(isMarkit(assessment)){
     const unresolved=questions.filter(q=>!answers.some(a=>a.question_id===q.id&&a.teacher_reviewed&&a.final_mark!=null)).length;
@@ -126,6 +149,13 @@ async function recompute(store, assessment, questions, submission) {
     // A completed teacher/AI review can finish an interrupted automatic marking run.
     patch.auto_mark_status='done';
   }
+  if(!isMarkit(assessment)&&assessment.type!=='assignment'&&submission.status!=='in_progress'){
+    const revision=moderationRevision(assessment,questions,answers);
+    // Do not clear a release for a harmless read/recomputation. A change
+    // invalidates the calculated snapshot and the learner's old grant.
+    if(submission.moderation_revision&&submission.moderation_revision!==revision)
+      Object.assign(patch,withdrawnResult());
+  }
   const [row] = await store.db.update('submissions', { id: submission.id }, patch);
   return { submission: row || { ...submission, ...patch }, answers, summary: s };
 }
@@ -141,9 +171,9 @@ async function finalise(store, assessment, questions, submission, auto, atTime =
   });
   await store.db.upsert('submission_answers', rows, 'submission_id,question_id');
   const deadline = deadlineFor(assessment, submission.started_at);
-  const s = summarise(questions, rows, boundariesOf(assessment));
+  const s = moderationSummary(assessment,submission,questions,rows);
   const [row] = await store.db.update('submissions', { id: submission.id, status: 'in_progress' }, {
-    status: auto ? 'auto_submitted' : 'submitted',
+    status: auto ? 'auto_submitted' : 'submitted', results_released:false,
     submitted_at: new Date(auto ? Math.min(atTime, deadline) : atTime).toISOString(),
     total_mark: s.total, percentage: s.percentage, grade: s.grade, flagged_count: s.flagged,
   });
@@ -393,7 +423,7 @@ async function update({ store, teacher, body, req }) {
   const [saved] = await store.db.update('assessments', { id: assessment.id, teacher_id: teacher.id }, { ...fields, updated_at: new Date().toISOString() });
   if (markingChanged) await remarkAll(store,saved,questions);
   else if ((fields.grade_boundaries!==undefined&&JSON.stringify(fields.grade_boundaries)!==JSON.stringify(assessment.grade_boundaries))||(fields.qualification!==undefined&&fields.qualification!==assessment.qualification)) {
-    for(const sub of await store.db.select('submissions',{assessment_id:assessment.id}))if(sub.status!=='in_progress')await recompute(store,saved,questions,sub);
+    for(const sub of await store.db.select('submissions',{assessment_id:assessment.id}))if(sub.status!=='in_progress'){await invalidateResult(store,saved,sub);await recompute(store,saved,questions,sub);}
   }
   for (const kind of ['paper', 'mark_scheme']) {
     if (fields[`${kind}_url`] !== undefined && assessment[`${kind}_url`] && assessment[`${kind}_url`] !== fields[`${kind}_url`]) await store.blobs?.remove(blobKey(assessment[`${kind}_url`]));
@@ -405,6 +435,7 @@ async function update({ store, teacher, body, req }) {
 async function remarkAll(store, assessment, questions) {
   if(assessment.type==='assignment')return;
   const subs = await store.db.select('submissions', { assessment_id: assessment.id });
+  for(const sub of subs)if(sub.status!=='in_progress')await invalidateResult(store,assessment,sub);
   const answers = await store.db.select('submission_answers', {}, { in: ['submission_id', subs.map(s => s.id)] });
   const byId = new Map(questions.map(q => [q.id, q]));
   const changed = answers.filter(a => !a.teacher_reviewed && byId.has(a.question_id) && subs.find(s => s.id === a.submission_id)?.status !== 'in_progress')
@@ -510,7 +541,7 @@ async function createScannedSubmission({store,teacher,body}){
   let submission;
   try{
     [submission]=await store.db.insert('submissions',{
-      ...(candidateId?{id:candidateId}:{}),assessment_id:assessment.id,student_name:name,work_key:key,status:'submitted',
+      ...(candidateId?{id:candidateId}:{}),assessment_id:assessment.id,student_name:name,work_key:key,status:'submitted',results_released:false,
       submitted_at:new Date().toISOString(),started_at:new Date().toISOString(),agreed_terms:false,agreed_at:new Date().toISOString(),
       access_token_hash:sha256(randomBytes(32).toString('hex')),auto_mark_status:'pending',
       total_mark:null,percentage:null,grade:null,flagged_count:questions.length
@@ -643,7 +674,7 @@ async function gradeQuestionSubmission({store,assessment,submission,questions,pr
     if(scan)patch.student_answer=suggestion.transcription;
     changes.push({match:{id:answer.id,teacher_reviewed:false,updated_at:answer.updated_at},patch});
   }
-  if(changes.length)await store.db.updateMany('submission_answers',changes);
+  if(changes.length){await invalidateResult(store,assessment,submission);await store.db.updateMany('submission_answers',changes);}
   const updated=await recompute(store,assessment,questions,submission);
   const remaining=updated.answers.some(a=>!a.teacher_reviewed&&!aiMarkDetails(a));
   return {suggestions,remaining};
@@ -684,13 +715,14 @@ async function results({ store, teacher, query, req }) {
   subs = (await store.db.select('submissions', { assessment_id: assessment.id }, { order: ['started_at', 'asc'] })).map(({ access_token_hash, candidate_secret_hash, ...s }) => ({...s, has_personal_secret:!!candidate_secret_hash}));
   const answers = await store.db.select('submission_answers', {}, { in: ['submission_id', subs.map(s => s.id)] });
   const done = subs.filter(s => s.status !== 'in_progress');
+  const confirmedById=new Map(assessment.type==='assignment'?[]:done.map(s=>[s.id,moderationSummary(assessment,s,questions,answers.filter(a=>a.submission_id===s.id))]));
   const doneIds = new Set(done.map(s => s.id));
   // Do not turn not-yet-marked scripts into zero attainment in reports.
   const markit=isMarkit(assessment);
   const pendingScanIds=new Set(done.filter(s=>isScanned(s)&&((markit?s.total_mark==null:s.percentage==null)||s.flagged_count>0||s.auto_mark_status!=='done')).map(s=>s.id));
   const breakdown = questions.map(q => {
     const qa = answers.filter(a => a.question_id === q.id && doneIds.has(a.submission_id));
-    const assessed=qa.filter(a=>!pendingScanIds.has(a.submission_id));
+    const assessed=qa.filter(a=>!pendingScanIds.has(a.submission_id)&&!confirmedById.get(a.submission_id)?.flagged);
     const avg = assessed.length ? assessed.reduce((n, a) => n + Number(markOf(a)), 0) / assessed.length : null;
     return {
       question_id: q.id, question_number: q.question_number, marks_available: q.marks_available,
@@ -700,7 +732,7 @@ async function results({ store, teacher, query, req }) {
       red: qa.filter(a => a.flag_status === 'red').length, awaiting: qa.filter(a => a.flag_status === 'amber' && !a.teacher_reviewed).length,
     };
   });
-  const pct = done.filter(s=>!pendingScanIds.has(s.id)&&(!markit||s.percentage!=null)).map(s => Number(s.percentage) || 0);
+  const pct = done.filter(s=>!pendingScanIds.has(s.id)&&!confirmedById.get(s.id)?.flagged&&s.percentage!=null).map(s => Number(s.percentage));
   const entitlement=markit?await markitEntitlement(store,teacher):null;
   const usage=markit?await store.db.select('markit_usage',{teacher_id:teacher.id}):[];
   function draftFor(submission,learnerAnswers){
@@ -725,13 +757,15 @@ async function results({ store, teacher, query, req }) {
     submissions: subs.map(s => {
       const learnerAnswers=answers.filter(a=>a.submission_id===s.id);
       const used=usage.find(u=>u.submission_id===s.id)?.status;
-      return {...s,...(markit?{markit_usage:used==='consumed'?'used':used||null,markit_draft:draftFor(s,learnerAnswers)}:{}),answers:learnerAnswers};
+      const summary=confirmedById.get(s.id);
+      const calculated=!markit&&!!summary&&!summary.flagged&&s.moderation_revision===moderationRevision(assessment,questions,learnerAnswers);
+      return {...s,...(!markit&&assessment.type!=='assignment'&&!summary?{results_released:false,moderation_calculated:false,moderation_ready:false}:{}),...(!markit&&summary?{flagged_count:summary.flagged,total_mark:isScanned(s)&&summary.flagged?null:summary.total,percentage:summary.percentage,grade:summary.grade,moderation_ready:!summary.flagged,moderation_calculated:calculated,results_released:s.results_released===true&&calculated||s.results_released==null&&assessment.results_released===true&&!!assessment.results_code&&!summary.flagged}:{}),...(markit?{markit_usage:used==='consumed'?'used':used||null,markit_draft:draftFor(s,learnerAnswers)}:{}),answers:learnerAnswers};
     }),
     stats: {
       started: subs.length, submitted: done.length, in_progress: subs.length - done.length,pending_scans:pendingScanIds.size,
       average_percentage: pct.length ? Math.round((pct.reduce((a, b) => a + b, 0) / pct.length) * 10) / 10 : null,
       highest: pct.length ? Math.max(...pct) : null, lowest: pct.length ? Math.min(...pct) : null,
-      awaiting_review: done.reduce((n, s) => n + (s.flagged_count || 0), 0),
+      awaiting_review: done.reduce((n, s) => n + (confirmedById.get(s.id)?.flagged ?? s.flagged_count ?? 0), 0),
       breakdown,
     },
   };
@@ -742,24 +776,28 @@ async function mark({ store, teacher, body }) {
   const [answer] = await store.db.select('submission_answers', { id: body.answer_id });
   const [submission] = answer ? await store.db.select('submissions', { id: answer.submission_id }) : [];
   if (!submission) fail('Answer not found.', 404);
+  if(submission.status==='in_progress')fail('Wait for the learner to submit before marking.',409);
   const assessment = await owned(store, teacher, submission.assessment_id);
   const questions = await questionsOf(store, assessment.id);
   const question = questions.find(q => q.id === answer.question_id) || fail('Question not found.', 404);
   const patch = { updated_at: new Date().toISOString() };
-  const locked = answer.flag_status !== 'amber' && !answer.teacher_reviewed && !body.unlocked;
+  const locked = !reviewRequired(assessment,submission,question,answer) && answer.flag_status !== 'amber' && !answer.teacher_reviewed && !body.unlocked;
   if (body.note !== undefined) patch.teacher_note = text(body.note, 2000, 'the note');
   if (body.decision === 'accept') {
-    if (answer.suggested_mark == null) fail('No reliable AI mark. Enter a mark after reviewing the answer.');
+    if (answer.suggested_mark == null || !Number.isFinite(Number(answer.suggested_mark)) || Number(answer.suggested_mark)<0 || Number(answer.suggested_mark)>Number(question.marks_available)) fail('No reliable AI mark. Enter a mark after reviewing the answer.');
     Object.assign(patch, { final_mark: answer.suggested_mark, teacher_reviewed: true });
   }
   else if (body.decision === 'set') {
     if (locked) fail('This answer is locked. Unlock it first if you want to change the mark.', 409);
+    if(body.mark==null||!String(body.mark).trim())fail('Enter a mark explicitly.');
     const value = Number(body.mark);
-    if (!(value >= 0 && value <= Number(question.marks_available))) fail(`The mark must be between 0 and ${question.marks_available}.`);
+    if (!Number.isFinite(value)||!(value >= 0 && value <= Number(question.marks_available))) fail(`The mark must be between 0 and ${question.marks_available}.`);
     Object.assign(patch, { final_mark: value, teacher_reviewed: true });
   } else if (body.decision === 'reset') Object.assign(patch, { final_mark: null, teacher_reviewed: false });
   else if (body.note === undefined) fail('Nothing to change.');
-  const [saved] = await store.db.update('submission_answers', { id: answer.id }, patch);
+  await invalidateResult(store,assessment,submission);
+  const [saved] = await store.db.update('submission_answers', { id: answer.id, updated_at:answer.updated_at }, patch);
+  if(!saved)fail('This mark changed during review. Refresh and try again.',409);
   const { submission: updated, summary } = await recompute(store, assessment, questions, isMarkit(assessment)&&body.decision?{...submission,grade:null}:submission);
   const { access_token_hash, candidate_secret_hash, ...safe } = updated;
   return { answer: saved, submission: safe, summary };
@@ -776,11 +814,77 @@ async function publishResultCode(store, assessment, released){
   if(!saved)fail('Assessment not found.',404);
   return saved;
 }
+async function ownedSubmission(store,assessment,id){
+  if(!uuidPattern.test(String(id||'')))fail('Student submission not found.',404);
+  const [submission]=await store.db.select('submissions',{id,assessment_id:assessment.id});
+  if(!submission)fail('Student submission not found.',404);
+  return submission;
+}
+async function calculation(store,assessment,submission){
+  if(submission.status==='in_progress')fail('Wait for this learner to submit.',409);
+  const questions=await questionsOf(store,assessment.id);
+  const {summary}=await recompute(store,assessment,questions,submission);
+  const answers=await store.db.select('submission_answers',{submission_id:submission.id});
+  const current=moderationSummary(assessment,submission,questions,answers);
+  if(current.flagged||summary.flagged)fail('Resolve all questions needing review before recalculating the final result.',409);
+  const revision=moderationRevision(assessment,questions,answers);
+  const [saved]=await store.db.update('submissions',{id:submission.id,assessment_id:assessment.id},{
+    total_mark:current.total,percentage:current.percentage,grade:current.grade,flagged_count:0,
+    ...(['pending','processing','failed'].includes(submission.auto_mark_status)?{auto_mark_status:'done'}:{}),
+    moderation_revision:revision,moderation_calculated_at:new Date().toISOString()
+  });
+  if(!saved)fail('Student submission not found.',404);
+  const {access_token_hash,candidate_secret_hash,...safe}=saved;
+  return {submission:safe,summary:current};
+}
+async function recalculateResult({store,teacher,body}){
+  const assessment=await owned(store,teacher,body.id);
+  if(isMarkit(assessment)||assessment.type==='assignment')fail('Use the marking or assignment workflow for this assessment.',409);
+  const submission=await ownedSubmission(store,assessment,body.submission_id);
+  return calculation(store,assessment,submission);
+}
+async function releaseCandidate(store,assessment,submission,released,marksOnly=false){
+  if(!released){
+    const [saved]=await store.db.update('submissions',{id:submission.id,assessment_id:assessment.id},{results_released:false,results_released_at:null,results_release_nonce:randomUUID()});
+    if(!saved)fail('Student submission not found.',404);
+    return saved;
+  }
+  if(submission.status==='in_progress')fail('The learner has not submitted.',409);
+  const questions=await questionsOf(store,assessment.id),answers=await store.db.select('submission_answers',{submission_id:submission.id});
+  const s=moderationSummary(assessment,submission,questions,answers),revision=moderationRevision(assessment,questions,answers);
+  if(s.flagged)fail('Review all outstanding questions before releasing this learner’s result.',409);
+  if(!submission.moderation_revision||submission.moderation_revision!==revision||submission.total_mark!==s.total||submission.percentage!==s.percentage||submission.grade!==s.grade)
+    fail('Recalculate and confirm the final result before releasing it.',409);
+  if(s.grade==null&&!marksOnly)fail('No verified grade is available. Confirm a marks-only report, or configure the grading criteria first.',409);
+  const [saved]=await store.db.update('submissions',{id:submission.id,assessment_id:assessment.id,moderation_revision:revision},{
+    results_released:true,results_released_at:new Date().toISOString(),results_release_nonce:randomUUID()
+  });
+  if(!saved)fail('The marks changed. Recalculate the result and try again.',409);
+  return saved;
+}
 async function release({ store, teacher, body }) {
-  const assessment = await owned(store, teacher, body.id);
+  const assessment=await owned(store,teacher,body.id);
   if(isMarkit(assessment))fail('Markit is a private teacher marking workflow. Download and share approved feedback separately.',409);
   if(typeof body.released!=='boolean')fail('Choose whether to release or withdraw results.');
-  return {assessment:await publishResultCode(store,assessment,body.released)};
+  if(assessment.type==='assignment')return {assessment:await publishResultCode(store,assessment,body.released)};
+  if(body.submission_id!==undefined){
+    const submission=await ownedSubmission(store,assessment,body.submission_id);
+    const saved=await releaseCandidate(store,assessment,submission,body.released,body.marks_only===true);
+    const {access_token_hash,candidate_secret_hash,...safe}=saved;
+    // The learner enters the original assessment code; no new class-wide
+    // release code is generated for a question-based assessment.
+    return {submission:safe};
+  }
+  // Only already-submitted, explicitly recalculated scripts may be released
+  // as a class. In-progress, provisional and future attempts stay private.
+  const subs=await store.db.select('submissions',{assessment_id:assessment.id});
+  let released_count=0,skipped=0;
+  for(const submission of subs){
+    try{await releaseCandidate(store,assessment,submission,body.released,body.marks_only===true);released_count++;}
+    catch(e){if(e instanceof StoreError&&e.status===409)skipped++;else throw e;}
+  }
+  if(body.released&&!released_count)fail('No final recalculated results are ready to release.',409);
+  return {assessment,released_count,skipped};
 }
 
 async function remark({ store, teacher, body }) {
@@ -1091,6 +1195,7 @@ const ACTIONS = {
   update: { method: 'POST', teacher: true, run: update },
   delete: { method: 'POST', teacher: true, run: remove },
   release: { method: 'POST', teacher: true, run: release },
+  'recalculate-result': {method:'POST',teacher:true,run:recalculateResult},
   remark: { method: 'POST', teacher: true, run: remark },
   'upload-url': { method: 'POST', teacher: true, run: uploadUrl },
   upload: { method: 'POST', teacher: true, raw: true, run: upload },

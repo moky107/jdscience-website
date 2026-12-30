@@ -3,7 +3,7 @@ import {markOf} from './marking.js';
 // A question's mark and feedback are separate drafts. Refreshing the saved
 // answer must not erase a teacher's other unsaved field.
 export function newReviewDraft(answer,scanned=false){
-  const mark=scanned&&answer?.suggested_mark==null&&answer?.final_mark==null?'':answer?String(markOf(answer)):'0';
+  const mark=answer?.suggested_mark==null&&answer?.final_mark==null?'':String(markOf(answer));
   const note=answer?.teacher_note||'';
   return {id:answer?.id,mark,note,savedMark:mark,savedNote:note,markDirty:false,noteDirty:false};
 }
