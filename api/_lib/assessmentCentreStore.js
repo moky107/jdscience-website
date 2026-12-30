@@ -75,9 +75,9 @@ const DEFAULTS = {
   teachers: () => ({ created_at: now() }),
 };
 const UNIQUE = {
-  assessments: [['access_code']],
+  assessments: [['access_code'],['results_code']],
   assessment_questions: [['assessment_id', 'position']],
-  submissions: [['id'],['work_key']],
+  submissions: [['id'],['work_key'],['assessment_id','candidate_secret_hash']],
   markit_usage: [['teacher_id','slot'],['teacher_id','submission_id']],
   submission_answers: [['submission_id', 'question_id']],
   teachers: [['email']],
@@ -374,7 +374,8 @@ function r2Store(env, cfg) {
 
 function supabaseStore(env, cfg) {
   const client = createClient(supabaseUrl(env), clean(env.SUPABASE_SERVICE_ROLE_KEY), { auth: { persistSession: false, autoRefreshToken: false } });
-  return { mode: 'supabase', auth: 'supabase', notice: '', db: supabaseTables(client), blobs: cfg ? r2Blobs(cfg) : null };
+  const secret=clean(env.ASSESSMENT_CENTRE_SECRET)||createHmac('sha256',clean(env.SUPABASE_SERVICE_ROLE_KEY)).update('jd-assessment-centre-supabase').digest('hex');
+  return { mode: 'supabase', auth: 'supabase', secret, notice: '', db: supabaseTables(client), blobs: cfg ? r2Blobs(cfg) : null };
 }
 
 let cached = null;
