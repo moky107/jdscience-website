@@ -1,4 +1,5 @@
 import React,{useState} from 'react';
+import ResultsPdfButton from './ResultsPdfButton.jsx';
 import {call,formatDateTime} from './api.js';
 import {Link,Notice,SharePanel,TopBar} from './AssessmentCentre.jsx';
 import {ReturnCredentials,IssueResultsAccess} from './LearnerReturn.jsx';
@@ -68,6 +69,7 @@ function Feedback({data,submission:s,refresh}){
     <h2>{s.student_name}</h2>
     <IssueResultsAccess assessmentId={data.assessment.id} submission={s}/>
     <p>{s.submitted_at?formatDateTime(s.submitted_at):'Awaiting upload'} · {s.released_feedback?'Feedback released':'Private review'}</p>
+    <ResultsPdfButton data={data} submission={s} disabled={busy}/>
     {s.work_key && <>
       <div className="acc-actions"><button disabled={busy} onClick={()=>run('open')}>Open submitted work</button>
         <button className="primary" disabled={busy||!data.markingKeyConfigured} onClick={()=>run('generate')}>Generate developmental feedback</button>
@@ -100,6 +102,7 @@ export function AssignmentResults({data,refresh,openFile,select,current,error}){
     <Notice tone="error">{error}</Notice>
     <div className="acc-grid2"><section className="acc-card">
       <div className="acc-line"><h2>Submissions</h2><button onClick={refresh}>Refresh</button></div>
+      <ResultsPdfButton data={data} disabled={!data.submissions.length}/>
       {!data.submissions.length && <p>No submissions yet.</p>}
       {data.submissions.map(s=><p key={s.id}><button onClick={()=>select(s.id)}>{s.student_name}</button> {s.released_feedback?'Released':s.feedback_draft?'Draft saved':s.work_key?'Ready for review':'Awaiting upload'}</p>)}
     </section>

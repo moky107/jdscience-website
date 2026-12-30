@@ -1,4 +1,5 @@
 import DevelopmentFeedback from './DevelopmentFeedback.jsx';
+import ResultsPdfButton from './ResultsPdfButton.jsx';
 import ScannedScriptUpload from './ScannedScriptUpload.jsx';
 import {IssueResultsAccess} from './LearnerReturn.jsx';
 import {AssignmentResults} from './Assignment.jsx';
@@ -138,6 +139,7 @@ function LearnerReport({ data, submission, onSaved, onClose, onStep, refresh }) 
         <button onClick={() => onStep(-1)}><ChevronLeft size={16} />Previous</button>
         <button onClick={() => onStep(1)}>Next<ChevronRight size={16} /></button>
         <button onClick={() => window.print()}><Printer size={16} />Print report</button>
+        <ResultsPdfButton data={data} submission={submission} disabled={working}/>
         <button onClick={onClose}><ArrowLeft size={16}/>Back to student results</button>
       </div>
       <div className="acc-actions no-print">
@@ -262,6 +264,7 @@ export default function Results({ id }) {
         <h1>{a.title}</h1>
         <p className="acc-muted">{stats.submitted} submitted · {data.submissions.length} students · {fmt(a.total_marks)} marks{stats.pending_scans>0?' · '+stats.pending_scans+' scanned paper(s) awaiting final marks':''}</p>
         <div className="acc-actions"><button onClick={load} disabled={!!bulkMarking}><RefreshCw size={15}/>Refresh</button><button onClick={download} disabled={!data.submissions.length}><Download size={15}/>Download results</button>
+          <ResultsPdfButton data={data} disabled={!data.submissions.length||!!bulkMarking||batchBusy}/>
           {data.markingKeyConfigured&&a.mark_scheme_url&&unmarked.length>0&&<button className="primary" disabled={!!bulkMarking||batchBusy} onClick={markClass}>{bulkMarking||'Mark submitted papers ('+unmarked.length+')'}</button>}
           {a.results_release!=='immediately'&&(a.results_released?<button onClick={()=>release(false)}>Withdraw results</button>:<button className="primary" onClick={()=>release(true)}><Send size={15}/>Release results</button>)}
         </div>
