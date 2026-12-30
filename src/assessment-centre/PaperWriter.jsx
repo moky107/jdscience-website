@@ -2,6 +2,7 @@ import React, {useEffect,useRef,useState} from 'react';
 import {getDocument,GlobalWorkerOptions} from 'pdfjs-dist';
 import worker from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import {pack,unpack} from './response.js';
+import {beginStroke,extendStroke,completeStroke,strokePoint} from './drawPointer.js';
 import {pdfPageText} from './readPaper.js';
 import {questionPageHints} from './questionParts.js';
 GlobalWorkerOptions.workerSrc = worker;
@@ -57,34 +58,41 @@ export default function PaperWriter({url,questions,answers,change,disabled,selec
     setError('');
     change(id,value);
   }
-  function point(e) {
-    const r=e.currentTarget.getBoundingClientRect();
-    const unit=n=>Math.max(0,Math.min(1000,Math.round(n*1000)));
-    return [unit((e.clientX-r.left)/r.width),unit((e.clientY-r.top)/r.height)];
+  function finishStroke(e,includePoint=true){
+    const current=stroke.current;
+    if(!current||(e&&current.id!==e.pointerId))return;
+    if(e&&includePoint)extendStroke(current,e,e.currentTarget.getBoundingClientRect());
+    const d=completeStroke(current);
+    stroke.current=null;setDraft(null);
+    save([...items,{p:page,d}]);
   }
   function start(e) {
-    if(!editable || mode==='Scroll' || !e.isPrimary || e.button!==0)return;
-    const [x,y]=point(e);
+    if(!editable||mode==='Scroll'||e.isPrimary===false||e.button!==0)return;
+    const rect=e.currentTarget.getBoundingClientRect();
     if(mode==='Type'){
+      const [x,y]=strokePoint(e,rect);
       focusText.current={id,index:items.length};
       return save([...items,{p:page,x:Math.min(x,690),y:Math.min(y,970),t:''}]);
     }
-    e.currentTarget.setPointerCapture(e.pointerId);
-    stroke.current=[x,y];
+    e.preventDefault();
+    if(stroke.current){
+      if(stroke.current.style==='latched')finishStroke(e);
+      return;
+    }
+    stroke.current=beginStroke(e,rect,mode==='Trackpad');
+    if(!stroke.current)return;
+    if(stroke.current.style!=='latched')e.currentTarget.setPointerCapture(e.pointerId);
+    setDraft([...stroke.current.d]);
   }
-  function move(e) {
-    const d=stroke.current;
-    if(!d || !e.isPrimary)return;
-    const [x,y]=point(e);
-    if(Math.hypot(x-d.at(-2),y-d.at(-1))<2)return;
-    d.push(x,y); setDraft([...d]);
+  function move(e){
+    if(extendStroke(stroke.current,e,e.currentTarget.getBoundingClientRect()))setDraft([...stroke.current.d]);
   }
-  function end(e) {
-    if(!stroke.current || !e.isPrimary)return;
-    const d=stroke.current;
-    if(d.length===2)d.push(...d);
-    save([...items,{p:page,d}]); stroke.current=null; setDraft(null);
+  function end(e){
+    if(stroke.current?.style==='latched'&&e.type==='pointerup')return;
+    finishStroke(e,e.type==='pointerup');
   }
+  function leave(e){if(stroke.current?.style==='latched')finishStroke(e,false);}
+  function modeFor(next){if(stroke.current)finishStroke();setMode(next);}
   async function exportPaper(){
     if(exporting||editable)return;
     setExporting(true);setExportNotice('');setError('');
@@ -109,10 +117,11 @@ export default function PaperWriter({url,questions,answers,change,disabled,selec
         <select aria-label="Answer for" value={id} onChange={e=>onSelect(e.target.value)}>
           {questions.map(q=><option key={q.id} value={q.id}>Q{q.question_number}</option>)}
         </select>
-        {['Scroll','Type','Draw'].map(m=><button key={m} aria-pressed={mode===m} onClick={()=>setMode(m)}>{m}</button>)}
+        {['Scroll','Type','Draw','Trackpad'].map(m=><button key={m} aria-pressed={mode===m} onClick={()=>modeFor(m)}>{m}</button>)}
         <button disabled={undo<0 || disabled} onClick={()=>save(items.filter((_,i)=>i!==undo))}>Undo last item</button>
       </>}
     </div>
+    {mode==='Trackpad'&&editable&&<small role="status">{draft?'Drawing: tap again to finish.':'Tap to start, move your finger on the trackpad, then tap to finish.'}</small>}
     {exportNotice&&<span role="status">{exportNotice}</span>}
     {error && <div role="alert">{error} {reload && <button onClick={reload}>Reload paper</button>}</div>}
     {!ready && !error && <span>Opening paper…</span>}
@@ -120,7 +129,7 @@ export default function PaperWriter({url,questions,answers,change,disabled,selec
       <div className="paper-page" style={{width:zoom*100+'%',visibility:ready?'visible':'hidden'}}>
         <canvas ref={canvas} role="img" aria-label={`Original question paper, page ${page}`} style={{width:'100%',display:'block'}}/>
         <svg style={{position:'absolute',inset:0,width:'100%',height:'100%',touchAction:mode==='Scroll'?'auto':'none',cursor:mode==='Scroll'?'auto':'crosshair'}}
-          viewBox="0 0 1000 1000" preserveAspectRatio="none" onPointerDown={start} onPointerMove={move} onPointerUp={end} onPointerCancel={end}>
+          viewBox="0 0 1000 1000" preserveAspectRatio="none" onPointerDown={start} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end} onPointerLeave={leave}>
           {questions.map(q=>unpack(answers[q.id]).items.map((a,i)=>!a.s && a.p===page && a.d &&
             <polyline key={q.id+i} points={a.d.join(' ')} fill="none" stroke={q.id===id?'#0047b3':'#183658'} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>))}
           {draft && <polyline points={draft.join(' ')} fill="none" stroke="#0047b3" strokeWidth="2"/>}
