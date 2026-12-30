@@ -230,6 +230,16 @@ function questionRows(list) {
   });
 }
 const totalsOf = rows => ({ question_count: rows.length, total_marks: rows.reduce((s, q) => s + q.marks_available, 0) });
+// A reviewed uploaded-paper draft carries its declared total and part count.
+// Validate again at the API boundary; older/manual clients omit this metadata.
+function checkPaperReview(body,rows){
+  if(body.paper_review===undefined)return;
+  const review=body.paper_review, totals=totalsOf(rows);
+  if(!review||review.confirmed!==true||!Number.isInteger(review.part_count)||review.part_count!==totals.question_count||
+    !Number.isFinite(review.total_marks)||review.total_marks<=0||Math.abs(review.total_marks-totals.total_marks)>1e-6||
+    rows.some(q=>q.marks_available<=0))fail('Check the original paper total and every question part before publishing.');
+}
+
 
 async function checkFiles(store, fields) {
   for (const kind of ['paper', 'mark_scheme']) {
@@ -321,6 +331,7 @@ async function create({ store, teacher, body, req }) {
   const fields = await checkFiles(store, assessmentFields(body, teacher));
   if (Date.parse(fields.end_time) <= Date.parse(fields.start_time)) fail('The finish time must be after the start time.');
   const questions = questionRows(body.questions);
+  checkPaperReview(body,questions);
   checkAssignment(fields,questions);
   checkAutoAi(fields, req);
   let assessment;
@@ -364,6 +375,7 @@ async function update({ store, teacher, body, req }) {
   let markingChanged=false;
   if (body.questions !== undefined) {
     const rows = questionRows(body.questions);
+    checkPaperReview(body,rows);
     const sameSet = rows.length === questions.length && rows.every((r, i) => r.id === questions[i].id);
     if (started && sameSet && rows.some((q,i) => JSON.stringify(q.area) !== JSON.stringify(answerArea(questions[i].area)) || q.question_number !== questions[i].question_number || q.question_type !== questions[i].question_type || (q.prompt || '') !== (questions[i].prompt || ''))) fail('Question text and labels are locked after learners start.', 409);
     if (started && !sameSet) fail('Learners have already started this assessment, so questions cannot be added or removed. You can still change answers and marks.', 409);

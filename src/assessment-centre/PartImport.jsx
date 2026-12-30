@@ -1,11 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { detectParts,questionSourceRanges,sourceRangeFor } from './questionParts.js';
+import { detectParts,detectPaperParts,questionSourceRanges,sourceRangeFor } from './questionParts.js';
 import QuestionSource,{useSourcePdf} from './QuestionSource.jsx';
 import WordPaper from './WordPaper.jsx';
 import { readPaper } from './readPaper.js';
 import { call } from './api.js';
 
-export default function PartImport({ file, paper, id, onApply, onPending }) {
+export default function PartImport({ file, schemeFile, savedScheme, paper, id, onApply, onPending, onExtract }) {
   const [status, setStatus] = useState('');
   const [source, setSource] = useState('');
   const [rows, setRows] = useState([]);
@@ -21,32 +21,60 @@ export default function PartImport({ file, paper, id, onApply, onPending }) {
     setStatus(found.length ? 'Review detected parts.' :
       'No numbered parts detected.');
   }
+  const uploadedPdf=!!file&&/\.pdf$/i.test(file.name);
   useEffect(() => {
     let stale = false;
-    setRows([]); setSource(''); setStatus(''); setPreviewFile(file||null); onPending(false);
+    setRows([]); setSource(''); setStatus(''); setPreviewFile(uploadedPdf?null:file||null); onPending(false);
     setReading(!!file);
     if (file) {
       onPending(true);
-      readPaper(file,{withPages:true}).then(text => { if (!stale) preview(text); }).catch(() => {
+      if(uploadedPdf){
+        (async()=>{
+          try{
+            const pages=await readPaper(file,{withPages:true});
+            let schemePages=null,schemeIssue=false;
+            if(schemeFile)try{const text=await readPaper(schemeFile,{withPages:true});schemePages=Array.isArray(text)?text:[text];if(!schemePages.some(p=>String(p).trim()))schemeIssue=true;}catch{schemeIssue=true;}
+            const detected=detectPaperParts(pages,schemePages);
+            if(schemeIssue){detected.uncertain=true;detected.issues.push('The uploaded mark scheme could not be read for cross-checking. Review the question labels and marks.');}
+            if(!stale){onExtract(detected);setStatus('');}
+          }catch{
+            if(!stale)onExtract({rows:[],declaredTotal:null,uncertain:true,issues:['The question paper could not be read automatically. Enter the labelled parts and total from the original paper.']});
+          }finally{if(!stale){setReading(false);onPending(false);}}
+        })();
+      }else readPaper(file,{withPages:true}).then(text => { if (!stale) preview(text); }).catch(() => {
         if (!stale) { preview(''); }
       }).finally(() => { if (!stale) setReading(false); });
     }
     return () => { stale = true; };
-  }, [file]);
+  }, [file,schemeFile]);
   async function existing() {
     setReading(true); onPending(true);
     try {
       const { url } = await call('file', { teacher: true, query: { id } });
       const res = await fetch(url);
       if (!res.ok) throw new Error();
-      const f=new File([await res.blob()],paper.name);setPreviewFile(f);preview(await readPaper(f,{withPages:true}));
-    } catch { preview(''); }
+      const f=new File([await res.blob()],paper.name);setPreviewFile(f);
+      if(/\.pdf$/i.test(paper.name)){
+        const pages=await readPaper(f,{withPages:true});
+        let schemePages=null,schemeIssue=false;
+        if(schemeFile||savedScheme)try{
+          let ms=schemeFile;
+          if(!ms){const {url}=await call('file',{teacher:true,query:{id,kind:'mark_scheme'}});const source=await fetch(url);if(!source.ok)throw new Error();ms=new File([await source.blob()],savedScheme.name);}
+          const t=await readPaper(ms,{withPages:true});schemePages=Array.isArray(t)?t:[t];
+          if(!schemePages.some(p=>String(p).trim()))schemeIssue=true;
+        }catch{schemeIssue=true;}
+        const detected=detectPaperParts(pages,schemePages);
+        if(schemeIssue){detected.uncertain=true;detected.issues.push('The marking scheme could not be cross-checked. Review question labels and marks.');}
+        onExtract(detected);setStatus('');onPending(false);
+      }else preview(await readPaper(f,{withPages:true}));
+    } catch { if(/\.pdf$/i.test(paper?.name||'')){onExtract({rows:[],declaredTotal:null,uncertain:true,issues:['The saved question paper could not be read. Check the original paper and correct the parts.']});onPending(false);}else preview(''); }
     finally { setReading(false); }
   }
   function clear() { setRows([]); setStatus(''); onPending(false); }
+  if(uploadedPdf)return reading?<p role="status">Reading question paper and marks…</p>:null;
   return <div className="acc-import">
     <h3>Editable answer booklet</h3>
-    {paper?.existing && <button type="button" disabled={reading} onClick={existing}>Detect parts from saved paper</button>}
+    {paper?.existing && <button type="button" disabled={reading} onClick={existing}>Re-extract saved paper</button>}
     <p role="status">{reading ? 'Reading the question paper…' : status}</p>
     <details>
       <summary>Paste numbered questions instead</summary>
