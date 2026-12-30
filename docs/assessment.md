@@ -34,6 +34,12 @@ Optional variables: ASSESSMENT_CENTRE_STORE (or ASSESSMENT_CENTRE_BACKEND) force
 
 AI marking of extended responses, automatic detection of questions from the uploaded paper, handwriting and photo uploads from learners, drawing answers, class lists, and emailing reports. Run node --test tests/assessment-centre-*.test.js to test the marking engine and API.
 
+## AI-generated worksheets
+
+In Create an assessment, choose Worksheet. Upload a PDF, DOCX, PPTX, image or text file, enter a public YouTube link, or paste teaching notes or a transcript. With source material, Generate worksheet works immediately; qualification, exam board, topic and question count are optional refinements. Without material, choose a qualification and enter the subject and topic; an exam board is optional. The server researches current official UK curriculum or awarding-body specifications before drafting questions. A link without verifiable video content is not sufficient: paste the transcript if prompted.
+
+The generator produces a separate student worksheet and teacher mark scheme. Both can be copied, downloaded as A4 Word or PDF, or printed independently. Student exports exclude answers and source references and include answer space. Check the generated questions and marking criteria before use. This workflow requires a configured AI provider, but no uploaded marking scheme and no learner data.
+
 ## Original marking workspace (/assessment)
 
 Open /assessment directly (it is also linked from the Assessment Centre dashboard). Sign in with an authorised Supabase Auth account. Build a scheme using one marking point per mark, or import a JSON scheme. Optional AI extraction can read a PDF or image. Check imported points against the official scheme. Enter responses manually or transcribe up to six anonymised photographs. Review each suggested mark and approve the assessment before downloading feedback. Saved records belong to the signed-in teacher.
