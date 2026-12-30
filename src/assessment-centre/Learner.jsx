@@ -231,9 +231,9 @@ function Finished({ state, onRefresh, refreshing }) {
           <div className="acc-summary acc-summary-left">
             <div><b>{fmt(result.total)} / {fmt(result.available)}</b><span>Marks</span></div>
             <div><b>{result.percentage == null ? '–' : `${fmt(result.percentage)}%`}</b><span>Score</span></div>
-            {result.grade && <div><b>{result.grade}</b><span>Grade</span></div>}
+            {result.grade && <div><b>{['pending','processing'].includes(submission.auto_mark_status)?'Pending':result.grade}</b><span>{result.provisional?'Provisional grade':'Grade'}</span></div>}
           </div>
-          {submission.auto_mark_status==='processing'&&<Notice>AI marking is in progress. Refresh results shortly.</Notice>}
+          {['pending','processing'].includes(submission.auto_mark_status)&&<Notice>AI marking is in progress. Results update automatically as marking finishes.</Notice>}
           {submission.auto_mark_status==='failed'&&<Notice tone="warn">AI marking could not finish. Automatic checks are saved; your teacher can review the remaining answers.</Notice>}
           {result.provisional && <Notice tone="warn">Some of your answers are still being checked by your teacher, so these results may change.</Notice>}
           <div className="acc-table-wrap">
@@ -432,6 +432,18 @@ export function Sit({ id }) {
   const timeUpStep = remaining <= 0 ? Math.floor(-remaining / 15_000) : -1;
   useEffect(() => { if (inProgress && timeUpStep >= 0) submitRef.current(true); }, [inProgress, timeUpStep]);
 
+  useEffect(()=>{
+    if(!['pending','processing'].includes(state?.submission.auto_mark_status)||state?.submission.status==='in_progress')return;
+    let active=true,timer;
+    async function poll(){
+      if(!active)return;
+      const data=await load();
+      if(active&&(!data||['pending','processing'].includes(data.submission.auto_mark_status)))timer=setTimeout(poll,3000);
+    }
+    timer=setTimeout(poll,3000);
+    return()=>{active=false;clearTimeout(timer);};
+  },[id,state?.submission.status,state?.submission.auto_mark_status]);
+
   if (error && !state) {
     return (
       <div className="assess acc acc-join">
@@ -545,4 +557,5 @@ export function Sit({ id }) {
     </div>
   );
 }
+
 

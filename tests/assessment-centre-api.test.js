@@ -295,3 +295,71 @@ test('production OIDC marks a submitted paper against the uploaded scheme',async
     assert.equal(after.body.submissions[0].answers[0].suggested_mark,2);
   }finally{restore();}
 });
+
+
+test('long running paper saves successful batches, resumes failed marking and awards a grade', async()=>{
+  const {token}=(await call('signup',{method:'POST',body:{email:'longpaper@example.test',name:'Long Paper Teacher',password:'longpassword'}})).body;
+  const oldKey=process.env.OPENAI_API_KEY,oldFetch=globalThis.fetch;
+  let requests=0,failed=false;
+  try {
+    process.env.OPENAI_API_KEY='synthetic-test-key';
+    globalThis.fetch=async(url,options)=>{
+      assert.equal(url,'https://api.openai.com/v1/responses');
+      requests++;
+      const data=JSON.parse(options.body);
+      const rows=JSON.parse(data.input[0].content.at(-1).text);
+      assert.ok(rows.length<=8);
+      assert.ok(!options.body.includes('Long Paper Learner'));
+      if(requests===2&&!failed){failed=true;throw Error('simulated interruption');}
+      const results=rows.map(row=>({label:row.label,mark:2,feedback:'Well explained.',evidence:'Correct explanation',confidence:'high',review_reason:'',strength:'You explained the concept correctly.',improvement:null,next_step:null,topic:'Chemistry'}));
+      return {ok:true,json:async()=>({status:'completed',output:[{content:[{type:'output_text',text:JSON.stringify({results})}]}]})};
+    };
+    const paper=(await call('upload',{method:'POST',token,query:{name:'long-paper.pdf',type:'application/pdf'},raw:Buffer.from('%PDF test')})).body;
+    const scheme=(await call('upload',{method:'POST',token,query:{name:'long-scheme.pdf',type:'application/pdf'},raw:Buffer.from('%PDF test scheme')})).body;
+    const created=await call('create',{method:'POST',token,body:{type:'exam',title:'18 part paper',qualification:'GCSE',results_release:'immediately',auto_ai_marking:true,ai_consent:true,start_time:iso(-60000),end_time:iso(3600000),
+      paper:{key:paper.key,name:'long-paper.pdf',type:'application/pdf'},mark_scheme:{key:scheme.key,name:'long-scheme.pdf',type:'application/pdf'},
+      questions:Array.from({length:18},(_,i)=>({question_number:String(i+1),question_type:'extended',prompt:'Explain concept '+(i+1),marks_available:2}))}});
+    assert.equal(created.status,200);
+    const joined=(await call('join',{method:'POST',body:{code:created.body.assessment.access_code,name:'Long Paper Learner',agreed:true}})).body;
+    const s=joined.submission_id,t=joined.token;
+    const state=(await call('sit',{query:{s,t}})).body;
+    assert.equal(state.questions.length,18);
+    const done=(await call('submit',{method:'POST',body:{s,t,answers:Object.fromEntries(state.questions.map(q=>[q.id,'A detailed explanation']))}})).body;
+    assert.equal(done.submission.auto_mark_status,'pending');assert.equal(done.result.total,16);assert.equal(done.result.provisional,true);
+    const interruption=(await call('sit',{query:{s,t}})).body;
+    assert.equal(interruption.submission.auto_mark_status,'failed');assert.equal(interruption.result.total,16);
+    const retry={id:created.body.assessment.id,submission_id:s,consent:true};
+    assert.equal((await call('suggest-marks',{method:'POST',token,body:retry})).body.remaining,true);
+    assert.equal((await call('suggest-marks',{method:'POST',token,body:retry})).body.remaining,false);
+    const final=(await call('sit',{query:{s,t}})).body;
+    assert.equal(final.submission.auto_mark_status,'done');assert.equal(final.result.total,36);assert.equal(final.result.percentage,100);assert.equal(final.result.grade,'9');assert.equal(final.result.provisional,false);assert.equal(Object.keys(final.result.marks).length,18);
+    assert.equal(requests,4);
+  } finally {globalThis.fetch=oldFetch;if(oldKey===undefined)delete process.env.OPENAI_API_KEY;else process.env.OPENAI_API_KEY=oldKey;}
+});
+
+test('worksheet generation is teacher-only and supports material, official research and video fail-closed',async()=>{
+  const {token}=(await call('signup',{method:'POST',body:{email:'worksheet@example.test',name:'Worksheet Teacher',password:'longpassword'}})).body;
+  const oldKey=process.env.OPENAI_API_KEY,oldFetch=globalThis.fetch;
+  let mode='material';
+  try {
+    process.env.OPENAI_API_KEY='synthetic-test-key';
+    globalThis.fetch=async(url,options)=>{
+      const body=JSON.parse(options.body);
+      assert.equal(url,'https://api.openai.com/v1/responses');
+      if(mode==='material'){assert.equal(body.tools,undefined);assert.match(options.body,/collision theory/);}
+      else {assert.equal(body.tools[0].type,'web_search');assert.equal(body.tool_choice,'required');}
+      const source=mode==='curriculum'?'https://www.aqa.org.uk/subjects/chemistry':'https://example.com/unrelated';
+      return {ok:true,json:async()=>({status:'completed',output:[{type:'web_search_call',action:{sources:[{url:source}]}},{content:[{type:'output_text',text:JSON.stringify({title:'Rates of reaction',source_sufficient:true,source_summary:'Test source',questions:Array.from({length:3},(_,i)=>({question:'Question '+(i+1),answer:'Model answer '+(i+1),marks:2}))})}]}]})};
+    };
+    assert.equal((await call('generate-worksheet',{method:'POST',body:{material:'collision theory',count:3}})).status,401);
+    const material=await call('generate-worksheet',{method:'POST',token,body:{material:'collision theory',count:3}});
+    assert.equal(material.status,200);assert.equal(material.body.questions.length,3);assert.equal(material.body.total_marks,6);assert.equal(material.body.mode,'material');
+    mode='curriculum';
+    const curriculum=await call('generate-worksheet',{method:'POST',token,body:{qualification:'GCSE',exam_board:'AQA',subject:'Chemistry',topic:'rates of reaction',count:3}});
+    assert.equal(curriculum.status,200);assert.equal(curriculum.body.sources.length,1);
+    mode='video';
+    const unrelated=await call('generate-worksheet',{method:'POST',token,body:{video:'https://www.youtube.com/watch?v=ABcdEFghijk',count:3}});
+    assert.equal(unrelated.status,422);assert.match(unrelated.body.error,/transcript/);
+    assert.equal((await call('generate-worksheet',{method:'POST',token,body:{video:'https://localhost/private',count:3}})).status,400);
+  }finally{globalThis.fetch=oldFetch;if(oldKey===undefined)delete process.env.OPENAI_API_KEY;else process.env.OPENAI_API_KEY=oldKey;}
+});
