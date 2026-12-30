@@ -169,11 +169,25 @@ test('discursive feedback addresses learner directly and groups marked topic evi
   assert.equal(summary.pending,1);
   assert.deepEqual(summary.topic_strengths,[{topic:'atomic number',total:3,correct:2}]);
   const comment=feedbackNarrative(summary,'JD Science');
-  assert.match(comment,/^JD, you have done very well in the answers marked so far\./);
-  assert.match(comment,/You answered 2 of the 3 marked questions on atomic number correctly\./);
+  assert.match(comment,/^JD, you have done very well in the answers marked so far, earning 7 of 8 confirmed marks\./);
+  assert.match(comment,/You did well with questions on atomic number \(5\/6 marks\)\./);
   assert.match(comment,/However, in question 3, your explanation needs more scientific detail\./);
   assert.match(comment,/To improve further, practise explaining/);
   assert.ok(!comment.includes('UNCONFIRMED GAP'));
   assert.ok(!comment.includes('\n'));
   assert.match(feedbackNarrative({confirmed:0,pending:2},'JD'),/JD, your work is still being marked/);
+});
+
+test('overall feedback identifies actual strong and weak topics, gives specific improvement and ignores unfinished marking',()=>{
+ const qs=Array.from({length:5},(_,i)=>({id:String(i),question_number:String(i+1),question_type:'short',marks_available:2}));
+ const specs=[{mark:2,topic:'atomic structure',strength:'You correctly named the subatomic particles.'},{mark:2,topic:'Atomic structure',strength:'You identified their charges.'},{mark:0,topic:'osmosis',improvement:'You need to explain water movement through a partially permeable membrane.',next_step:'Practise comparing water concentrations.'},{mark:1,topic:'Osmosis',improvement:'You should distinguish water movement from solute movement.',next_step:'Use a diagram to show the water concentration gradient.'},{mark:0,topic:'plate tectonics',confidence:'low',improvement:'UNCONFIRMED TOPIC'}];
+ const answers=qs.map((q,i)=>({question_id:q.id,student_answer:'A response',...aiMarkPatch(q,{student_answer:'A response'},{confidence:'high',evidence:'Observed',feedback:'Feedback',...specs[i]})}));
+ const summary=developmentSummary(qs,answers);
+ const text=feedbackNarrative(summary,'Jordan');
+ assert.match(text,/Jordan, you have generally done well/);
+ assert.match(text,/You did well with questions on atomic structure \(4\/4 marks\)/i);
+ assert.match(text,/However, you need to work on osmosis \(1\/4 marks\)/i);
+ assert.match(text,/partially permeable membrane/i);
+ assert.match(text,/practise comparing water concentrations/i);
+ assert.doesNotMatch(text,/plate tectonics|UNCONFIRMED TOPIC/);
 });

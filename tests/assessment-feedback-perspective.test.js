@@ -43,15 +43,14 @@ test('manual or rule-only gaps are transparent and do not invent missing criteri
   assert.match(wrong.improvement,/final value did not match/);
   assert.match(wrong.next_step,/show each step/);
 });
-test('same evidence produces natural third-person teacher and second-person learner narrative',()=>{
+test('overall comment is learner-facing in both reports; individual comments retain teacher perspective',()=>{
   const summary=developmentSummary([q],[a]);
   const student=feedbackNarrative(summary,'Jamie Learner');
   assert.match(student,/^Jamie, .*you/i);
   assert.match(student,/your graph is missing/i);
   const teacher=feedbackNarrative(summary,'Jamie Learner','teacher');
-  assert.match(teacher,/^The learner /);
-  assert.doesNotMatch(teacher,/\b(?:you|your)\b/i);
-  assert.match(teacher,/the learner should explain/i);
+  assert.equal(teacher,student);
+  assert.match(teacher,/^Jamie, .*you/i);
   assert.equal(teacherPerspective('You have demonstrated a clear method. Check your units.'),'The learner has demonstrated a clear method. The learner should check the learner’s units.');
   assert.equal(teacherPerspective('You wrote "you are correct".'),'The learner wrote "you are correct".');
 });

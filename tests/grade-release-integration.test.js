@@ -1,0 +1,45 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+const dir=fs.mkdtempSync(path.join(os.tmpdir(),'grade-release-'));
+process.env.ASSESSMENT_CENTRE_STORE='local';process.env.ASSESSMENT_CENTRE_LOCAL_DIR=dir;
+const {default:handler}=await import('../api/_lib/assessmentCentre.js');
+const {gradeLookup}=await import('../src/assessment-centre/gradeBoundaries.js');
+async function call(action,{method='GET',body,query={},token}={}){
+ const req={method,query:{action,...query},headers:token?{authorization:'Bearer '+token}:{},body};
+ const res={statusCode:0,setHeader(){},end(value){this.raw=value}};
+ await handler(req,res);return {status:res.statusCode,body:JSON.parse(res.raw)};
+}
+const iso=n=>new Date(Date.now()+n).toISOString();
+test('official raw-mark grade, explicit individual release and grade invalidation on correction; shortened papers fail closed',async()=>{
+ const teacher=(await call('signup',{method:'POST',body:{email:'grade-release@example.invalid',password:'synthetic-password',name:'Synthetic examiner'}})).body;
+ const token=teacher.token,post=(action,body)=>call(action,{method:'POST',token,body});
+ const context={title:'Synthetic grade case',type:'exam',results_release:'teacher',subject:'Biology',qualification:'GCSE',exam_board:'AQA',start_time:iso(-60000),end_time:iso(3600000)};
+ const meta={year:2018,session:'June',specification:'8461',component:'1H',tier:'Higher'};
+ const row=gradeLookup({...context,total_marks:100},meta).row;assert.ok(row);
+ const verified={mode:'published',confirmed:true,catalog_id:row.id,...meta};
+ const good=await post('create',{...context,grade_policy:verified,questions:[{question_number:'1',marks_available:100,question_type:'extended',prompt:'Synthetic long answer',expected_answer:'example'}]});
+ assert.equal(good.status,200,JSON.stringify(good.body));const a=good.body.assessment;assert.equal(a.grade_basis.status,'verified');
+ const joined=(await call('join',{method:'POST',body:{code:a.access_code,name:'Student 001',agreed:true}})).body;
+ const s=joined.submission_id,t=joined.token;
+ const q=(await call('sit',{query:{s,t}})).body.questions[0];
+ assert.equal((await call('submit',{method:'POST',body:{s,t,answers:{[q.id]:'Synthetic response'}}})).status,200);
+ const report=()=>call('results',{token,query:{id:a.id}});
+ let sub=(await report()).body.submissions[0];const answer=sub.answers[0].id;
+ assert.equal((await post('mark',{answer_id:answer,decision:'set',mark:56,note:'Explain the remaining criteria.'})).status,200);
+ const calc=await post('recalculate-result',{id:a.id,submission_id:s});assert.equal(calc.status,200);assert.equal(calc.body.summary.grade,'8');
+ assert.equal((await post('release',{id:a.id,submission_id:s,released:true})).status,200);
+ const retrieve=()=>call('recover-learner',{method:'POST',body:{access_code:a.access_code,name:'Student 001',personal_secret:joined.personal_secret}});
+ const grant=await retrieve();assert.ok(grant.body.token);
+ const result=(await call('sit',{query:{s},token:grant.body.token})).body.result;assert.equal(result.grade,'8');assert.equal(result.grade_basis.label,'Notional paper grade');assert.equal(result.grade_basis.maximum,100);
+ assert.match(result.grade_basis.source_url,/aqa\.org\.uk/);
+ assert.equal((await post('mark',{answer_id:answer,decision:'set',mark:55,unlocked:true})).status,200);
+ assert.equal((await call('sit',{query:{s},token:grant.body.token})).status,401);
+ const revised=await post('recalculate-result',{id:a.id,submission_id:s});assert.equal(revised.body.summary.grade,'7');
+ const short=await post('create',{...context,grade_policy:verified,questions:[{question_number:'1',marks_available:82,question_type:'extended'}]});
+ assert.equal(short.status,400);assert.match(short.body.error,/100 raw marks|withdrawn/i);
+ const marksOnly=await post('create',{...context,grade_policy:{mode:'none',...meta},questions:[{question_number:'1',marks_available:82,question_type:'extended'}]});
+ assert.equal(marksOnly.status,200);assert.equal(marksOnly.body.assessment.grade_basis.status,'unavailable');assert.match(marksOnly.body.assessment.grade_basis.reason,/100 raw marks|withdrawn/i);
+});

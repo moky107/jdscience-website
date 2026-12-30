@@ -19,11 +19,13 @@ async function call(action, { method = 'GET', query = {}, body, token, raw, head
 }
 
 const iso = ms => new Date(Date.now() + ms).toISOString();
-async function resultGrant(teacher,assessment,joined,name,{release=true}={}){
-  const row=release?(await call('release',{method:'POST',token:teacher,body:{id:assessment.id,released:true}})).body.assessment:assessment;
-  assert.match(row.results_code,/^[A-F0-9]{16}$/);
-  const grant=await call('retrieve-results',{method:'POST',body:{results_code:row.results_code,name,personal_secret:joined.personal_secret}});
-  assert.equal(grant.status,200,JSON.stringify(grant.body));
+async function resultGrant(teacher,assessment,joined,name){
+  const calculated=await call('recalculate-result',{method:'POST',token:teacher,body:{id:assessment.id,submission_id:joined.submission_id}});
+  assert.equal(calculated.status,200,JSON.stringify(calculated.body));
+  const released=await call('release',{method:'POST',token:teacher,body:{id:assessment.id,submission_id:joined.submission_id,released:true,marks_only:calculated.body.summary.grade==null}});
+  assert.equal(released.status,200,JSON.stringify(released.body));
+  const grant=await call('recover-learner',{method:'POST',body:{access_code:assessment.access_code,name,personal_secret:joined.personal_secret}});
+  assert.equal(grant.status,200,JSON.stringify(grant.body));assert.ok(grant.body.token);
   return grant.body.token;
 }
 
@@ -104,12 +106,12 @@ test('teacher to learner to results, end to end (local store)', async () => {
   assert.equal(done.body.submission.status, 'submitted');
   assert.equal(done.body.result,null,'Automatic marking does not release learner results');
   assert.equal((await call('submit', { method: 'POST', body: { s, t, answers: { [q[1]]: 'D' } } })).body.result,null);
-  const rt=await resultGrant(token,assessment,joined.body,'Sam Learner');
-  const early=(await call('sit',{query:{s},token:rt})).body.result;
-  assert.equal(early.total,6);
-  assert.equal(early.provisional,true);
-  assert.equal(early.developmental_feedback.pending,2);
-  assert.equal(early.developmental_feedback.confirmed,2);
+  assert.equal((await call('recalculate-result',{method:'POST',token,body:{id:assessment.id,submission_id:s}})).status,409);
+  assert.equal((await call('release',{method:'POST',token,body:{id:assessment.id,submission_id:s,released:true}})).status,409);
+  const early=(await call('results',{token,query:{id:assessment.id}})).body.submissions[0];
+  assert.equal(early.total_mark,3,'Only confirmed marks enter subtotal');
+  assert.equal(early.percentage,null);
+  assert.equal(early.grade,null);
 
   const listed = (await call('list', { token })).body.assessments.find(a => a.id === assessment.id);
   assert.equal(listed.submission_count, 1);
@@ -145,14 +147,15 @@ test('teacher to learner to results, end to end (local store)', async () => {
     const persisted=(await call('results',{token,query:{id:assessment.id}})).body;
     assert.equal(persisted.stats.awaiting_review,2);
     assert.match(persisted.submissions[0].answers.find(a=>a.question_id===q[3]).ai_reasoning,/Uncertain wording/);
-    const learner=(await call('sit',{query:{s},token:rt})).body.result;
-    assert.equal(learner.marks[q[1]].note,'Check your explanation');
-    assert.equal(learner.marks[q[3]].note,null);
-    assert.equal(learner.marks[q[3]].guidance,null);
-    assert.equal(learner.marks[q[1]].guidance.lost,0);
-    assert.ok(learner.developmental_feedback.strengths.some(x=>x.text==='You selected the correct pigment.'));
-    assert.ok(!JSON.stringify(learner.developmental_feedback).includes('Unconfirmed'));
-    assert.equal((await call('sit',{query:{s},token:rt})).body.result.total,6);
+    assert.equal((await call('sit',{query:{s,t}})).body.result,null);
+    const {questionGuidance,developmentSummary}=await import('../src/assessment-centre/marking.js');
+    const marked=persisted.submissions[0].answers,qa=persisted.questions;
+    assert.equal(questionGuidance(qa.find(x=>x.id===q[1]),marked.find(x=>x.question_id===q[1])).lost,0);
+    assert.equal(questionGuidance(qa.find(x=>x.id===q[3]),marked.find(x=>x.question_id===q[3])),null);
+    const partial=developmentSummary(qa,marked);
+    assert.ok(partial.strengths.some(x=>x.text==='You selected the correct pigment.'));
+    assert.ok(!JSON.stringify(partial).includes('Unconfirmed'));
+    assert.equal(persisted.submissions[0].total_mark,3);
   } finally {
     globalThis.fetch=oldFetch;
     if(oldKey===undefined)delete process.env.OPENAI_API_KEY;
@@ -162,7 +165,7 @@ test('teacher to learner to results, end to end (local store)', async () => {
   // Green answers are locked until unlocked; amber answers can be accepted or changed.
   assert.equal((await call('mark', { method: 'POST', token, body: { answer_id: byQ[q[1]].id, decision: 'set', mark: 0 } })).status, 409);
   const unlocked = await call("mark", { method: "POST", token, body: { answer_id: byQ[q[1]].id, decision: "set", mark: 0, unlocked: true } });
-  assert.equal(unlocked.body?.summary?.total, 5, JSON.stringify(unlocked.body));
+  assert.equal(unlocked.body?.summary?.total, 2, JSON.stringify(unlocked.body));
   assert.equal((await call('mark', { method: 'POST', token, body: { answer_id: byQ[q[3]].id, decision: 'accept' } })).body.summary.flagged, 1);
   assert.equal((await call('mark', { method: 'POST', token, body: { answer_id: byQ[q[4]].id, decision: 'set', mark: 9 } })).status, 400);
   const final = await call('mark', { method: 'POST', token, body: { answer_id: byQ[q[4]].id, decision: 'set', mark: 3, note: 'Good use of terms' } });
@@ -207,7 +210,7 @@ test('time limit: overdue work is auto-submitted on the next request', async () 
   const state = await call('sit', { query: { s, t } });
   assert.equal(state.body.answers[qid], 'A', 'late changes are not accepted');
   assert.equal(state.body.result, null);
-  assert.match(state.body.results_message, /teacher will release your results and give you a result code/);
+  assert.match(state.body.results_message, /teacher will review and release your results/);
 });
 
 
@@ -228,20 +231,17 @@ test('every question-based assessment type shares marking and personalised devel
     const submitted=await call('submit',{method:'POST',body:{s,t,answers:{[questions[0].id]:'B',[questions[1].id]:'protons'}}});
     assert.equal(submitted.status,200,type);
     assert.equal(submitted.body.result,null,type);
-    const rt=await resultGrant(token,a,joined.body,'Jamie Learner');
-    const releasedResult=(await call('sit',{query:{s},token:rt})).body.result;
-    const summary=releasedResult.developmental_feedback;
-    assert.equal(summary.confirmed,1,type);
-    assert.equal(summary.pending,1,type);
-    assert.equal(releasedResult.marks[questions[0].id].guidance.lost,0,type);
-    assert.equal(releasedResult.marks[questions[1].id].guidance,null,type);
-    assert.match(feedbackNarrative(summary,'Jamie Learner'),/^Jamie, /,type);
+    assert.equal((await call('recalculate-result',{method:'POST',token,body:{id:a.id,submission_id:s}})).status,409,type);
     const teacherResults=(await call('results',{token,query:{id:a.id}})).body;
+    assert.equal(teacherResults.submissions[0].total_mark,1,type);
+    assert.equal(teacherResults.submissions[0].percentage,null,type);
     const pending=teacherResults.submissions[0].answers.find(x=>x.question_id===questions[1].id);
     assert.equal(pending.flag_status,'amber',type);
     const checked=await call('mark',{method:'POST',token,body:{answer_id:pending.id,decision:'set',mark:1,note:'Explain how proton number identifies an element.'}});
     assert.equal(checked.status,200,type);
+    const rt=await resultGrant(token,a,joined.body,'Jamie Learner');
     const result=(await call('sit',{query:{s},token:rt})).body.result;
+    assert.equal(result.marks[questions[0].id].guidance.lost,0,type);
     assert.equal(result.developmental_feedback.pending,0,type);
     assert.equal(result.developmental_feedback.confirmed,2,type);
     const guidance=result.marks[questions[1].id].guidance;
@@ -269,11 +269,11 @@ test('authorised automatic AI marking runs once after submission and retains pro
     const create=await call('create',{method:'POST',token,body:{...setup,ai_consent:true}});assert.equal(create.status,200,JSON.stringify(create.body));
     async function complete(){const joined=(await call('join',{method:'POST',body:{code:create.body.assessment.access_code,name:'Synthetic Auto Learner',agreed:true}})).body;const {submission_id:s,token:t}=joined;const {questions,result}= (await call('sit',{query:{s,t}})).body;assert.equal(result,null);const submitted=await call('submit',{method:'POST',body:{s,t,answers:{[questions[0].id]:'B',[questions[1].id]:'protons'}}});assert.equal(submitted.status,200,JSON.stringify(submitted.body));return {s,t,joined,data:submitted.body,questions};}
     const first=await complete();assert.equal(first.data.submission.auto_mark_status,'done');assert.equal(first.data.result,null);
-    const firstGrant=await resultGrant(token,create.body.assessment,first.joined,'Synthetic Auto Learner');
-    const firstResult=(await call('sit',{token:firstGrant,query:{s:first.s}})).body.result;
-    assert.equal(firstResult.total,2);assert.equal(firstResult.marks[first.questions[1].id].flag,'amber');assert.equal(requests,1);
+    assert.equal((await call('recalculate-result',{method:'POST',token,body:{id:create.body.assessment.id,submission_id:first.s}})).status,409);
+    const firstResult=(await call('results',{token,query:{id:create.body.assessment.id}})).body.submissions.find(x=>x.id===first.s);
+    assert.equal(firstResult.total_mark,1);assert.equal(firstResult.answers.find(x=>x.question_id===first.questions[1].id).flag_status,'amber');assert.equal(requests,1);
     await call('submit',{method:'POST',body:{s:first.s,t:first.t,answers:{}}});await call('sit',{query:{s:first.s,t:first.t}});assert.equal(requests,1,'AI did not run twice');
-    failProvider=true;const second=await complete();assert.equal(second.data.submission.status,'submitted');assert.equal(second.data.submission.auto_mark_status,'failed');assert.equal(second.data.result,null);const teacherRow=(await call('results',{token,query:{id:create.body.assessment.id}})).body.submissions.find(s=>s.id===second.s);assert.equal(teacherRow.total_mark,2);assert.equal(teacherRow.auto_mark_status,'failed');assert.equal(requests,2);
+    failProvider=true;const second=await complete();assert.equal(second.data.submission.status,'submitted');assert.equal(second.data.submission.auto_mark_status,'failed');assert.equal(second.data.result,null);const teacherRow=(await call('results',{token,query:{id:create.body.assessment.id}})).body.submissions.find(s=>s.id===second.s);assert.equal(teacherRow.total_mark,0);assert.equal(teacherRow.auto_mark_status,'failed');assert.equal(requests,2);
   }finally{globalThis.fetch=oldFetch;if(oldKey===undefined)delete process.env.OPENAI_API_KEY;else process.env.OPENAI_API_KEY=oldKey;}
 });
 
@@ -340,7 +340,7 @@ test('long running paper saves successful batches, resumes failed marking and aw
     };
     const paper=(await call('upload',{method:'POST',token,query:{name:'long-paper.pdf',type:'application/pdf'},raw:Buffer.from('%PDF test')})).body;
     const scheme=(await call('upload',{method:'POST',token,query:{name:'long-scheme.pdf',type:'application/pdf'},raw:Buffer.from('%PDF test scheme')})).body;
-    const created=await call('create',{method:'POST',token,body:{type:'exam',title:'18 part paper',qualification:'GCSE',results_release:'immediately',auto_ai_marking:true,ai_consent:true,start_time:iso(-60000),end_time:iso(3600000),
+    const created=await call('create',{method:'POST',token,body:{type:'exam',title:'18 part paper',qualification:'GCSE',grade_policy:{mode:'teacher',confirmed:true,maximum:36,scope:'teacher',source_label:'Synthetic teacher-defined test scale',thresholds:[{grade:'9',min:30},{grade:'U',min:0}]},results_release:'immediately',auto_ai_marking:true,ai_consent:true,start_time:iso(-60000),end_time:iso(3600000),
       paper:{key:paper.key,name:'long-paper.pdf',type:'application/pdf'},mark_scheme:{key:scheme.key,name:'long-scheme.pdf',type:'application/pdf'},
       questions:Array.from({length:18},(_,i)=>({question_number:String(i+1),question_type:'extended',prompt:'Explain concept '+(i+1),marks_available:2}))}});
     assert.equal(created.status,200);
@@ -466,7 +466,7 @@ test('teacher uploads scanned handwritten script, preserves original, marks and 
     assert.equal(after.answers[0].student_answer,'B');assert.equal(after.answers[1].student_answer,'[unclear]');
     const override=await call('mark',{method:'POST',token,body:{answer_id:after.answers[1].id,decision:'set',mark:2,note:'Checked the original script.'}});
     assert.equal(override.status,200);
-    assert.equal(override.body.summary.total,3);assert.equal(override.body.summary.grade,'9');assert.equal(override.body.summary.flagged,0);
+    assert.equal(override.body.summary.total,3);assert.equal(override.body.summary.grade,null,'No fabricated grade without verified boundaries');assert.equal(override.body.summary.flagged,0);
     assert.equal((await call('results',{token,query:{id}})).body.stats.pending_scans,0);
   }finally{globalThis.fetch=oldFetch;if(oldKey===undefined)delete process.env.OPENAI_API_KEY;else process.env.OPENAI_API_KEY=oldKey;}
   assert.equal((await call('delete',{method:'POST',token,body:{id}})).status,200);
