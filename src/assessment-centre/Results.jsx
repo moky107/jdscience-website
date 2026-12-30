@@ -23,11 +23,11 @@ const fmt = n => (n == null ? '–' : Number.isInteger(Number(n)) ? String(n) : 
 
 function AnswerReview({ question, answer, onSaved, scanned=false }) {
   const [unlocked, setUnlocked] = useState(false);
-  const [mark, setMark] = useState(answer ? String(markOf(answer)) : '0');
+  const [mark, setMark] = useState(scanned&&answer?.suggested_mark==null&&answer?.final_mark==null?'':answer ? String(markOf(answer)) : '0');
   const [note, setNote] = useState(answer?.teacher_note || '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  useEffect(() => { setMark(answer ? String(markOf(answer)) : '0'); setNote(answer?.teacher_note || ''); setUnlocked(false); setError(''); }, [answer?.id, answer?.final_mark, answer?.suggested_mark, answer?.teacher_note]);
+  useEffect(() => { setMark(scanned&&answer?.suggested_mark==null&&answer?.final_mark==null?'':answer ? String(markOf(answer)) : '0'); setNote(answer?.teacher_note || ''); setUnlocked(false); setError(''); }, [answer?.id, answer?.final_mark, answer?.suggested_mark, answer?.teacher_note]);
   if (!answer) return <div className="acc-review acc-muted">No answer recorded yet.</div>;
   const {text,items}=unpack(answer.student_answer);
   const locked = answer.flag_status !== 'amber' && !answer.teacher_reviewed && !unlocked;
@@ -48,7 +48,7 @@ function AnswerReview({ question, answer, onSaved, scanned=false }) {
       </div>
       {question.prompt && <p className="acc-stem">{question.prompt}</p>}
       <div className="acc-review-cols">
-        <div><small className="acc-eyebrow">{scanned?'AI-transcribed response':'Learner’s answer'}</small><blockquote>{[text,...items.filter(a=>!a.s).map(a=>'Page '+a.p+': '+(a.d?'Drawing':a.t))].filter(Boolean).filter((t,i,l)=>l.indexOf(t)===i).join('\n') || (!items.some(a=>a.s)&&<i className="acc-muted">No answer</i>)}</blockquote><SketchImage items={items}/></div>
+        <div><small className="acc-eyebrow">{scanned?'AI-transcribed response':'Learner’s answer'}</small><blockquote>{[text,...items.filter(a=>!a.s).map(a=>'Page '+a.p+': '+(a.d?'Drawing':a.t))].filter(Boolean).filter((t,i,l)=>l.indexOf(t)===i).join('\n') || (!items.some(a=>a.s)&&<i className="acc-muted">{scanned?'No transcription available; check original scan.':'No answer'}</i>)}</blockquote><SketchImage items={items}/></div>
         <div><small className="acc-eyebrow">Mark scheme</small><blockquote className="acc-scheme">{question.expected_answer || <i className="acc-muted">No expected answer entered</i>}</blockquote></div>
       </div>
       {ai ? <div className="acc-card acc-ai-evidence">
@@ -102,7 +102,7 @@ function LearnerReport({ data, submission, onSaved, onClose, onStep, refresh }) 
   const id=data.assessment.id;
   async function suggest(){
     const online=!data.assessment.mark_scheme_name;
-    if(!window.confirm(online?'No official scheme is uploaded. Allow the AI to research the teacher-entered question text online, then mark this learner against the cited draft criteria? All marks require teacher review. Student answers are not sent to the web search step.':(scanned?'Send the scanned script, original paper and scheme to OpenAI':'Send the paper, scheme and this learner’s answers to OpenAI') + (data.markingGateway ? ' via Vercel AI Gateway' : '') + ' for marking? Confirm that you have permission. Remove unnecessary identifying information from scanned scripts where possible. Clear marks will be saved automatically; uncertain marks will be flagged amber for review.'))return;
+    if(!window.confirm(online?'No official scheme is uploaded. Allow the AI to research the teacher-entered question text online, then mark this learner against the cited draft criteria? All marks require teacher review. Student answers are not sent to the web search step.':(scanned?'Send the scanned script, original paper and scheme to OpenAI':'Send the paper, scheme and this learner’s answers to OpenAI') + (data.markingGateway ? ' via Vercel AI Gateway' : '') + ' for marking? Confirm that you have permission. Remove unnecessary identifying information from scanned scripts where possible. Clear marks will be saved automatically; uncertain marks will be flagged amber for review.'+(scanned?' Two independent models will check the marks.':'')+''))return;
     setWorking(true); setError('');
     try {
       // One request per batch. Earlier successful marks remain saved even if a later batch fails.
@@ -159,7 +159,7 @@ function LearnerReport({ data, submission, onSaved, onClose, onStep, refresh }) 
       </section>}
       {paper && <div className="acc-paper" style={{height:'75vh'}}><Paper url={paper} questions={data.questions}
         answers={Object.fromEntries(submission.answers.map(a=>[a.question_id,a.student_answer]))}/></div>}
-      {flagged > 0 && <Notice tone="warn"><TriangleAlert size={15} /> {flagged} answer{flagged === 1 ? '' : 's'} flagged amber need{flagged === 1 ? 's' : ''} your decision. The total includes the suggested marks until you decide.</Notice>}
+      {flagged > 0 && <Notice tone="warn"><TriangleAlert size={15} /> {flagged} answer{flagged === 1 ? '' : 's'} flagged amber need{flagged === 1 ? 's' : ''} your decision. {scanned?'The final grade and class analysis exclude this paper until all uncertain marks are reviewed.':'The total includes the suggested marks until you decide.'}</Notice>}
       {submission.status === 'in_progress' && <Notice>This learner has not submitted yet.</Notice>}
       {submission.status!=='in_progress'&&<DevelopmentFeedback summary={developmentSummary(data.questions,submission.answers)} studentName={submission.student_name} teacher/>}
       {submission.status!=='in_progress' && data.questions.map(q => (
@@ -175,7 +175,7 @@ function toCsv(data) {
   const rows = data.submissions.map(s => {
     const by = new Map(s.answers.map(a => [a.question_id, a]));
     return [s.student_name, STATUS[s.status], s.submitted_at ? new Date(s.submitted_at).toLocaleString('en-GB') : '', s.total_mark, data.assessment.total_marks, s.percentage, s.grade, s.status==='in_progress'?'Not submitted':s.flagged_count||['pending','processing','failed'].includes(s.auto_mark_status)?'Provisional':'Assessment grade', s.auto_mark_status||'', s.flagged_count,
-      ...data.questions.map(q => (by.get(q.id) ? markOf(by.get(q.id)) : ''))];
+      ...data.questions.map(q => {const answer=by.get(q.id);return answer&&(answer.teacher_reviewed||answer.suggested_mark!=null)&&!(s.work_key?.startsWith('assessments/scans/')&&needsReview(answer))?markOf(answer):'';})];
   });
   return [head, ...rows].map(r => r.map(esc).join(',')).join('\r\n');
 }
@@ -256,7 +256,7 @@ export default function Results({ id }) {
       <Link to="/assessment-centre" className="acc-back"><ArrowLeft size={16}/>My assessments</Link>
       <div className="acc-card">
         <h1>{a.title}</h1>
-        <p className="acc-muted">{stats.submitted} submitted · {data.submissions.length} students · {fmt(a.total_marks)} marks</p>
+        <p className="acc-muted">{stats.submitted} submitted · {data.submissions.length} students · {fmt(a.total_marks)} marks{stats.pending_scans>0?' · '+stats.pending_scans+' scanned paper(s) awaiting final marks':''}</p>
         <div className="acc-actions"><button onClick={load} disabled={!!bulkMarking}><RefreshCw size={15}/>Refresh</button><button onClick={download} disabled={!data.submissions.length}><Download size={15}/>Download results</button>
           {data.markingKeyConfigured&&a.mark_scheme_url&&unmarked.length>0&&<button className="primary" disabled={!!bulkMarking} onClick={markClass}>{bulkMarking||'Mark submitted papers ('+unmarked.length+')'}</button>}
           {a.results_release!=='immediately'&&(a.results_released?<button onClick={()=>release(false)}>Withdraw results</button>:<button className="primary" onClick={()=>release(true)}><Send size={15}/>Release results</button>)}
@@ -269,13 +269,13 @@ export default function Results({ id }) {
         </div></details>
       </div>
       <Notice tone="error">{error}</Notice>
-      <ScannedScriptUpload assessment={a} refresh={load} disabled={!!bulkMarking||!data.markingKeyConfigured} onSelect={setSelected}/>
+      <ScannedScriptUpload assessment={a} refresh={load} disabled={!!bulkMarking} markingAvailable={data.markingKeyConfigured} onSelect={setSelected}/>
       <div className="acc-card">
         <div className="acc-line"><h2>Student results</h2><label className="acc-check"><input type="checkbox" checked={onlyFlagged} onChange={e=>setOnlyFlagged(e.target.checked)}/>Needs review only</label></div>
         {!submissions.length?<p className="acc-muted">{onlyFlagged?'No students awaiting review.':'No students have joined yet.'}</p>:
           <div className="acc-student-list">{submissions.map(s=><div className="acc-student-row" key={s.id}>
             <div><strong>{s.student_name}</strong>{s.work_key?.startsWith('assessments/scans/')&&<small>Scanned paper</small>}{s.status==='in_progress'?<small>In progress</small>:s.flagged_count>0?<small className="acc-flag-note"><TriangleAlert size={13}/>{s.flagged_count} to review · provisional</small>:null}</div>
-            <div className="acc-student-score"><strong>{s.status==='in_progress'?'—':`${fmt(s.total_mark)} / ${fmt(a.total_marks)}`}</strong>{s.status!=='in_progress'&&<small>{fmt(s.percentage)}% · {['pending','processing'].includes(s.auto_mark_status)?'Marking in progress':(s.grade?'Grade '+s.grade+(s.flagged_count||s.auto_mark_status==='failed'?' (provisional)':''):'Grade pending')}</small>}</div>
+            <div className="acc-student-score"><strong>{s.status==='in_progress'?'—':`${fmt(s.total_mark)} / ${fmt(a.total_marks)}`}</strong>{s.status!=='in_progress'&&<small>{s.percentage==null?'Score pending':fmt(s.percentage)+'%'} · {['pending','processing'].includes(s.auto_mark_status)?'Marking in progress':(s.grade?'Grade '+s.grade+(s.flagged_count||s.auto_mark_status==='failed'?' (provisional)':''):'Grade pending')}</small>}</div>
             <button disabled={!!bulkMarking} onClick={()=>{setSelected(s.id);scrollTo(0,0)}}>Detailed results</button>
           </div>)}</div>}
       </div>

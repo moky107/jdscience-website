@@ -8,7 +8,7 @@ import {
 } from './assessmentCentreStore.js';
 import {
   ASSESSMENT_TYPES, RELEASE_OPTIONS, QUESTION_TYPES, ACCEPTED_EXTENSIONS, accessCode, normaliseCode, markAnswer,
-  summarise, defaultBoundaries, availability, deadlineFor, resultsVisible, markOf, aiMarkPatch, aiMarkDetails, learnerFeedback, developmentSummary,
+  summarise, defaultBoundaries, availability, deadlineFor, resultsVisible, markOf, needsReview, aiMarkPatch, aiMarkDetails, learnerFeedback, developmentSummary,
 } from '../../src/assessment-centre/marking.js';
 
 const GRACE_MS = 90_000; // allowance for slow connections when time runs out
@@ -105,6 +105,11 @@ async function recompute(store, assessment, questions, submission) {
   const answers = await store.db.select('submission_answers', { submission_id: submission.id });
   const s = summarise(questions, answers, boundariesOf(assessment));
   const patch = submission.status === 'in_progress' ? { flagged_count: s.flagged } : { total_mark: s.total, percentage: s.percentage, grade: s.grade, flagged_count: s.flagged };
+  if(isScanned(submission)){
+    const ready=questions.every(q=>answers.some(a=>a.question_id===q.id&&(a.teacher_reviewed?a.final_mark!=null:a.suggested_mark!=null&&!needsReview(a))));
+    if(!ready)Object.assign(patch,{total_mark:null,percentage:null,grade:null});
+    else patch.auto_mark_status='done';
+  }
   const [row] = await store.db.update('submissions', { id: submission.id }, patch);
   return { submission: row || { ...submission, ...patch }, answers, summary: s };
 }
@@ -426,6 +431,7 @@ async function createScannedSubmission({store,teacher,body}){
   const assessment=await owned(store,teacher,body.id);
   if(assessment.type==='assignment'||!assessment.paper_url||!assessment.mark_scheme_url)
     fail('Create a question-based assessment with its original paper and marking scheme first.');
+  if(assessment.status==='archived')fail('Restore the assessment before uploading scripts.',409);
   if(body.consent!==true)fail('Confirm that you have permission to upload and process this scanned script.');
   const name=text(body.student_name,120,'learner name',true),key=String(body.key||'');
   if(!scanKeyFor(teacher).test(key))fail('Please upload the scanned script again.');
@@ -439,7 +445,7 @@ async function createScannedSubmission({store,teacher,body}){
   try{
     [submission]=await store.db.insert('submissions',{
       assessment_id:assessment.id,student_name:name,work_key:key,status:'submitted',
-      submitted_at:new Date().toISOString(),started_at:new Date().toISOString(),agreed_terms:false,
+      submitted_at:new Date().toISOString(),started_at:new Date().toISOString(),agreed_terms:false,agreed_at:new Date().toISOString(),
       access_token_hash:sha256(randomBytes(32).toString('hex')),auto_mark_status:'pending',
       total_mark:null,percentage:null,grade:null,flagged_count:questions.length
     });
@@ -538,11 +544,11 @@ async function gradeQuestionSubmission({store,assessment,submission,questions,pr
   });
   if(!waiting.length){await recompute(store,assessment,questions,submission);return {suggestions:[],remaining:false};}
   const batch=waiting.slice(0,MARK_BATCH);
-  const {grade,researchCriteria}=await import('./schemeGrader.js');
+  const {grade,gradeScanned,researchCriteria}=await import('./schemeGrader.js');
   const reference=assessment.mark_scheme_url?null:await researchCriteria({questions:batch,...provider});
   const paper=await read('paper'),scheme=assessment.mark_scheme_url?await read('mark_scheme'):null,scan=await readScanned(store,submission);
   if(scan&&paper.bytes.length+(scheme?.bytes.length||0)+scan.bytes.length>32_000_000)fail('The combined paper, scheme and scan exceed 32 MB. Compress the scan and try again.',413);
-  const suggestions=await grade({paper,scheme,scan,reference,questions:batch,answers,timeout,...provider});
+  const suggestions=await (scan?gradeScanned:grade)({paper,scheme,scan,reference,questions:batch,answers,timeout,...provider});
   const byQuestion=new Map(batch.map(q=>[q.id,q]));
   const changes=[];
   for(const suggestion of suggestions){
@@ -595,9 +601,12 @@ async function results({ store, teacher, query, req }) {
   const answers = await store.db.select('submission_answers', {}, { in: ['submission_id', subs.map(s => s.id)] });
   const done = subs.filter(s => s.status !== 'in_progress');
   const doneIds = new Set(done.map(s => s.id));
+  // Do not turn not-yet-marked scripts into zero attainment in reports.
+  const pendingScanIds=new Set(done.filter(s=>isScanned(s)&&(s.percentage==null||s.flagged_count>0||s.auto_mark_status!=='done')).map(s=>s.id));
   const breakdown = questions.map(q => {
     const qa = answers.filter(a => a.question_id === q.id && doneIds.has(a.submission_id));
-    const avg = qa.length ? qa.reduce((n, a) => n + Number(markOf(a)), 0) / qa.length : null;
+    const assessed=qa.filter(a=>!pendingScanIds.has(a.submission_id));
+    const avg = assessed.length ? assessed.reduce((n, a) => n + Number(markOf(a)), 0) / assessed.length : null;
     return {
       question_id: q.id, question_number: q.question_number, marks_available: q.marks_available,
       average: avg == null ? null : Math.round(avg * 100) / 100,
@@ -606,7 +615,7 @@ async function results({ store, teacher, query, req }) {
       red: qa.filter(a => a.flag_status === 'red').length, awaiting: qa.filter(a => a.flag_status === 'amber' && !a.teacher_reviewed).length,
     };
   });
-  const pct = done.map(s => Number(s.percentage) || 0);
+  const pct = done.filter(s=>!pendingScanIds.has(s.id)).map(s => Number(s.percentage) || 0);
   return {
     assessment: { ...assessment, availability: availability(assessment), boundaries: boundariesOf(assessment) },
     questions,
@@ -614,7 +623,7 @@ async function results({ store, teacher, query, req }) {
     markingGateway: !!markingProvider(process.env, req)?.gateway,
     submissions: subs.map(s => ({ ...s, answers: answers.filter(a => a.submission_id === s.id) })),
     stats: {
-      started: subs.length, submitted: done.length, in_progress: subs.length - done.length,
+      started: subs.length, submitted: done.length, in_progress: subs.length - done.length,pending_scans:pendingScanIds.size,
       average_percentage: pct.length ? Math.round((pct.reduce((a, b) => a + b, 0) / pct.length) * 10) / 10 : null,
       highest: pct.length ? Math.max(...pct) : null, lowest: pct.length ? Math.min(...pct) : null,
       awaiting_review: done.reduce((n, s) => n + (s.flagged_count || 0), 0),
