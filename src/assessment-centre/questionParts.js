@@ -1,3 +1,5 @@
+import {detectAqaPaperParts} from './aqaPaperParts.js';
+
 // Read labels in document order. Never invent missing Roman numerals or marks.
 const roman = /^(?:i{1,3}|iv|vi{0,3}|ix|x(?:i{1,3})?)$/i;
 const part = /^\s*(?:\(\s*([a-z]{1,5})\s*\)|([a-z]{1,5})[.)](?=\s|$))/i;
@@ -155,6 +157,8 @@ function explicitSchemeRows(pages){
 export function detectPaperParts(pages,schemePages=[]){
   pages=(Array.isArray(pages)?pages:[pages]).map(String);
   schemePages=(Array.isArray(schemePages)?schemePages:schemePages?[schemePages]:[]).map(String).filter(Boolean);
+  const aqa=detectAqaPaperParts(pages,schemePages);
+  if(aqa)return aqa;
   const scheme=explicitSchemeRows(schemePages);
   const expected=new Map(scheme.rows.map(r=>[r.label,r.points]));
   const expectedRoots=[...new Set(scheme.rows.map(r=>r.root))];
