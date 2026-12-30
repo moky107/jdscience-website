@@ -16,18 +16,20 @@ const pad = n => String(n).padStart(2, '0');
 const toLocalInput = ms => { const d = new Date(ms); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`; };
 const blankQuestion = i => ({ question_number: String(i + 1), question_type: 'short', marks_available: 1, expected_answer: '', tolerance: 0 });
 
-function DropZone({ label, required, value, onChange }) {
+function DropZone({ label, required, value, onChange, onBusy }) {
   const [state, setState] = useState({ busy: false, progress: 0, error: '' });
   const [over, setOver] = useState(false);
   const input = useRef(null);
   async function take(file) {
-    if (!file) return;
+    if (!file||state.busy) return;
+    onBusy?.(true);
     setState({ busy: true, progress: 0, error: '' });
     try {
       const uploaded = await uploadFile(file, p => setState(s => ({ ...s, progress: p })));
       onChange(uploaded, file);
       setState({ busy: false, progress: 1, error: '' });
     } catch (error) { setState({ busy: false, progress: 0, error: error.message }); }
+    finally{onBusy?.(false);}
   }
   return (
     <div className="acc-field">
@@ -61,6 +63,10 @@ export default function CreateAssessment({ id }) {
   });
   const [mapping, setMapping] = useState(false);
   const [sourceFile, setSourceFile] = useState(null);
+  const [schemeFile,setSchemeFile]=useState(null);
+  const [paperUploading,setPaperUploading]=useState(false),[schemeUploading,setSchemeUploading]=useState(false);
+  const [extraction,setExtraction]=useState(null),[declaredTotal,setDeclaredTotal]=useState(''),[confirmedParts,setConfirmedParts]=useState(false);
+  const uploadedPdf=!!sourceFile&&/\.pdf$/i.test(sourceFile.name);
   const [pending, setPending] = useState(false);
   const [started, setStarted] = useState(false);
   const [paper, setPaper] = useState(null);
@@ -106,13 +112,15 @@ export default function CreateAssessment({ id }) {
 
   useEffect(() => { if (!boundariesEdited) setBoundaries(formatBoundaries(defaultBoundaries(form.qualification))); }, [form.qualification]);
 
-  const updateQuestion = (i, patch) => setQuestions(qs => qs.map((q, j) => (j === i ? { ...q, ...patch } : q)));
+  const updateQuestion = (i, patch) => {if(uploadedPdf&&('question_number' in patch||'marks_available' in patch||'prompt' in patch||'question_type' in patch))setConfirmedParts(false);setQuestions(qs => qs.map((q, j) => (j === i ? { ...q, ...patch } : q)));};
   const resize = n => {
+    if(uploadedPdf)setConfirmedParts(false);
     const size = Math.max(1, Math.min(300, Number(n) || 1));
     setQuestions(qs => (size <= qs.length ? qs.slice(0, size) : [...qs, ...Array.from({ length: size - qs.length }, (_, k) => blankQuestion(qs.length + k))]));
     setCount(size);
   };
   const fillFromList = () => {
+    if(uploadedPdf)setConfirmedParts(false);
     const rows = parseAnswerList(paste);
     if (!rows.length) return;
     if (questions.some(q => q.prompt || q.area)) {
@@ -124,14 +132,30 @@ export default function CreateAssessment({ id }) {
   };
   const totalMarks = questions.reduce((s, q) => s + (Number(q.marks_available) || 0), 0);
 
+  const validRows=rows=>{const labels=rows.map(q=>String(q.question_number||'').trim().toLowerCase().replace(/\s+/g,''));return rows.length>0&&rows.length<=300&&labels.every(Boolean)&&new Set(labels).size===labels.length&&rows.every(q=>String(q.marks_available??'').trim()!==''&&Number.isFinite(Number(q.marks_available))&&Number(q.marks_available)>0&&Number(q.marks_available)<=100);};
+  const validParts=validRows(questions);
+  const targetTotal=Number(declaredTotal);
+  const totalsMatch=Number.isFinite(targetTotal)&&targetTotal>0&&Math.abs(totalMarks-targetTotal)<1e-6;
+  const paperReady=!uploadedPdf||(!!extraction&&validParts&&totalsMatch&&confirmedParts&&!pending);
+  function acceptExtraction(detected){
+    const rows=Array.isArray(detected.rows)?detected.rows:[];
+    setExtraction(detected);setQuestions(rows);setCount(rows.length||'');
+    const total=Number(detected.declaredTotal);
+    setDeclaredTotal(Number.isFinite(total)&&total>0?String(total):'');
+    const marks=rows.reduce((n,q)=>n+(Number(q.marks_available)||0),0);
+    setConfirmedParts(!detected.uncertain&&validRows(rows)&&total>0&&Math.abs(marks-total)<1e-6);
+  }
+
   async function submit(e) {
     e.preventDefault();
     if (!id && form.type === 'worksheet') return;
     setError('');
     if(assignment && (![paper,scheme].every(f=>/\.(pdf|docx)$/i.test(f?.name)) || !instructions.trim()))return setError('Enter instructions and upload both the brief and criteria as PDF or DOCX.');
-    if (!assignment && pending) return setError('Review the answer booklet draft in section 3 first.');
+    if(paperUploading||schemeUploading)return setError('Wait for the file upload to finish.');
+    if (!assignment && pending) return setError('Review the question paper draft first.');
+    if(!assignment&&!paperReady)return setError('Review every labelled part and mark allocation and confirm the original paper total before publishing.');
     if (!id && !paper) return setError('Please upload the question paper.');
-    if (!assignment && !started && !confirm(`Publish ${questions.length} question parts worth ${totalMarks} marks? Confirm every part of the original paper has a matching answer box.`)) return;
+    if (!assignment && !started && !uploadedPdf && !confirm(`Publish ${questions.length} question parts worth ${totalMarks} marks? Confirm every part of the original paper has a matching answer box.`)) return;
     const startMs = Date.parse(form.start), endMs = Date.parse(form.end);
     if (!(endMs > startMs)) return setError('The finish time must be after the start time.');
     const parsedBoundaries = parseBoundaries(boundaries);
@@ -160,6 +184,52 @@ export default function CreateAssessment({ id }) {
     } catch (err) { setError(err.message); }
     setBusy(false);
   }
+
+  const questionEditor=(<>            <div className="acc-inline">
+              <label>Number of answer boxes<input disabled={started} type="number" min={1} max={300} value={count} onChange={e => setCount(e.target.value)} onBlur={e => resize(e.target.value)} /></label>
+              <button type="button" disabled={started} onClick={() => resize(count)}>Update</button>
+              <span className="acc-total">{questions.length} questions · {totalMarks} marks</span>
+            </div>
+            <details className="acc-paste">
+              <summary><Wand2 size={15} /> Quick fill: paste a list of answers</summary>
+              <textarea value={paste} onChange={e => setPaste(e.target.value)} rows={5} placeholder={'1 B\n2 9.8 ± 0.1\n3 chlorophyll; light/sunlight [2]\n4a mitochondria'} />
+              <button type="button" onClick={fillFromList} disabled={started || !paste.trim()}>Fill questions</button>
+            </details>
+            {!started && /\.pdf$/i.test(paper?.name || '') && <>
+              <button type="button" disabled={pending} onClick={() => setMapping(!mapping)}>{mapping ? 'Close PDF layout' : 'Place answer boxes on PDF'}</button>
+              {mapping && <PaperFields source={sourceFile} id={id} questions={questions} place={(i,area) => updateQuestion(i,{area:area?{...area,...(questions[i].area?.source_pages?{source_pages:questions[i].area.source_pages}:{})}:questions[i].area?.source_pages?{source_pages:questions[i].area.source_pages}:null})} />}
+            </>}
+            <div className="acc-questions">
+              {questions.map((q, i) => (
+                <div className="acc-question-row" key={q.id || i}>
+                  <label className="acc-qnum">Question<input required disabled={started} value={q.question_number} maxLength={20} onChange={e => updateQuestion(i, { question_number: e.target.value })} aria-label={`Question ${i + 1} number`} /></label>
+                  <label>Type<select disabled={started} value={q.question_type} onChange={e => updateQuestion(i, { question_type: e.target.value })}>{QUESTION_TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
+                  <label className="acc-marks">Marks<input type="number" min={0} max={100} step="0.5" required value={q.marks_available} onChange={e => updateQuestion(i, { marks_available: e.target.value })} /></label>
+                  <label className="acc-expected">Expected answer
+                    {q.question_type === 'extended'
+                      ? <textarea rows={2} value={q.expected_answer} onChange={e => updateQuestion(i, { expected_answer: e.target.value })} />
+                      : <input value={q.expected_answer} onChange={e => updateQuestion(i, { expected_answer: e.target.value })} />}
+                  </label>
+                  {q.question_type === 'numerical' && <label className="acc-marks">± tolerance<input type="number" min={0} step="any" value={q.tolerance} onChange={e => updateQuestion(i, { tolerance: e.target.value })} /></label>}
+                  <label className="acc-prompt">Question text shown to learners
+                    <textarea disabled={started} rows={3} maxLength={5000} value={q.prompt || ''} onChange={e => updateQuestion(i, { prompt: e.target.value })} />
+                  </label>
+                  {/\.(pdf|docx)$/i.test(paper?.name||'')&&<div className="acc-prompt"><button type="button" onClick={()=>setVisualIndex(visualIndex===i?null:i)}>{visualIndex===i?'Close source preview':'Preview original question'}{q.area?.source_pages?' · pages '+q.area.source_pages.join('–'):''}</button>
+                    {visualIndex===i&&(/\.pdf$/i.test(paper?.name||'')?<QuestionSource pdf={sourcePdf} question={q} onRange={started?undefined:source_pages=>updateQuestion(i,{area:{...q.area,source_pages}})}/>:<div className="acc-inline-word">{sourceFile||savedPaperUrl?<WordPaper source={sourceFile} url={savedPaperUrl} questions={questions.map(x=>({...x,id:x.id||x.question_number}))} selected={q.id||q.question_number}/>:<p>Loading question paper…</p>}</div>)}
+                  </div>}
+                  {!started && <div className="acc-actions acc-prompt">
+                    <button type="button" disabled={questions.length >= 300} onClick={() => {
+                      const next = [...questions];
+                      next.splice(i + 1, 0, { ...blankQuestion(i+1), question_number: '' });
+                      setQuestions(next); setCount(next.length);if(uploadedPdf)setConfirmedParts(false);
+                    }}>Insert part below</button>
+                    <button type="button" disabled={questions.length === 1} onClick={() => {
+                      setQuestions(questions.filter((_, j) => j !== i)); setCount(questions.length - 1);if(uploadedPdf)setConfirmedParts(false);
+                    }}>Remove part</button>
+                  </div>}
+                </div>
+              ))}
+            </div></>);
 
   if (created) {
     return (
@@ -230,11 +300,11 @@ export default function CreateAssessment({ id }) {
           <div className="acc-card">
             <h2>3. Question paper and mark scheme</h2>
             <div className="acc-grid2">
-              {started ? <p>Original paper · {paper?.name}</p> : <DropZone label="Question paper" required={!id} value={paper} onChange={(value, file) => { setPaper(value); setSourceFile(file || null); setSavedPaperUrl(null); setVisualIndex(null); setMapping(false); setQuestions(rows => rows.map(q => ({ ...q, area: null }))); }} />}
-              <DropZone label="Mark scheme" value={scheme} onChange={value => {setScheme(value); if(!id)setForm(f=>({...f,auto_ai_marking:!!value&&markingAvailable===true}));}} />
+              {started ? <p>Original paper · {paper?.name}</p> : <DropZone label="Question paper" required={!id} value={paper} onBusy={setPaperUploading} onChange={(value, file) => { setPaper(value); setSourceFile(file || null); setSavedPaperUrl(null); setVisualIndex(null); setMapping(false); setExtraction(null);setDeclaredTotal('');setConfirmedParts(false);if(file&&/\.pdf$/i.test(file.name)){setQuestions([]);setCount('');setPending(true);}else setQuestions(rows => rows.map(q => ({ ...q, area: null }))); }} />}
+              <DropZone label="Mark scheme" value={scheme} onBusy={setSchemeUploading} onChange={(value,file) => {setScheme(value);setSchemeFile(file||null);if(uploadedPdf&&(file||schemeFile)){setPending(true);setConfirmedParts(false);} if(!id)setForm(f=>({...f,auto_ai_marking:!!value&&markingAvailable===true}));}} />
             </div>
             {started ? <Notice>Question layout locked: learners have started.</Notice> :
-              <PartImport file={sourceFile} paper={paper} id={id} onPending={setPending} onApply={rows => {
+              <PartImport file={sourceFile} schemeFile={schemeFile} paper={paper} id={id} onPending={setPending} onExtract={acceptExtraction} onApply={rows => {
                 setQuestions(rows); setCount(rows.length);
                 document.getElementById('edit-parts')?.scrollIntoView();
               }} />}
@@ -266,52 +336,16 @@ export default function CreateAssessment({ id }) {
           </div>
 
           <div className="acc-card">
-            <h2 id="edit-parts">6. Edit questions and marking criteria</h2>
-            <div className="acc-inline">
-              <label>Number of answer boxes<input disabled={started} type="number" min={1} max={300} value={count} onChange={e => setCount(e.target.value)} onBlur={e => resize(e.target.value)} /></label>
-              <button type="button" disabled={started} onClick={() => resize(count)}>Update</button>
-              <span className="acc-total">{questions.length} questions · {totalMarks} marks</span>
-            </div>
-            <details className="acc-paste">
-              <summary><Wand2 size={15} /> Quick fill: paste a list of answers</summary>
-              <textarea value={paste} onChange={e => setPaste(e.target.value)} rows={5} placeholder={'1 B\n2 9.8 ± 0.1\n3 chlorophyll; light/sunlight [2]\n4a mitochondria'} />
-              <button type="button" onClick={fillFromList} disabled={started || !paste.trim()}>Fill questions</button>
-            </details>
-            {!started && /\.pdf$/i.test(paper?.name || '') && <>
-              <button type="button" disabled={pending} onClick={() => setMapping(!mapping)}>{mapping ? 'Close PDF layout' : 'Place answer boxes on PDF'}</button>
-              {mapping && <PaperFields source={sourceFile} id={id} questions={questions} place={(i,area) => updateQuestion(i,{area:area?{...area,...(questions[i].area?.source_pages?{source_pages:questions[i].area.source_pages}:{})}:questions[i].area?.source_pages?{source_pages:questions[i].area.source_pages}:null})} />}
-            </>}
-            <div className="acc-questions">
-              {questions.map((q, i) => (
-                <div className="acc-question-row" key={q.id || i}>
-                  <label className="acc-qnum">Question<input required disabled={started} value={q.question_number} maxLength={20} onChange={e => updateQuestion(i, { question_number: e.target.value })} aria-label={`Question ${i + 1} number`} /></label>
-                  <label>Type<select disabled={started} value={q.question_type} onChange={e => updateQuestion(i, { question_type: e.target.value })}>{QUESTION_TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
-                  <label className="acc-marks">Marks<input type="number" min={0} max={100} step="0.5" required value={q.marks_available} onChange={e => updateQuestion(i, { marks_available: e.target.value })} /></label>
-                  <label className="acc-expected">Expected answer
-                    {q.question_type === 'extended'
-                      ? <textarea rows={2} value={q.expected_answer} onChange={e => updateQuestion(i, { expected_answer: e.target.value })} />
-                      : <input value={q.expected_answer} onChange={e => updateQuestion(i, { expected_answer: e.target.value })} />}
-                  </label>
-                  {q.question_type === 'numerical' && <label className="acc-marks">± tolerance<input type="number" min={0} step="any" value={q.tolerance} onChange={e => updateQuestion(i, { tolerance: e.target.value })} /></label>}
-                  <label className="acc-prompt">Question text shown to learners
-                    <textarea disabled={started} rows={3} maxLength={5000} value={q.prompt || ''} onChange={e => updateQuestion(i, { prompt: e.target.value })} />
-                  </label>
-                  {/\.(pdf|docx)$/i.test(paper?.name||'')&&<div className="acc-prompt"><button type="button" onClick={()=>setVisualIndex(visualIndex===i?null:i)}>{visualIndex===i?'Close source preview':'Preview original question'}{q.area?.source_pages?' · pages '+q.area.source_pages.join('–'):''}</button>
-                    {visualIndex===i&&(/\.pdf$/i.test(paper?.name||'')?<QuestionSource pdf={sourcePdf} question={q} onRange={started?undefined:source_pages=>updateQuestion(i,{area:{...q.area,source_pages}})}/>:<div className="acc-inline-word">{sourceFile||savedPaperUrl?<WordPaper source={sourceFile} url={savedPaperUrl} questions={questions.map(x=>({...x,id:x.id||x.question_number}))} selected={q.id||q.question_number}/>:<p>Loading question paper…</p>}</div>)}
-                  </div>}
-                  {!started && <div className="acc-actions acc-prompt">
-                    <button type="button" disabled={questions.length >= 300} onClick={() => {
-                      const next = [...questions];
-                      next.splice(i + 1, 0, { ...blankQuestion(i+1), question_number: '' });
-                      setQuestions(next); setCount(next.length);
-                    }}>Insert part below</button>
-                    <button type="button" disabled={questions.length === 1} onClick={() => {
-                      setQuestions(questions.filter((_, j) => j !== i)); setCount(questions.length - 1);
-                    }}>Remove part</button>
-                  </div>}
-                </div>
-              ))}
-            </div>
+            {uploadedPdf?<section aria-label="Detected question parts">
+              <h2 id="edit-parts">6. Question paper</h2>
+              <p className="acc-total" role="status">{pending?'Reading question paper…':questions.length+' question parts · '+totalMarks+' marks'}{!pending&&confirmedParts&&totalsMatch?' · Confirmed':''}</p>
+              {!pending&&extraction&&<label>Original paper total <input type="number" min={1} max={30000} step="0.5" value={declaredTotal} readOnly={Number(extraction.declaredTotal)>0} onChange={e=>{setDeclaredTotal(e.target.value);setConfirmedParts(false);}}/></label>}
+              {!pending&&extraction&&!paperReady&&<Notice tone="warn">{!totalsMatch?'Detected marks must match the original paper total.':!validParts?'Every part needs a unique label and valid positive mark.':'Review or correct the detected parts before publication.'}</Notice>}
+              {!pending&&<details open={!paperReady}><summary>Review or correct detected questions</summary>{questionEditor}
+                {extraction&&<>{(extraction.issues||[]).map((issue,i)=><p key={i} className="acc-muted">{String(issue)}</p>)}
+                <label className="acc-check"><input type="checkbox" checked={confirmedParts} disabled={!validParts||!totalsMatch} onChange={e=>setConfirmedParts(e.target.checked)}/>I checked each question label, answer box and marks against the original paper.</label></>}
+              </details>}
+            </section>:<><h2 id="edit-parts">6. Edit questions and marking criteria</h2>{questionEditor}</>}
           </div>
 
           <details className="acc-card">
@@ -322,7 +356,7 @@ export default function CreateAssessment({ id }) {
           </>}
           <Notice tone="error">{error}</Notice>
           <div className="acc-submit">
-            <button className="primary acc-big" disabled={busy || (!assignment && pending)}><FileText size={18} />{busy ? 'Saving…' : id ? 'Save changes' : 'Create assessment'}</button>
+            <button className="primary acc-big" disabled={busy || paperUploading || schemeUploading || (!assignment && (pending||!paperReady))}><FileText size={18} />{busy ? 'Saving…' : id ? 'Save changes' : 'Create assessment'}</button>
           </div>
           </>}
         </form>
