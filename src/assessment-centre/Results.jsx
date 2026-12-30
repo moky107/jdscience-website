@@ -1,5 +1,6 @@
 import DevelopmentFeedback from './DevelopmentFeedback.jsx';
 import ResultsPdfButton from './ResultsPdfButton.jsx';
+import AnnotatedWorkButton from './AnnotatedWorkButton.jsx';
 import ScannedScriptUpload from './ScannedScriptUpload.jsx';
 import {IssueResultsAccess} from './LearnerReturn.jsx';
 import {AssignmentResults} from './Assignment.jsx';
@@ -155,6 +156,7 @@ function LearnerReport({ data, submission, onSaved, onClose, onStep, refresh }) 
         <button onClick={() => onStep(1)}>Next<ChevronRight size={16} /></button>
         <button onClick={() => window.print()}><Printer size={16} />Print report</button>
         <ResultsPdfButton data={data} submission={submission} disabled={working}/>
+        {scanned&&<AnnotatedWorkButton data={data} submission={submission} disabled={working}/>}
         <button onClick={onClose}><ArrowLeft size={16}/>Back to student results</button>
       </div>
       <div className="acc-actions no-print">
