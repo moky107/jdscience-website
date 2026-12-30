@@ -32,7 +32,7 @@ const make=async(t,extra={})=>good('markit-create',t,{...base,student_name:'Cand
 const result=(t,id)=>ok('results',{token:t,query:{id}});
 const conf=t=>ok('markit-config',{token:t});
 const list=t=>ok('markit-list',{token:t});
-const aiResponse=results=>({ok:true,json:async()=>({status:'completed',model:'gpt-4.1',usage:{input_tokens:123,output_tokens:45},output:[{content:[{type:'output_text',text:JSON.stringify(results)}]}]})});
+const aiResponse=results=>({ok:true,json:async()=>({status:'completed',model:'gpt-6.1-terra',usage:{input_tokens:123,output_tokens:45},output:[{content:[{type:'output_text',text:JSON.stringify(results)}]}]})});
 function fakeMark(_url,options){
  const payload=JSON.parse(options.body);
  assert.equal(payload.tools,undefined,'No web tool can receive student evidence.');
