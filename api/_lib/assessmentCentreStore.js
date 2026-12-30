@@ -57,6 +57,12 @@ function supabaseTables(client) {
     async insert(table, rows) { return check(await client.from(table).insert(rows).select()); },
     async upsert(table, rows, conflict) { return rows.length ? check(await client.from(table).upsert(rows, { onConflict: conflict }).select()) : []; },
     async update(table, match, patch) { return check(await client.from(table).update(patch).match(match).select()); },
+    async updateMany(table, changes) {
+      // Each change has an optimistic match; never overwrite a teacher's concurrent review.
+      const out=[];
+      for(const {match,patch} of changes)out.push(...check(await client.from(table).update(patch).match(match).select()));
+      return out;
+    },
     async remove(table, match) { check(await client.from(table).delete().match(match)); },
   };
 }
@@ -148,6 +154,18 @@ function documentTables(backend) {
         const hit = rows.filter(r => matches(r, match));
         for (const row of hit) { assertUnique(rows, { ...row, ...patch }, table, row); Object.assign(row, patch); }
         return hit;
+      });
+    },
+    updateMany(table, changes) {
+      // R2 is a versioned JSON document. Persist an entire batch with one conditional write,
+      // rather than a slow read/write round-trip for each answer.
+      if(!changes.length)return Promise.resolve([]);
+      return mutate(doc=>{
+        const rows=tableOf(doc,table),hits=[];
+        for(const {match,patch} of changes) for(const row of rows.filter(r=>matches(r,match))) {
+          assertUnique(rows,{...row,...patch},table,row);Object.assign(row,patch);hits.push(row);
+        }
+        return hits;
       });
     },
     remove(table, match) {
@@ -376,3 +394,4 @@ export async function getStore(env = process.env) {
   return store;
 }
 export const resetStoreCache = () => { cached = null; };
+

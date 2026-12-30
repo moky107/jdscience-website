@@ -1,4 +1,5 @@
 import WordPaper from './WordPaper.jsx';
+import WorksheetGenerator from './WorksheetGenerator.jsx';
 import QuestionSource,{useSourcePdf} from './QuestionSource.jsx';
 import PaperFields from './PaperFields.jsx';
 import PartImport from './PartImport.jsx';
@@ -125,6 +126,7 @@ export default function CreateAssessment({ id }) {
 
   async function submit(e) {
     e.preventDefault();
+    if (!id && form.type === 'worksheet') return;
     setError('');
     if(assignment && (![paper,scheme].every(f=>/\.(pdf|docx)$/i.test(f?.name)) || !instructions.trim()))return setError('Enter instructions and upload both the brief and criteria as PDF or DOCX.');
     if (!assignment && pending) return setError('Review the answer booklet draft in section 3 first.');
@@ -142,7 +144,11 @@ export default function CreateAssessment({ id }) {
     };
     if(assignment)Object.assign(body,{duration_minutes:null,results_release:'teacher',grade_boundaries:null,exam_mode:false,
       questions:[{id:questions[0]?.id,question_number:'1',question_type:'extended',marks_available:0,prompt:instructions}]});
-    if(!assignment&&form.auto_ai_marking){if(!paper||!scheme)return setError('Upload the paper and marking scheme before enabling automatic AI marking.');body.auto_ai_marking=true;body.ai_consent=true;}
+    if(!assignment&&form.auto_ai_marking){
+      if(!paper||!scheme)return setError('Upload the paper and marking scheme before enabling automatic AI marking.');
+      if(!id&&!window.confirm('Allow automatic AI marking of learner responses against the uploaded mark scheme? Confirm that you have permission to process the papers and learner answers without learner names.'))return;
+      body.auto_ai_marking=true;body.ai_consent=true;
+    }
     else if(id&&!assignment)body.auto_ai_marking=false;
     if (paper && !paper.existing) body.paper = paper;
     if (scheme === null && id) body.mark_scheme = null;
@@ -184,13 +190,14 @@ export default function CreateAssessment({ id }) {
             <div className="acc-types" role="radiogroup" aria-label="Type of assessment">
               {ASSESSMENT_TYPES.map(([value, label]) => (
                 <label key={value} className={`acc-type${form.type === value ? ' acc-selected' : ''}`}>
-                  <input type="radio" name="type" disabled={!!id && (assignment || value==="assignment")} value={value} checked={form.type === value} onChange={set('type')} />
+                  <input type="radio" name="type" disabled={!!id && (assignment || value==="assignment" || (value==="worksheet" && form.type!=="worksheet"))} value={value} checked={form.type === value} onChange={set('type')} />
                   <b>{label}</b>
                 </label>
               ))}
             </div>
           </div>
 
+          {!id && form.type === 'worksheet' ? <WorksheetGenerator/> : <>
           <div className="acc-card">
             <h2>2. Details</h2>
             <label>Title <span className="acc-req">*</span><input required maxLength={200} value={form.title} onChange={set('title')} placeholder="e.g. Year 10 Bioenergetics end-of-topic test" /></label>
@@ -224,7 +231,7 @@ export default function CreateAssessment({ id }) {
             <h2>3. Question paper and mark scheme</h2>
             <div className="acc-grid2">
               {started ? <p>Original paper · {paper?.name}</p> : <DropZone label="Question paper" required={!id} value={paper} onChange={(value, file) => { setPaper(value); setSourceFile(file || null); setSavedPaperUrl(null); setVisualIndex(null); setMapping(false); setQuestions(rows => rows.map(q => ({ ...q, area: null }))); }} />}
-              <DropZone label="Mark scheme" value={scheme} onChange={value => setScheme(value)} />
+              <DropZone label="Mark scheme" value={scheme} onChange={value => {setScheme(value); if(!id)setForm(f=>({...f,auto_ai_marking:!!value&&markingAvailable===true}));}} />
             </div>
             {started ? <Notice>Question layout locked: learners have started.</Notice> :
               <PartImport file={sourceFile} paper={paper} id={id} onPending={setPending} onApply={rows => {
@@ -246,7 +253,7 @@ export default function CreateAssessment({ id }) {
 
           <div className="acc-card">
             <h2>5. Marking and results</h2>
-            <label className="acc-check"><input type="checkbox" checked={!!form.auto_ai_marking} disabled={started||markingAvailable!==true||!paper||!scheme} onChange={e=>{if(!e.target.checked||window.confirm('Automatically send the question paper, marking scheme and learner answers (without learner names) to the configured AI marking provider on submission? Confirm you have permission to process the work.'))setForm(f=>({...f,auto_ai_marking:e.target.checked}));}}/>Automatically mark with AI using the uploaded mark scheme</label>
+            <label className="acc-check"><input type="checkbox" checked={!!form.auto_ai_marking} disabled={started||markingAvailable!==true||!paper||!scheme} onChange={e=>{if(!id||!e.target.checked||window.confirm('Confirm permission to send the paper, mark scheme and learner answers without learner names to the configured AI provider.'))setForm(f=>({...f,auto_ai_marking:e.target.checked}));}}/>Automatically mark with AI using the uploaded mark scheme</label>
             {markingAvailable===false&&<Notice tone="warn">AI marking provider unavailable. Automatic answer checks and teacher review remain available.</Notice>}
 
             <div className="acc-radios">
@@ -317,9 +324,11 @@ export default function CreateAssessment({ id }) {
           <div className="acc-submit">
             <button className="primary acc-big" disabled={busy || (!assignment && pending)}><FileText size={18} />{busy ? 'Saving…' : id ? 'Save changes' : 'Create assessment'}</button>
           </div>
+          </>}
         </form>
       )}
     </div>
   );
 }
+
 

@@ -8,7 +8,7 @@ import {
 } from './assessmentCentreStore.js';
 import {
   ASSESSMENT_TYPES, RELEASE_OPTIONS, QUESTION_TYPES, ACCEPTED_EXTENSIONS, accessCode, normaliseCode, markAnswer,
-  summarise, defaultBoundaries, availability, deadlineFor, resultsVisible, markOf, aiMarkPatch, learnerFeedback, developmentSummary,
+  summarise, defaultBoundaries, availability, deadlineFor, resultsVisible, markOf, aiMarkPatch, aiMarkDetails, learnerFeedback, developmentSummary,
 } from '../../src/assessment-centre/marking.js';
 
 const GRACE_MS = 90_000; // allowance for slow connections when time runs out
@@ -37,9 +37,9 @@ const send = (res, status, body) => {
   res.end(JSON.stringify(body));
 };
 
-async function jsonBody(req) {
+async function jsonBody(req, limit = 1_000_000) {
   if (req.body && typeof req.body === 'object' && !Buffer.isBuffer(req.body)) return req.body;
-  const raw = typeof req.body === 'string' ? req.body : (await rawBody(req, 1_000_000)).toString('utf8');
+  const raw = typeof req.body === 'string' ? req.body : (await rawBody(req, limit)).toString('utf8');
   try { return raw ? JSON.parse(raw) : {}; } catch { fail('Invalid request.'); }
 }
 async function rawBody(req, limit) {
@@ -444,27 +444,42 @@ async function suggestMarks({store,teacher,body,req}) {
     await store.db.update('submissions',{id:submission.id},{feedback_draft});
     return {feedback_draft};
   }
-  return gradeQuestionSubmission({store,assessment,submission,questions,provider,read});
+  if(submission.auto_mark_status==='processing'&&Date.now()-Date.parse(submission.auto_mark_started_at)<120000)fail('Automatic marking is already running. Refresh and try again shortly.',409);
+  const result=await gradeQuestionSubmission({store,assessment,submission,questions,provider,read});
+  if(assessment.auto_ai_marking&&!result.remaining)await store.db.update('submissions',{id:submission.id},{auto_mark_status:'done'});
+  return result;
 }
 
+// Limit each AI request and persist each batch before taking the next one. Every
+// question remains in the official paper; scores accumulate across successful batches.
+const MARK_BATCH = 8;
 async function gradeQuestionSubmission({store,assessment,submission,questions,provider,read,timeout}){
   const answers=await store.db.select('submission_answers',{submission_id:submission.id});
+  const byAnswer=new Map(answers.map(a=>[a.question_id,a]));
+  const waiting=questions.filter(q=>{
+    const a=byAnswer.get(q.id);
+    return a && !a.teacher_reviewed && !aiMarkDetails(a);
+  });
+  if(!waiting.length){await recompute(store,assessment,questions,submission);return {suggestions:[],remaining:false};}
+  const batch=waiting.slice(0,MARK_BATCH);
   const {grade,researchCriteria}=await import('./schemeGrader.js');
-  const reference=assessment.mark_scheme_url?null:await researchCriteria({questions,...provider});
-  const suggestions=await grade({paper:await read('paper'),scheme:assessment.mark_scheme_url?await read('mark_scheme'):null,reference,questions,answers,timeout,...provider});
-  const byQuestion=new Map(questions.map(q=>[q.id,q]));
-  for(const suggestion of suggestions) {
-    const answer=answers.find(a=>a.question_id===suggestion.id);
-    if(!answer || answer.teacher_reviewed) continue;
-    // Do not overwrite a teacher decision or a concurrent edit while AI is running.
-    await store.db.update('submission_answers',{id:answer.id,teacher_reviewed:false,updated_at:answer.updated_at},
-      aiMarkPatch(byQuestion.get(suggestion.id),answer,suggestion));
+  const reference=assessment.mark_scheme_url?null:await researchCriteria({questions:batch,...provider});
+  const suggestions=await grade({paper:await read('paper'),scheme:assessment.mark_scheme_url?await read('mark_scheme'):null,reference,questions:batch,answers,timeout,...provider});
+  const byQuestion=new Map(batch.map(q=>[q.id,q]));
+  const changes=[];
+  for(const suggestion of suggestions){
+    const answer=byAnswer.get(suggestion.id);
+    if(!answer||answer.teacher_reviewed)continue;
+    changes.push({match:{id:answer.id,teacher_reviewed:false,updated_at:answer.updated_at},patch:aiMarkPatch(byQuestion.get(suggestion.id),answer,suggestion)});
   }
-  await recompute(store,assessment,questions,submission);
-  return {suggestions};
+  if(changes.length)await store.db.updateMany('submission_answers',changes);
+  const updated=await recompute(store,assessment,questions,submission);
+  const remaining=updated.answers.some(a=>!a.teacher_reviewed&&!aiMarkDetails(a));
+  return {suggestions,remaining};
 }
 
-// Claim once, after durable submission. Failure never loses the marks already saved by the rule-based grader.
+// Claim a batch once, after durable submission. Failure never loses saved answers
+// or previous marks. Teacher-directed retry can resume the unfinished questions.
 async function autoMarkSubmission(store,assessment,questions,submission,req){
   if(!assessment.auto_ai_marking||submission.status==='in_progress'||submission.auto_mark_status!=='pending')return submission;
   const [claimed]=await store.db.update('submissions',{id:submission.id,auto_mark_status:'pending'},{auto_mark_status:'processing',auto_mark_started_at:new Date().toISOString()});
@@ -472,10 +487,11 @@ async function autoMarkSubmission(store,assessment,questions,submission,req){
   try{
     const provider=markingProvider(process.env, req);if(!provider||!assessment.paper_url||!assessment.mark_scheme_url)throw Error('AI provider or marking scheme unavailable');
     async function read(kind){const key=blobKey(assessment[kind+'_url']);const source=store.blobs.open?await store.blobs.open(key):null;if(source&&!source.ok)throw Error('Paper unavailable');return {name:assessment[kind+'_name'],bytes:source?Buffer.from(await source.arrayBuffer()):store.blobs.read(key)};}
-    await gradeQuestionSubmission({store,assessment,submission,questions,provider,read,timeout:35000});
-    await store.db.update('submissions',{id:submission.id,auto_mark_status:'processing'},{auto_mark_status:'done'});
+    const {remaining}=await gradeQuestionSubmission({store,assessment,submission,questions,provider,read,timeout:35000});
+    await store.db.update('submissions',{id:submission.id,auto_mark_status:'processing'},{auto_mark_status:remaining?'pending':'done'});
   }catch(e){
-    // Do not expose provider diagnostics, credentials or learner content in logs or results.
+    // Fixed diagnostic only: never log provider payload, credentials or learner content.
+    console.warn('assessment-centre automatic marking failed',e instanceof StoreError?e.status:'provider-or-storage');
     await store.db.update('submissions',{id:submission.id,auto_mark_status:'processing'},{auto_mark_status:'failed'}).catch(()=>{});
   }
   return (await store.db.select('submissions',{id:submission.id}))[0]||submission;
@@ -620,7 +636,7 @@ async function learnerState(store, assessment, questions, submission) {
     ...(assessment.type==='assignment'?{feedback:submission.released_feedback || null}:{}),
     result: visible && assessment.type!=='assignment' ? {
       total: submission.total_mark, available: assessment.total_marks, percentage: submission.percentage, grade: submission.grade,
-      provisional: (submission.flagged_count || 0) > 0,
+      provisional: (submission.flagged_count || 0) > 0 || ['pending','processing','failed'].includes(submission.auto_mark_status),
       developmental_feedback:developmentSummary(questions,answers),
       marks: Object.fromEntries(answers.map(a => [a.question_id, { mark: a.suggested_mark == null && !a.teacher_reviewed ? null : markOf(a), flag: a.flag_status, reviewed: a.teacher_reviewed, note: learnerFeedback(a) }])),
     } : null,
@@ -713,6 +729,10 @@ async function paper({ store, query }) {
 }
 
 const ACTIONS = {
+  'generate-worksheet': {method:'POST',teacher:true,run:async ({body,req})=>{
+    const {generateWorksheet}=await import('./worksheetGenerator.js');
+    return generateWorksheet(body,markingProvider(process.env,req));
+  }},
   'submit-work': {method:'POST',raw:true,run:submitWork},
   'assignment-review': {method:'POST',teacher:true,run:assignmentReview},
   'suggest-marks': { method: 'POST', teacher: true, run: suggestMarks },
@@ -750,7 +770,7 @@ export default async function assessmentCentre(req, res) {
     if (store.mode === 'unavailable') fail(store.notice, 503);
     const handler = ACTIONS[action] || fail('Unknown action.', 404);
     if (req.method !== handler.method) { res.setHeader('Allow', handler.method); fail('Method not allowed.', 405); }
-    const ctx = { req, res, store, query, body: handler.method === 'POST' && !handler.raw ? await jsonBody(req) : {} };
+    const ctx = { req, res, store, query, body: handler.method === 'POST' && !handler.raw ? await jsonBody(req, action === 'generate-worksheet' ? 3_500_000 : 1_000_000) : {} };
     if (handler.teacher) ctx.teacher = await teacherFrom(req, store);
     const out = await handler.run(ctx);
     if (out !== undefined) send(res, 200, out);
@@ -760,4 +780,5 @@ export default async function assessmentCentre(req, res) {
     if (!res.headersSent) send(res, status, { error: status === 500 ? 'Something went wrong. Please try again.' : error.message });
   }
 }
+
 

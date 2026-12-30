@@ -97,8 +97,13 @@ function LearnerReport({ data, submission, onSaved, onClose, onStep, refresh }) 
     if(!window.confirm(online?'No official scheme is uploaded. Allow the AI to research the teacher-entered question text online, then mark this learner against the cited draft criteria? All marks require teacher review. Student answers are not sent to the web search step.':'Send the paper, scheme and this learner’s answers to OpenAI' + (data.markingGateway ? ' via Vercel AI Gateway' : '') + ' for marking? Confirm that you have permission. Clear marks will be saved automatically; uncertain marks will be flagged amber for review.'))return;
     setWorking(true); setError('');
     try {
-      await call('suggest-marks',{method:'POST',teacher:true,body:{id,submission_id:submission.id,consent:true,online_reference:online}});
-      await refresh();
+      // One request per batch. Earlier successful marks remain saved even if a later batch fails.
+      for(let batch=0;batch<40;batch++){
+        const out=await call('suggest-marks',{method:'POST',teacher:true,body:{id,submission_id:submission.id,consent:true,online_reference:online}});
+        await refresh();
+        if(!out.remaining)break;
+        if(batch===39)throw Error('Marking is not complete. Select Mark with AI to continue.');
+      }
     } catch(e){setError(e.message)}
     finally {setWorking(false)}
   }
@@ -116,7 +121,7 @@ function LearnerReport({ data, submission, onSaved, onClose, onStep, refresh }) 
         <div className="acc-summary">
           <div><b>{fmt(submission.total_mark)} / {fmt(data.assessment.total_marks)}</b><span>Marks</span></div>
           <div><b>{submission.percentage == null ? '–' : `${fmt(submission.percentage)}%`}</b><span>Score</span></div>
-          <div><b>{submission.grade || '–'}</b><span>Grade</span></div>
+          <div><b>{['pending','processing'].includes(submission.auto_mark_status)?'Pending':submission.grade || '–'}</b><span>{flagged||['pending','processing','failed'].includes(submission.auto_mark_status)?'Provisional grade':'Grade'}</span></div>
         </div>
       </div>
       <div className="acc-actions no-print">
@@ -136,6 +141,7 @@ function LearnerReport({ data, submission, onSaved, onClose, onStep, refresh }) 
           <Notice tone="warn">AI marking needs a configured provider and either an uploaded mark scheme or direct online reference support. You can still mark manually.</Notice>)}
       </div>
       <Notice tone="error">{error}</Notice>
+      {submission.auto_mark_status==='failed'&&<Notice tone="warn">AI marking was interrupted. Select Mark with AI to continue from the saved marks.</Notice>}
       {paper && <div className="acc-paper" style={{height:'75vh'}}><Paper url={paper} questions={data.questions}
         answers={Object.fromEntries(submission.answers.map(a=>[a.question_id,a.student_answer]))}/></div>}
       {flagged > 0 && <Notice tone="warn"><TriangleAlert size={15} /> {flagged} answer{flagged === 1 ? '' : 's'} flagged amber need{flagged === 1 ? 's' : ''} your decision. The total includes the suggested marks until you decide.</Notice>}
@@ -150,10 +156,10 @@ function LearnerReport({ data, submission, onSaved, onClose, onStep, refresh }) 
 
 function toCsv(data) {
   const esc = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
-  const head = ['Name', 'Status', 'Submitted', 'Total', 'Available', 'Percentage', 'Grade', 'Awaiting review', ...data.questions.map(q => `Q${q.question_number}`)];
+  const head = ['Name', 'Status', 'Submitted', 'Total', 'Available', 'Percentage', 'Grade', 'Grade status', 'AI marking status', 'Awaiting review', ...data.questions.map(q => `Q${q.question_number}`)];
   const rows = data.submissions.map(s => {
     const by = new Map(s.answers.map(a => [a.question_id, a]));
-    return [s.student_name, STATUS[s.status], s.submitted_at ? new Date(s.submitted_at).toLocaleString('en-GB') : '', s.total_mark, data.assessment.total_marks, s.percentage, s.grade, s.flagged_count,
+    return [s.student_name, STATUS[s.status], s.submitted_at ? new Date(s.submitted_at).toLocaleString('en-GB') : '', s.total_mark, data.assessment.total_marks, s.percentage, s.grade, s.status==='in_progress'?'Not submitted':s.flagged_count||['pending','processing','failed'].includes(s.auto_mark_status)?'Provisional':'Assessment grade', s.auto_mark_status||'', s.flagged_count,
       ...data.questions.map(q => (by.get(q.id) ? markOf(by.get(q.id)) : ''))];
   });
   return [head, ...rows].map(r => r.map(esc).join(',')).join('\r\n');
@@ -166,6 +172,26 @@ export default function Results({ id }) {
   const [selected, setSelected] = useState(null);
   const [onlyFlagged, setOnlyFlagged] = useState(false);
   const [sharing, setSharing] = useState(false);
+  const [bulkMarking,setBulkMarking]=useState('');
+  const unmarked=(data?.submissions||[]).filter(s=>s.status!=='in_progress'&&s.answers.some(a=>!a.teacher_reviewed&&!aiMarkDetails(a)));
+  async function markClass(){
+    if(!window.confirm('Mark '+unmarked.length+' submitted paper(s) with the uploaded scheme? Confirm you have permission to process these learner answers without their names.'))return;
+    setError('');
+    let errors=0;
+    for(let i=0;i<unmarked.length;i++){
+      setBulkMarking('Marking paper '+(i+1)+' of '+unmarked.length+'…');
+      try{
+        for(let batch=0;batch<40;batch++){
+          const out=await call('suggest-marks',{method:'POST',teacher:true,body:{id,submission_id:unmarked[i].id,consent:true}});
+          if(!out.remaining)break;
+          if(batch===39)throw Error('Incomplete marking');
+        }
+      }catch(e){errors++;}
+      await load();
+    }
+    setBulkMarking('');
+    if(errors)setError(errors+' paper(s) could not be completed. Previously saved marks are retained. Select Mark submitted papers again to resume.');
+  }
   const load = () => call('results', { teacher: true, query: { id } }).then(d => { setData(d); setError(''); }).catch(e => setError(e.message));
   useEffect(() => { load(); }, [id]);
 
@@ -215,7 +241,8 @@ export default function Results({ id }) {
       <div className="acc-card">
         <h1>{a.title}</h1>
         <p className="acc-muted">{stats.submitted} submitted · {data.submissions.length} students · {fmt(a.total_marks)} marks</p>
-        <div className="acc-actions"><button onClick={load}><RefreshCw size={15}/>Refresh</button><button onClick={download} disabled={!data.submissions.length}><Download size={15}/>Download results</button>
+        <div className="acc-actions"><button onClick={load} disabled={!!bulkMarking}><RefreshCw size={15}/>Refresh</button><button onClick={download} disabled={!data.submissions.length}><Download size={15}/>Download results</button>
+          {data.markingKeyConfigured&&a.mark_scheme_url&&unmarked.length>0&&<button className="primary" disabled={!!bulkMarking} onClick={markClass}>{bulkMarking||'Mark submitted papers ('+unmarked.length+')'}</button>}
           {a.results_release!=='immediately'&&(a.results_released?<button onClick={()=>release(false)}>Withdraw results</button>:<button className="primary" onClick={()=>release(true)}><Send size={15}/>Release results</button>)}
         </div>
         <details className="acc-extra-actions"><summary>Assessment settings</summary><div className="acc-actions">
@@ -231,12 +258,13 @@ export default function Results({ id }) {
         {!submissions.length?<p className="acc-muted">{onlyFlagged?'No students awaiting review.':'No students have joined yet.'}</p>:
           <div className="acc-student-list">{submissions.map(s=><div className="acc-student-row" key={s.id}>
             <div><strong>{s.student_name}</strong>{s.status==='in_progress'?<small>In progress</small>:s.flagged_count>0?<small className="acc-flag-note"><TriangleAlert size={13}/>{s.flagged_count} to review · provisional</small>:null}</div>
-            <div className="acc-student-score"><strong>{s.status==='in_progress'?'—':`${fmt(s.total_mark)} / ${fmt(a.total_marks)}`}</strong>{s.status!=='in_progress'&&<small>{fmt(s.percentage)}%</small>}</div>
-            <button onClick={()=>{setSelected(s.id);scrollTo(0,0)}}>Detailed results</button>
+            <div className="acc-student-score"><strong>{s.status==='in_progress'?'—':`${fmt(s.total_mark)} / ${fmt(a.total_marks)}`}</strong>{s.status!=='in_progress'&&<small>{fmt(s.percentage)}% · {['pending','processing'].includes(s.auto_mark_status)?'Marking in progress':(s.grade?'Grade '+s.grade+(s.flagged_count||s.auto_mark_status==='failed'?' (provisional)':''):'Grade pending')}</small>}</div>
+            <button disabled={!!bulkMarking} onClick={()=>{setSelected(s.id);scrollTo(0,0)}}>Detailed results</button>
           </div>)}</div>}
       </div>
       {sharing&&<div className="acc-modal" onClick={e=>e.target===e.currentTarget&&setSharing(false)}><div className="acc-modal-body"><h2>{a.title}</h2><SharePanel assessment={a} onClose={()=>setSharing(false)}/></div></div>}
     </div>
   );
 }
+
 
