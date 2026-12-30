@@ -1,11 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { detectParts,questionSourceRanges,sourceRangeFor } from './questionParts.js';
+import { detectParts,detectPaperParts,questionSourceRanges,sourceRangeFor } from './questionParts.js';
 import QuestionSource,{useSourcePdf} from './QuestionSource.jsx';
 import WordPaper from './WordPaper.jsx';
 import { readPaper } from './readPaper.js';
 import { call } from './api.js';
 
-export default function PartImport({ file, paper, id, onApply, onPending }) {
+export default function PartImport({ file, schemeFile, paper, id, onApply, onPending, onExtract }) {
   const [status, setStatus] = useState('');
   const [source, setSource] = useState('');
   const [rows, setRows] = useState([]);
@@ -21,18 +21,31 @@ export default function PartImport({ file, paper, id, onApply, onPending }) {
     setStatus(found.length ? 'Review detected parts.' :
       'No numbered parts detected.');
   }
+  const uploadedPdf=!!file&&/\.pdf$/i.test(file.name);
   useEffect(() => {
     let stale = false;
-    setRows([]); setSource(''); setStatus(''); setPreviewFile(file||null); onPending(false);
+    setRows([]); setSource(''); setStatus(''); setPreviewFile(uploadedPdf?null:file||null); onPending(false);
     setReading(!!file);
     if (file) {
       onPending(true);
-      readPaper(file,{withPages:true}).then(text => { if (!stale) preview(text); }).catch(() => {
+      if(uploadedPdf){
+        (async()=>{
+          try{
+            const pages=await readPaper(file,{withPages:true});
+            let schemePages=null;
+            if(schemeFile)try{const text=await readPaper(schemeFile,{withPages:true});schemePages=Array.isArray(text)?text:[text];}catch{}
+            const detected=detectPaperParts(pages,schemePages);
+            if(!stale){onExtract(detected);setStatus('');}
+          }catch{
+            if(!stale)onExtract({rows:[],declaredTotal:null,uncertain:true,issues:['The question paper could not be read automatically. Enter the labelled parts and total from the original paper.']});
+          }finally{if(!stale){setReading(false);onPending(false);}}
+        })();
+      }else readPaper(file,{withPages:true}).then(text => { if (!stale) preview(text); }).catch(() => {
         if (!stale) { preview(''); }
       }).finally(() => { if (!stale) setReading(false); });
     }
     return () => { stale = true; };
-  }, [file]);
+  }, [file,schemeFile]);
   async function existing() {
     setReading(true); onPending(true);
     try {
@@ -44,6 +57,7 @@ export default function PartImport({ file, paper, id, onApply, onPending }) {
     finally { setReading(false); }
   }
   function clear() { setRows([]); setStatus(''); onPending(false); }
+  if(uploadedPdf)return reading?<p role="status">Reading question paper and marks…</p>:null;
   return <div className="acc-import">
     <h3>Editable answer booklet</h3>
     {paper?.existing && <button type="button" disabled={reading} onClick={existing}>Detect parts from saved paper</button>}
