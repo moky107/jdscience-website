@@ -427,7 +427,10 @@ test('teacher uploads scanned handwritten script, preserves original, marks and 
     assert.equal(marked.body.suggestions[1].mark,null,'An unreadable scan must not receive invented marks');
     assert.equal(models.size,2,'Two distinct models must inspect scan independently');
     const after=(await call('results',{token,query:{id}})).body.submissions.find(s=>s.id===sid);
-    assert.equal(after.auto_mark_status,'done');assert.equal(after.total_mark,null);assert.equal(after.grade,null);assert.equal(after.flagged_count,1);
+    assert.equal(after.auto_mark_status,'done');assert.equal(after.total_mark,null);assert.equal(after.grade,null);assert.equal(after.flagged_count,2);
+    assert.equal(after.answers[0].suggested_mark,1);assert.equal(after.answers[0].flag_status,'amber','Scanned MCQ requires teacher confirmation, even when both models agree.');
+    const mcqReviewed=await call('mark',{method:'POST',token,body:{answer_id:after.answers[0].id,decision:'accept'}});
+    assert.equal(mcqReviewed.status,200);assert.equal(mcqReviewed.body.submission.grade,null,'Illegible Q2 still pending after Q1 review.');
     assert.equal(after.answers[0].student_answer,'B');assert.equal(after.answers[1].student_answer,'[unclear]');
     const override=await call('mark',{method:'POST',token,body:{answer_id:after.answers[1].id,decision:'set',mark:2,note:'Checked the original script.'}});
     assert.equal(override.status,200);
