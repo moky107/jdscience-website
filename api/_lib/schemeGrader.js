@@ -87,7 +87,18 @@ export async function gradeScanned(options){
     const b=second.find(s=>s.id===a.id);
     const same=b&&a.mark!==null&&a.mark===b.mark&&a.confidence==='high'&&b.confidence==='high'&&a.scan_page===b.scan_page&&a.scan_page!=null&&normal(a.transcription)===normal(b.transcription);
     const evidence='Primary (scan page '+(a.scan_page||'unknown')+'): '+a.evidence+'\nIndependent validator (scan page '+(b?.scan_page||'unknown')+'): '+(b?.evidence||'Unavailable');
-    if(same)return {...a,evidence:evidence.slice(0,2000),review_reason:'Independent model validation agreed on the mark and transcription.'};
+    if(same){
+      const question=options.questions.find(q=>q.id===a.id);
+      const combined={...a,evidence:evidence.slice(0,2000)};
+      // Two vision models can both miss small pen marks. An apparent blank is
+      // not safe evidence for a zero, and selected answer boxes need a human check.
+      if(!normal(a.transcription))return {...combined,mark:null,confidence:'low',
+        review_reason:'Both models reported an empty response, but small ticks, faint writing and incomplete scans can be missed. Inspect the original scan and enter the mark manually.',
+        feedback:'Check the original scan before giving feedback.',strength:null,improvement:null,next_step:null,topic:null};
+      if(question?.question_type==='mcq'||a.mark===0)return {...combined,confidence:'medium',
+        review_reason:question?.question_type==='mcq'?'Two models agree on the suggested option mark. Confirm the actual tick, crossed-out choice or other small pen mark against the original scan before accepting.':'Two models suggest zero. Verify the handwriting and all relevant working against the original scan before accepting a zero mark.'};
+      return {...combined,review_reason:'Independent model validation agreed on the mark and transcription.'};
+    }
     return {...a,mark:null,confidence:'low',review_reason:'Independent validation could not confirm the same legible response, page and mark. Check the original scan and award a mark manually.',evidence:evidence.slice(0,2000),feedback:'Check the original scan before giving feedback.',strength:null,improvement:null,next_step:null,topic:null};
   });
 }

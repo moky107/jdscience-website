@@ -25,7 +25,7 @@ export default function ScannedScriptUpload({assessment,refresh,disabled,marking
         setProgress('Reading handwriting and marking…');
         const out=await call('suggest-marks',{method:'POST',teacher:true,body:{id:assessment.id,submission_id:submissionId,consent:true}});
         await refresh();
-        if(!out.remaining){setProgress('Independent AI marking complete. Review the marks and flagged responses.');break;}
+        if(!out.remaining){setProgress('Independent AI marking complete. Check flagged responses, including all multiple-choice and zero-mark suggestions.');break;}
         if(batch===39)throw Error('Marking is incomplete.');
       }
     }catch(e){

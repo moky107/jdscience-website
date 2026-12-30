@@ -29,3 +29,19 @@ test('different scores, transcription or source pages never award an automated m
     assert.match(result[0].review_reason,/Check the original scan/);
   }
 });
+
+test('agreement that a scan is blank never finalises zero, because models may miss a tiny tick',async()=>{
+  const invisibleTick={...base,mark:0,transcription:'',evidence:'Both failed to see B tick',strength:null};
+  const result=await gradeScanned({paper:fakeFile,scheme:fakeFile,scan:fakeFile,questions:[{...question,question_type:'mcq'}],answers:[],key:'test-only',request:async()=>makeResult([invisibleTick])});
+  assert.equal(result[0].mark,null);
+  assert.equal(result[0].confidence,'low');
+  assert.match(result[0].review_reason,/small ticks/);
+});
+test('clear scanned MCQ and zero suggestions still require teacher confirmation',async()=>{
+  for(const [type,response] of [['mcq',base],['short',{...base,mark:0,transcription:'wrong',strength:null}]]){
+    const result=await gradeScanned({paper:fakeFile,scheme:fakeFile,scan:fakeFile,questions:[{...question,question_type:type}],answers:[],key:'test-only',request:async()=>makeResult([response])});
+    assert.equal(result[0].mark,response.mark);
+    assert.equal(result[0].confidence,'medium');
+    assert.match(result[0].review_reason,/before accepting/);
+  }
+});
