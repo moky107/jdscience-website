@@ -269,7 +269,7 @@ function ReleasedPaper({state,token}){
     if(!file)return null;
     const ext=(file.name||'').split('.').pop().toLowerCase();
     return <div className="acc-paper" style={{height:'65vh'}}>
-      {ext==='pdf'?<Paper url={file.url} questions={scanned?[]:questions} answers={scanned?{}:answers} disabled/>:
+      {ext==='pdf'?<Paper url={file.url} questions={scanned?[]:questions} answers={scanned?{}:answers} disabled canDownload={!scanned}/>:
         ext==='docx'?<WordPaper url={file.url} questions={questions}/>:
         ['png','jpg','jpeg','webp','gif'].includes(ext)?<div className="acc-paper-image"><img src={file.url} alt={scanned?'Your submitted work':'Original question paper'} style={{maxWidth:'100%'}}/></div>:
         <p>Open this document in a compatible application using the link above.</p>}
@@ -282,7 +282,7 @@ function ReleasedPaper({state,token}){
       {state.original_work_available&&<button type="button" disabled={busy} onClick={openWork}>{showWork?'Hide submitted work':'View my original submitted work'}</button>}
     </div>
     <Notice tone="error">{error}</Notice>
-    {show&&original&&<><p><a href={original.url} target="_blank" rel="noreferrer">Open question paper in new tab</a></p>{render(original,false)}</>}
+    {show&&original&&<><p><a href={original.url} target="_blank" rel="noreferrer">Open blank question paper in new tab</a></p>{render(original,false)}</>}
     {showWork&&work&&<><p><a href={work.url} target="_blank" rel="noreferrer">Open submitted work in new tab</a></p>{render(work,true)}</>}
     {!assessment.paper_name&&!state.original_work_available&&<p className="acc-muted">No original document was uploaded. The questions and your saved answers are available below.</p>}
   </section>;
