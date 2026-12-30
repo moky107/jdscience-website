@@ -108,12 +108,12 @@ function send(method, url, file, headers, onProgress) {
 const parseError = text => { try { return JSON.parse(text).error; } catch { return ''; } };
 
 /** Uploads straight to private storage when possible, otherwise through the API (up to about 4 MB). */
-export async function uploadFile(file, onProgress) {
+export async function uploadFile(file, onProgress, purpose) {
   if (!ACCEPTED_EXTENSIONS.includes(extensionOf(file.name))) throw new Error('Please choose a PDF, Word document or image (PDF, DOC, DOCX, ODT, RTF, PNG, JPG, WEBP or GIF).');
   if (file.size > 30 * 1024 * 1024) throw new Error('Files must be 30 MB or smaller.');
   if (!file.size) throw new Error('That file is empty.');
   const type = mimeOf(file);
-  const target = await call('upload-url', { method: 'POST', teacher: true, body: { name: file.name, type, size: file.size } });
+  const target = await call('upload-url', { method: 'POST', teacher: true, body: { name: file.name, type, size: file.size, ...(purpose?{purpose}:{}) } });
   if (target.url) {
     try {
       await send('PUT', target.url, file, { 'Content-Type': type }, onProgress);
@@ -124,7 +124,7 @@ export async function uploadFile(file, onProgress) {
   }
   if (file.size > target.maxProxyUpload) throw new Error('This file is larger than 4 MB. Please compress it or save it as a smaller PDF.');
   const token = await teacherToken();
-  const text = await send('POST', `${BASE}?${new URLSearchParams({ action: 'upload', name: file.name, type })}`, file, { Authorization: `Bearer ${token}`, 'Content-Type': 'application/octet-stream' }, onProgress);
+  const text = await send('POST', `${BASE}?${new URLSearchParams({ action: 'upload', name: file.name, type, ...(purpose?{purpose}:{}) })}`, file, { Authorization: `Bearer ${token}`, 'Content-Type': 'application/octet-stream' }, onProgress);
   return { key: JSON.parse(text).key, name: file.name, type };
 }
 
@@ -138,3 +138,4 @@ export const lastLearnerFor = code => localStorage.getItem(`jdAcLast:${code}`);
 
 export const formatDateTime = value => value ? new Date(value).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
 export const formatTime = value => value ? new Date(value).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '';
+
