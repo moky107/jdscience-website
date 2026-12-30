@@ -36,7 +36,7 @@ export default function ScannedScriptUpload({assessment,refresh,disabled,marking
   }
   return <section className="acc-card">
     <div className="acc-line">
-      <div><h2>Handwritten examination scripts</h2><p className="acc-muted">Upload one learner’s completed paper as a PDF or image.</p></div>
+      <div><h2>Handwritten examination scripts</h2></div>
       <button type="button" className="primary" onClick={()=>setOpen(v=>!v)} disabled={disabled||!ready||busy}><Upload size={16}/>{open?'Close upload':'Upload scanned script'}</button>
     </div>
     {!markingAvailable&&<Notice tone="warn">AI marking is unavailable. You can still upload a script and award marks manually.</Notice>}
@@ -44,7 +44,7 @@ export default function ScannedScriptUpload({assessment,refresh,disabled,marking
     {open&&<form onSubmit={submit}>
       <div className="acc-grid2">
         <label>Learner name<input required value={name} maxLength={120} disabled={busy} onChange={e=>setName(e.target.value)} placeholder="Enter learner name"/></label>
-        <label>Completed script<input ref={input} required type="file" disabled={busy} accept=".pdf,.png,.jpg,.jpeg,.webp" onChange={e=>setFile(e.target.files?.[0]||null)}/></label>
+        <label>Completed script (PDF or image)<input ref={input} required type="file" disabled={busy} accept=".pdf,.png,.jpg,.jpeg,.webp" onChange={e=>setFile(e.target.files?.[0]||null)}/></label>
       </div>
       <label className="acc-check"><input type="checkbox" required checked={consent} disabled={busy} onChange={e=>setConsent(e.target.checked)}/>I have permission to store this script{markingAvailable?' and process it with AI':''}. I have removed unnecessary identifying information from the scan where possible.</label>
       <button className="primary" disabled={busy||!name.trim()||!file||!consent||disabled}><FileCheck size={16}/>{busy?'Working…':markingAvailable?'Upload and mark':'Upload for manual review'}</button>

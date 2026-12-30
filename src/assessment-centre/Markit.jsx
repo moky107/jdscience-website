@@ -1,5 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {ArrowLeft,ArrowRight,ClipboardCheck,FileText,Plus,RefreshCw,Trash2,Upload} from 'lucide-react';
+import MarkitUsage from './MarkitUsage.jsx';
 import {Link,Notice,TopBar,useCentre} from './AssessmentCentre.jsx';
 import {call,uploadFile,formatDateTime} from './api.js';
 import {QUALIFICATIONS,EXAM_BOARDS,QUESTION_TYPES} from './marking.js';
@@ -122,35 +123,35 @@ export default function Markit(){
     if(!confirm('Delete this Markit job and all its uploaded learner scripts and marks? This cannot be undone.'))return;
     try{await POST('delete',{id:job.id});await refresh()}catch(e){setError(e.message)}
   }
-  const allowance=entitlement&&(entitlement.plan==='basic'?'Basic · '+(entitlement.remaining==null?'Single-script upload':entitlement.remaining+' of '+(entitlement.total||5)+' free scripts remaining'):'Premium · Up to '+entitlement.maxScripts+' scripts per job (administrator provisioned)');
   const canCreate=!!entitlement&&entitlement.maxScripts>0;
   const openForm=creating&&canCreate;
   const sourceOptions=[['uploaded','I have a marking scheme'],['online','Research online sources for this task'],['teacher','I will provide my own marking criteria']];
   return <main className="assess acc">
     <TopBar><Link to="/assessment-centre">My Assessments</Link></TopBar>
     <Link to="/assessment-centre" className="acc-back"><ArrowLeft size={16}/>My Assessments</Link>
-    <div className="acc-head"><div><small className="acc-eyebrow">Teacher workspace</small><h1>Markit</h1><p className="acc-muted">Mark completed handwritten or printed work without creating an online exam.</p>{allowance&&<p role="status"><b>{allowance}</b></p>}</div>
-      {!creating&&<button type="button" className="primary acc-big" onClick={begin} disabled={!canCreate}><Plus size={18}/>Upload work to mark</button>}
+    <div className="acc-head"><h1>Markit</h1><div className="acc-actions">
+      {!creating&&<button type="button" className="primary acc-big" onClick={begin} disabled={!canCreate}><Plus size={18}/>Upload script</button>}
+      <MarkitUsage entitlement={entitlement}/></div>
     </div>
     <Notice tone="error">{error}</Notice>
-    {entitlement?.plan==='basic'&&<Notice>{canCreate?'Basic accounts can mark one completed script at a time. Premium supports batch upload.':'Your five free scripts have been used. Premium is required to upload and mark more work; your saved results remain available.'}</Notice>}
+    {entitlement?.plan==='basic'&&!canCreate&&<Notice tone="warn">Free marking allowance used. Saved results remain available.</Notice>}
     {openForm&&<div className="acc-form">
       {step==='files'&&<section className="acc-card">
-        <div className="acc-card-head"><i><Upload size={22}/></i><div><h2>1. Upload completed work</h2><span>Use learner references rather than personal details where possible.</span></div></div>
+        <div className="acc-card-head"><i><Upload size={22}/></i><div><h2>1. Upload script</h2><span>Use learner references rather than personal details where possible.</span></div></div>
         <div className="acc-grid2">
           <label>Task or assessment title<input required value={form.title} maxLength={200} onChange={e=>update('title',e.target.value)} placeholder="e.g. GCSE Chemistry revision work" disabled={busy}/></label>
           <label>Subject<input required value={form.subject} maxLength={120} onChange={e=>update('subject',e.target.value)} placeholder="e.g. English, Chemistry, Health and Social Care" disabled={busy}/></label>
           <label>Level or qualification<select value={form.qualification} onChange={e=>update('qualification',e.target.value)} disabled={busy}><option value="">Select level</option>{QUALIFICATIONS.map(q=><option key={q}>{q}</option>)}</select></label>
           <label>Exam board (optional)<select value={form.exam_board} onChange={e=>update('exam_board',e.target.value)} disabled={busy}><option value="">Select if known</option>{EXAM_BOARDS.map(q=><option key={q}>{q}</option>)}</select></label>
         </div>
-        <label>Task description or topic (optional)<textarea rows={3} maxLength={3000} value={form.task_context} onChange={e=>update('task_context',e.target.value)} disabled={busy} placeholder="Describe what learners were asked to do or any assignment criteria. Do not include learner names or responses."/></label>
+        <label>Task description or topic (optional)<textarea rows={3} maxLength={3000} value={form.task_context} onChange={e=>update('task_context',e.target.value)} disabled={busy} placeholder="Optional task description"/></label>
         <label>{entitlement.batchEnabled?'Completed scripts (PDF or photos – up to '+entitlement.maxScripts+')':'Completed script (PDF or photo)'}<input type="file" accept={SCAN_TYPES} multiple={entitlement.batchEnabled} onChange={e=>chooseFiles(e.target.files)} disabled={busy}/></label>
         {scripts.map((r,i)=><div className="acc-student-row" key={i}><div><FileText size={15}/> {fileDescription(r.file)}</div><label>Learner reference {i+1}<input required value={r.student_name} maxLength={120} onChange={e=>editScript(i,e.target.value)} disabled={busy} placeholder="e.g. Candidate 001"/></label><button type="button" aria-label={'Remove script '+(i+1)} disabled={busy} onClick={()=>setScripts(rows=>rows.filter((_,j)=>j!==i))}><Trash2 size={15}/></button></div>)}
-        {scripts.length>1&&<Notice>All scripts in this batch must be responses to the same task and use the same reviewed marking criteria. Confirm each reference matches its file.</Notice>}
+        {scripts.length>1&&<Notice>Confirm each learner reference and use the same task and criteria for every script.</Notice>}
         <label>Original question paper (optional)<input type="file" accept={FILE_TYPES} disabled={busy} onChange={e=>setPaper(e.target.files[0]||null)}/>{paper&&<small>{fileDescription(paper)}</small>}</label>
         <fieldset><legend><b>How should this work be marked?</b></legend>{sourceOptions.map(([value,label])=><label className="acc-check" key={value}><input type="radio" name="markit-source" checked={form.source_mode===value} onChange={()=>{update('source_mode',value);resetDraft()}} disabled={busy}/>{label}</label>)}</fieldset>
         {form.source_mode==='uploaded'&&<label>Marking scheme<input type="file" accept={FILE_TYPES} disabled={busy} onChange={e=>setScheme(e.target.files[0]||null)}/>{scheme&&<small>{fileDescription(scheme)}</small>}</label>}
-        {form.source_mode==='online'&&<Notice>Review the task wording first. Only the confirmed task text, not the learner's completed work, is sent for web research. Online criteria are not an official mark scheme unless you have verified that they are.</Notice>}
+        {form.source_mode==='online'&&<Notice>Only task text is sent for web research. Online criteria require teacher approval.</Notice>}
         <label className="acc-check"><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)} disabled={busy}/> I have permission to upload and process this completed work. Remove identifying details where possible; AI may read the uploaded files to suggest marking criteria and marks.</label>
         <div className="acc-actions">
           <button type="button" className="primary" disabled={busy||!consent||!scripts.length||config.markingAvailable===false} onClick={()=>prepare(true)}>Draft questions and criteria with AI <ArrowRight size={16}/></button>
@@ -160,7 +161,7 @@ export default function Markit(){
       </section>}
       {step==='review'&&<section className="acc-card">
         <div className="acc-card-head"><i><ClipboardCheck size={22}/></i><div><h2>2. Review the marking criteria</h2><span>{form.title} · {scripts.length} completed {scripts.length===1?'script':'scripts'}</span></div></div>
-        <Notice tone="warn">Check every question label, wording and maximum mark against the original task. AI drafts may misread handwriting. No Markit AI mark is final until you review it.</Notice>
+        <Notice tone="warn">Review question wording, marks and criteria. AI drafts may misread handwriting; all marks need teacher approval.</Notice>
         {questions.map((q,i)=><div className="acc-review" key={i}>
           <div className="acc-grid3"><label>Question / criterion label<input value={q.question_number} maxLength={30} onChange={e=>editQuestion(i,'question_number',e.target.value)} disabled={busy}/></label>
             <label>Question type<select value={q.question_type} onChange={e=>editQuestion(i,'question_type',e.target.value)} disabled={busy}>{QUESTION_TYPES.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>
@@ -171,17 +172,17 @@ export default function Markit(){
         </div>)}
         <button type="button" disabled={busy||questions.length>=(form.source_mode==='online'?20:100)} onClick={()=>{setQuestions(rows=>[...rows,{...blankMarkitQuestion(),question_number:String(rows.length+1)}]);invalidateReference()}}><Plus size={15}/>Add question / criterion</button>
         {form.source_mode==='online'&&<section className="acc-card">
-          <h3>Find and review online criteria</h3><p>Only the confirmed question wording and task description are used for research. Do not search student answers or personal information.</p>
+          <h3>Online criteria</h3>
           <label className="acc-check"><input type="checkbox" checked={confirmedText} onChange={e=>setConfirmedText(e.target.checked)} disabled={busy}/> The task text above is correct and contains no learner answers, names or identifiers.</label>
           <button type="button" disabled={busy||!confirmedText} onClick={research}>Research verified sources</button>
           {!!sources.length&&<ul>{sources.map((source,i)=>{const url=typeof source==='string'?source:source.url;return <li key={i}>{typeof url==='string'&&url.startsWith('https://')?<a href={url} target="_blank" rel="noreferrer">{source.title||url}</a>:String(source.title||'Reference')}</li>})}</ul>}
-          {!reference&&<p className="acc-muted">Research is needed before saving with online criteria. Changes to task wording require research again.</p>}
+          {!reference&&<p className="acc-muted">Research required before saving.</p>}
         </section>}
         <label>{form.source_mode==='online'?'Reviewed online criteria':'Overall teacher criteria / extra marking guidance (optional if question-specific criteria are provided)'}<textarea rows={5} value={criteria} maxLength={40000} onChange={e=>{setCriteria(e.target.value);setReviewed(false)}} disabled={busy} placeholder="Any overall criteria that the marker must follow."/></label>
         <h3>Grade method</h3>
         <label className="acc-check"><input type="radio" name="markit-grade" value="marks" checked={form.grade_mode==='marks'} onChange={()=>update('grade_mode','marks')} disabled={busy}/> Marks and percentage using reviewed grade boundaries if supplied</label>
         <label className="acc-check"><input type="radio" name="markit-grade" value="criteria" checked={form.grade_mode==='criteria'} onChange={()=>update('grade_mode','criteria')} disabled={busy}/> Criterion-based assessment (teacher records the final outcome; no automatic percentage grade)</label>
-        {form.grade_mode==='marks'&&<label>Teacher-approved grade boundaries (optional, minimum percentages)<textarea rows={3} value={form.boundaries} onChange={e=>update('boundaries',e.target.value)} disabled={busy} placeholder="e.g. Unclassified: 0, Pass: 40, Merit: 55, Distinction: 70"/><small>Use the actual boundaries for this task and qualification, including an outcome at 0%. Leave blank to record a teacher-approved grade after marking. No invented official boundaries.</small></label>}
+        {form.grade_mode==='marks'&&<label>Teacher-approved grade boundaries (optional, minimum percentages)<textarea rows={3} value={form.boundaries} onChange={e=>update('boundaries',e.target.value)} disabled={busy} placeholder="e.g. Unclassified: 0, Pass: 40, Merit: 55, Distinction: 70"/><small>Use approved boundaries, including 0%. Leave blank for a teacher-entered grade.</small></label>}
         <label className="acc-check"><input type="checkbox" checked={reviewed} onChange={e=>setReviewed(e.target.checked)} disabled={busy}/> I have reviewed the task wording, criteria, available marks or criterion points and grading method for every script in this job.</label>
         <div className="acc-actions"><button type="button" disabled={busy||uncertainCreate} onClick={()=>{resetDraft();setStep('files');scrollTo(0,0)}}><ArrowLeft size={16}/>Back to files (reset criteria)</button>
           <button type="button" className="primary" disabled={busy||!reviewed||uncertainCreate||(form.source_mode==='online'&&!reference)} onClick={saveJob}>Save job and open marking <ArrowRight size={16}/></button>
@@ -191,8 +192,8 @@ export default function Markit(){
       {uncertainCreate&&<Notice tone="warn">Check the jobs below for your saved task before attempting another upload. Previously imported scripts should not be submitted twice.</Notice>}
     </div>}
     <section className="acc-card">
-      <div className="acc-line"><h2>My marking jobs</h2><button type="button" onClick={refresh} disabled={busy}><RefreshCw size={15}/>Refresh</button></div>
-      {jobs===null?<p className="acc-muted">Loading marking jobs…</p>:jobs.length===0?<p className="acc-muted">No external marking jobs yet.</p>:
+      <div className="acc-line"><h2>Marking jobs</h2><button type="button" onClick={refresh} disabled={busy}><RefreshCw size={15}/>Refresh</button></div>
+      {jobs===null?<p className="acc-muted">Loading marking jobs…</p>:jobs.length===0?<p className="acc-muted">No marking jobs yet.</p>:
         <div className="acc-table-wrap"><table className="acc-table"><thead><tr><th>Task</th><th>Level</th><th>Scripts</th><th>Status</th><th>Actions</th></tr></thead><tbody>{jobs.map(job=><tr key={job.id}>
           <td><Link to={'/assessment-centre/markit/results/'+job.id} className="acc-title">{job.title}</Link><small className="acc-muted">{formatDateTime(job.created_at)}</small></td>
           <td>{[job.subject,job.qualification,job.exam_board].filter(Boolean).join(' · ')}</td>

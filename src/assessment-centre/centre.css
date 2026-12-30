@@ -442,3 +442,7 @@ h1 .acc-badge { font-size:13px; margin-left:6px; letter-spacing:0 }
 .acc-lazy-original {min-width:0}
 .acc-lazy-original>.acc-muted {display:block;padding:10px}
 @media(max-width:900px){.acc-sit-panes:has(.acc-continuous-booklet) .acc-paper {position:static;height:60dvh}.acc-question-card {padding:10px;scroll-margin-top:106px}.acc-exam-nav {top:0}}
+
+.acc-usage { font-size: .875rem; color: var(--muted, #5b6473); }
+.acc-usage summary { cursor:pointer; font-weight:600; }
+.acc-usage p { margin:.35rem 0 0; }

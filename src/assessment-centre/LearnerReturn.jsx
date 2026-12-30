@@ -63,12 +63,12 @@ export function LearnerReturn(){
   return <main className="assess acc acc-join"><TopBar><Link to="/assessment-centre/join">Join an assessment</Link></TopBar>
     <form className="acc-card" onSubmit={e=>{e.preventDefault();retrieve(code)}}>
       <div className="acc-card-head"><i className="acc-learner"><KeyRound size={22}/></i><div><h1>View my results</h1></div></div>
-      <p>Enter your private personal results code, not the shared class access code.</p>
+      <p>Use your personal results code, not the class code.</p>
       <label>Same full name (needed when entering a personal code)<input value={name} onChange={e=>setName(e.target.value)} maxLength={120} autoComplete="off"/></label>
       <label>Personal results code or private link<input type="password" autoComplete="off" autoCapitalize="none" spellCheck="false" value={code} onChange={e=>setCode(e.target.value)} autoFocus/></label>
       <label className="acc-check"><input type="checkbox" checked={remember} onChange={e=>setRemember(e.target.checked)}/> Remember access on this personal device (not a shared college computer)</label>
       <Notice tone="error">{error}</Notice>
       <button className="primary acc-wide-btn" disabled={busy||!code.trim()}>{busy?'Checking…':<>View my results <ArrowRight size={16}/></>}</button>
-      <p className="acc-muted">Lost your code? Ask your teacher for a new personal results code. If you are on the device you used before, you can also <Link to="/assessment-centre/join">return using the class access code</Link>.</p>
+      <p className="acc-muted">Lost your code? Ask your teacher for a replacement. On your personal device, you can also <Link to="/assessment-centre/join">return using the class access code</Link>.</p>
     </form></main>;
 }

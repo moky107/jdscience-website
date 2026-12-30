@@ -139,9 +139,9 @@ function Home({ onSignedIn, markitRequested=false }) {
       <section className="ac-hero acc-hero">
         <h2>Assessment Centre</h2>
       </section>
-      {!config.available && <Notice tone="error">{config.notice}</Notice>}
-      {config.available && config.mode !== 'supabase' && <Notice tone="warn">{config.notice}</Notice>}
-      <section className="acc-card"><div className="acc-head"><div><small className="acc-eyebrow">Teachers and lecturers</small><h2>Markit</h2><p className="acc-muted">Upload and mark completed paper-based work, using your marking criteria or reviewed online references.</p></div><Link to="/assessment-centre/markit" className="acc-button primary acc-big"><ClipboardCheck size={18}/>Markit <ArrowRight size={16}/></Link></div>{markitRequested&&<Notice>Sign in or create a teacher account below to open your private Markit workspace.</Notice>}</section>
+      {!config.available && <Notice tone="error">Assessment Centre is temporarily unavailable.</Notice>}
+      {config.available && config.mode === 'preview' && <Notice tone="warn">Test environment. Changes will not carry over to the live site.</Notice>}
+      <section className="acc-card"><div className="acc-head"><div><small className="acc-eyebrow">Teachers and lecturers</small><h2>Markit</h2></div><Link to="/assessment-centre/markit" className="acc-button primary acc-big"><ClipboardCheck size={18}/>Markit <ArrowRight size={16}/></Link></div></section>
       <div className="acc-two">
         <LearnerCodeBox />
         {config.available ? <TeacherAuth onSignedIn={onSignedIn} supabaseAuth={config.auth === 'supabase'} markitRequested={markitRequested} /> : <div className="acc-card"><h2>Teachers and lecturers</h2><p>Teacher sign-in will be available again shortly.</p></div>}
@@ -173,12 +173,11 @@ function Dashboard({ teacher, onSignOut }) {
         <span className="acc-muted">{teacher.name || teacher.email}</span>
         <button className="acc-link-btn" onClick={onSignOut}><LogOut size={16} />Sign out</button>
       </TopBar>
-      {config.mode !== 'supabase' && <Notice tone="warn">{config.notice}</Notice>}
+      {config.mode === 'preview' && <Notice tone="warn">Test environment. Changes will not carry over to the live site.</Notice>}
       <div className="acc-head">
         <div><h1>My Assessments</h1></div>
         <div className="acc-actions"><button className="primary acc-big" onClick={() => go('/assessment-centre/new')}><Plus size={18} />Create assessment</button><button className="primary acc-big" onClick={() => go('/assessment-centre/markit')}><ClipboardCheck size={18}/>Markit</button></div>
       </div>
-      <section className="acc-card"><div className="acc-head"><div><h2>Markit</h2><p className="acc-muted">Mark external completed work without setting an online assessment or generating a learner access code.</p></div></div></section>
       <Notice tone="error">{error}</Notice>
       {items === null && !error && <p className="acc-muted">Loading your assessments…</p>}
       {items?.length === 0 && (

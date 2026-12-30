@@ -106,8 +106,8 @@ export default function WorksheetGenerator(){
       </div>
       {file&&<button type="button" onClick={()=>{setFile(null);fileInput.current.value='';}}>Remove file</button>}
       <label>Teaching notes or transcript<textarea rows={5} maxLength={120000} value={transcript} onChange={e=>setTranscript(e.target.value)} placeholder="Paste the material or video transcript"/></label>
-      {source?<details><summary>Optional: customise level, topic and question count</summary>{options}</details>:<div>
-        <h3>No material? Generate from the UK curriculum</h3>
+      {source?<details><summary>Customise worksheet</summary>{options}</details>:<div>
+        <h3>UK curriculum</h3>
         {options}
       </div>}
       <button className="primary" type="button" disabled={busy||!ready} onClick={generate}><Wand2 size={17}/>{busy?'Generating worksheet and mark scheme…':'Generate worksheet'}</button>
