@@ -363,3 +363,65 @@ test('worksheet generation is teacher-only and supports material, official resea
     assert.equal((await call('generate-worksheet',{method:'POST',token,body:{video:'https://localhost/private',count:3}})).status,400);
   }finally{globalThis.fetch=oldFetch;if(oldKey===undefined)delete process.env.OPENAI_API_KEY;else process.env.OPENAI_API_KEY=oldKey;}
 });
+
+test('teacher uploads scanned handwritten script, preserves original, marks and flags uncertainty',async()=>{
+  const {token}=(await call('signup',{method:'POST',body:{email:'scans@example.test',name:'Scan Teacher',password:'longpassword'}})).body;
+  const other=(await call('signup',{method:'POST',body:{email:'other-scan@example.test',name:'Other Teacher',password:'longpassword'}})).body.token;
+  const original=Buffer.from('%PDF original paper'),criteria=Buffer.from('%PDF official criteria'),scan=Buffer.from('%PDF synthetic scan evidence');
+  const upload=async(name,body,t=token,purpose)=>await call('upload',{method:'POST',token:t,query:{name,type:'application/pdf',...(purpose?{purpose}:{})},raw:body});
+  const paper=(await upload('paper.pdf',original)).body;
+  const scheme=(await upload('scheme.pdf',criteria)).body;
+  const created=await call('create',{method:'POST',token,body:{type:'exam',title:'Handwritten chemistry examination',qualification:'GCSE',results_release:'teacher',start_time:iso(-3600000),end_time:iso(-60000),
+    paper:{key:paper.key,name:'paper.pdf',type:'application/pdf'},mark_scheme:{key:scheme.key,name:'scheme.pdf',type:'application/pdf'},
+    questions:[{question_number:'1',prompt:'Select the particle with positive charge',question_type:'mcq',expected_answer:'B',marks_available:1},{question_number:'2',prompt:'Explain the reaction',question_type:'extended',marks_available:2}]}});
+  assert.equal(created.status,200);
+  const id=created.body.assessment.id;
+  assert.equal((await upload('not-a-scan.docx',Buffer.from('not scan'),token,'scan')).status,400);
+  const u=await upload('learner.pdf',scan,token,'scan');
+  assert.equal(u.status,200);assert.match(u.body.key,/^assessments\/scans\//);
+  const details={id,student_name:'Synthetic Scanned Learner',key:u.body.key,consent:true};
+  assert.equal((await call('create-scanned-submission',{method:'POST',token:other,body:details})).status,404);
+  assert.equal((await call('create-scanned-submission',{method:'POST',token,body:{...details,key:paper.key}})).status,400);
+  assert.equal((await call('create-scanned-submission',{method:'POST',token,body:{...details,consent:false}})).status,400);
+  const accepted=await call('create-scanned-submission',{method:'POST',token,body:details});
+  assert.equal(accepted.status,200,JSON.stringify(accepted.body));
+  const sid=accepted.body.submission_id;
+  assert.equal((await call('create-scanned-submission',{method:'POST',token,body:details})).status,409);
+  const file=await call('scanned-file',{token,query:{id,submission_id:sid}});
+  assert.equal(file.status,200);assert.equal(file.body.ext,'pdf');
+  assert.equal((await call('scanned-file',{token:other,query:{id,submission_id:sid}})).status,404);
+  const blobQuery=Object.fromEntries(new URL(file.body.url,'http://x').searchParams);
+  const img=await call('blob',{query:blobQuery});
+  assert.ok(Buffer.from(img.res.raw).equals(scan));
+  const before=(await call('results',{token,query:{id}})).body.submissions[0];
+  assert.equal(before.auto_mark_status,'pending');assert.equal(before.grade,null);assert.equal(before.answers.length,2);assert.ok(before.answers.every(a=>a.suggested_mark===null));
+  const oldKey=process.env.OPENAI_API_KEY,oldFetch=globalThis.fetch;
+  try {
+    process.env.OPENAI_API_KEY='scan-test-only';
+    globalThis.fetch=async(url,options)=>{
+      assert.equal(url,'https://api.openai.com/v1/responses');
+      assert.ok(options.body.includes(scan.toString('base64')));
+      assert.ok(options.body.includes(criteria.toString('base64')));
+      assert.ok(!options.body.includes('Synthetic Scanned Learner'));
+      const payload=JSON.parse(options.body);
+      assert.ok(payload.text.format.schema.properties.results.items.required.includes('transcription'));
+      const results=[
+        {label:'1',mark:1,transcription:'B',feedback:'Correct selected option.',evidence:'Box B ticked.',confidence:'high',review_reason:'',strength:'You identified the proton.',improvement:null,next_step:null,topic:'Atomic structure'},
+        {label:'2',mark:2,transcription:'[unclear]',feedback:'Check the handwritten response.',evidence:'Illegible response',confidence:'high',review_reason:'',strength:null,improvement:null,next_step:null,topic:'Reactions'}
+      ];
+      return {ok:true,json:async()=>({status:'completed',output:[{content:[{type:'output_text',text:JSON.stringify({results})}]}]})};
+    };
+    const marked=await call('suggest-marks',{method:'POST',token,body:{id,submission_id:sid,consent:true}});
+    assert.equal(marked.status,200,JSON.stringify(marked.body));
+    assert.equal(marked.body.remaining,false);
+    assert.equal(marked.body.suggestions[1].mark,null,'An unreadable scan must not receive invented marks');
+    const after=(await call('results',{token,query:{id}})).body.submissions[0];
+    assert.equal(after.auto_mark_status,'done');assert.equal(after.total_mark,1);assert.equal(after.flagged_count,1);
+    assert.equal(after.answers[0].student_answer,'B');assert.equal(after.answers[1].student_answer,'[unclear]');
+    const override=await call('mark',{method:'POST',token,body:{answer_id:after.answers[1].id,decision:'set',mark:2,note:'Checked the original script.'}});
+    assert.equal(override.status,200);
+    assert.equal(override.body.summary.total,3);assert.equal(override.body.summary.grade,'9');assert.equal(override.body.summary.flagged,0);
+  }finally{globalThis.fetch=oldFetch;if(oldKey===undefined)delete process.env.OPENAI_API_KEY;else process.env.OPENAI_API_KEY=oldKey;}
+  assert.equal((await call('delete',{method:'POST',token,body:{id}})).status,200);
+  assert.notEqual((await call('blob',{query:blobQuery})).status,200,'Deleting the assessment must remove the scan');
+});
