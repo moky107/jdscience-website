@@ -3,13 +3,15 @@ import WorksheetGenerator from './WorksheetGenerator.jsx';
 import QuestionSource,{useSourcePdf} from './QuestionSource.jsx';
 import PaperFields from './PaperFields.jsx';
 import PartImport from './PartImport.jsx';
+import GradeBoundarySelector,{restoredGradePolicy,gradePolicyForSubmit} from './GradeBoundarySelector.jsx';
+import {blankGradePolicy} from './gradeBoundaries.js';
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, CircleCheck, FileText, Trash2, Upload, Wand2 } from 'lucide-react';
 import { call, uploadFile, getConfig } from './api.js';
 import { Link, Notice, SharePanel, TopBar, useCentre } from './AssessmentCentre.jsx';
 import {
   ACCEPTED_FILES, ASSESSMENT_TYPES, EXAM_BOARDS, QUALIFICATIONS, QUESTION_TYPES,
-  defaultBoundaries, formatBoundaries, parseAnswerList, parseBoundaries,
+  parseAnswerList,
 } from './marking.js';
 
 const pad = n => String(n).padStart(2, '0');
@@ -80,8 +82,7 @@ export default function CreateAssessment({ id }) {
   useEffect(()=>{if(visualIndex==null||!paper?.existing||!id||savedPaperUrl)return;let live=true;call('file',{teacher:true,query:{id}}).then(r=>{if(live)setSavedPaperUrl(r.url)}).catch(e=>{if(live)setError(e.message)});return()=>{live=false}},[visualIndex,paper,id,savedPaperUrl]);
   const [count, setCount] = useState(1);
   const [paste, setPaste] = useState('');
-  const [boundaries, setBoundaries] = useState(formatBoundaries(defaultBoundaries('GCSE')));
-  const [boundariesEdited, setBoundariesEdited] = useState(false);
+  const [gradePolicy,setGradePolicy]=useState(blankGradePolicy);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [created, setCreated] = useState(null);
@@ -106,13 +107,11 @@ export default function CreateAssessment({ id }) {
       setScheme(a.mark_scheme_url ? { name: a.mark_scheme_name, existing: true } : null);
       setQuestions(qs.map(({ id: qid, area, prompt, question_number, question_type, marks_available, expected_answer, tolerance }) => ({ id: qid, area, prompt, question_number, question_type, marks_available, expected_answer: expected_answer || '', tolerance })));
       setCount(qs.length);
-      if (a.grade_boundaries?.length) { setBoundaries(formatBoundaries(a.grade_boundaries)); setBoundariesEdited(true); }
-      else setBoundaries(formatBoundaries(defaultBoundaries(a.qualification || '')));
+      setGradePolicy(restoredGradePolicy(a.grade_policy,a));
       setLoading(false);
     }).catch(e => { setError(e.message); setLoading(false); });
   }, [id]);
 
-  useEffect(() => { if (!boundariesEdited) setBoundaries(formatBoundaries(defaultBoundaries(form.qualification))); }, [form.qualification]);
 
   const updateQuestion = (i, patch) => {if(uploadedPdf&&('question_number' in patch||'marks_available' in patch||'prompt' in patch||'question_type' in patch))setConfirmedParts(false);setQuestions(qs => qs.map((q, j) => (j === i ? { ...q, ...patch } : q)));};
   const resize = n => {
@@ -138,6 +137,7 @@ export default function CreateAssessment({ id }) {
     setSourceMode(mode);setPaper(null);setScheme(null);setSourceFile(null);setSchemeFile(null);setPending(false);setExtraction(null);setDeclaredTotal('');setConfirmedParts(false);setMapping(false);setVisualIndex(null);setQuestions([blankQuestion(0)]);setCount(1);setForm(f=>({...f,auto_ai_marking:false}));
   }
   const totalMarks = questions.reduce((s, q) => s + (Number(q.marks_available) || 0), 0);
+  const gradeContext={type:form.type,qualification:form.qualification,subject:form.subject,exam_board:form.exam_board==='Other'?form.board_other:form.exam_board,total_marks:totalMarks};
 
   const validRows=rows=>{const labels=rows.map(q=>String(q.question_number||'').trim().toLowerCase().replace(/\s+/g,''));return rows.length>0&&rows.length<=300&&labels.every(Boolean)&&new Set(labels).size===labels.length&&rows.every(q=>String(q.marks_available??'').trim()!==''&&Number.isFinite(Number(q.marks_available))&&Number(q.marks_available)>0&&Number(q.marks_available)<=100);};
   const validParts=validRows(questions);
@@ -166,13 +166,15 @@ export default function CreateAssessment({ id }) {
     if (!assignment && !started && !uploadedPdf && sourceMode==='upload' && !confirm(`Publish ${questions.length} question parts worth ${totalMarks} marks? Confirm every part of the original paper has a matching answer box.`)) return;
     const startMs = Date.parse(form.start), endMs = Date.parse(form.end);
     if (!(endMs > startMs)) return setError('The finish time must be after the start time.');
-    const parsedBoundaries = parseBoundaries(boundaries);
+    let selectedGradePolicy;
+    try{selectedGradePolicy=assignment?{mode:'none'}:gradePolicyForSubmit(gradePolicy,gradeContext);}
+    catch(e){return setError(e.message);}
     const body = {
       exam_mode: !!form.exam_mode, title: form.title, type: form.type, subject: form.subject, qualification: form.qualification,
       exam_board: form.exam_board === 'Other' ? form.board_other : form.exam_board,
       start_time: new Date(startMs).toISOString(), end_time: new Date(endMs).toISOString(),
       duration_minutes: form.duration === '' ? null : Number(form.duration), results_release: 'teacher',
-      grade_boundaries: parsedBoundaries, questions: questions.map(q => ({ ...q, marks_available: Number(q.marks_available), tolerance: Number(q.tolerance) || 0 })),
+      grade_policy: selectedGradePolicy, grade_boundaries: null, questions: questions.map(q => ({ ...q, marks_available: Number(q.marks_available), tolerance: Number(q.tolerance) || 0 })),
     };
     if(assignment)Object.assign(body,{duration_minutes:null,results_release:'teacher',grade_boundaries:null,exam_mode:false,
       questions:[{id:questions[0]?.id,question_number:'1',question_type:'extended',marks_available:0,prompt:instructions}]});
@@ -355,10 +357,7 @@ export default function CreateAssessment({ id }) {
             </section>:<><h2 id="edit-parts">6. Edit questions and marking criteria</h2>{questionEditor}</>}
           </div>
 
-          <details className="acc-card">
-            <summary>Grade boundaries (optional)</summary>
-            <textarea rows={2} value={boundaries} onChange={e => { setBoundaries(e.target.value); setBoundariesEdited(true); }} />
-          </details>
+          <GradeBoundarySelector value={gradePolicy} onChange={setGradePolicy} assessment={gradeContext}/>
 
           </>}
           <Notice tone="error">{error}</Notice>

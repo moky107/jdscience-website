@@ -440,7 +440,7 @@ export function summarise(questions, answers, boundaries) {
   const total = questions.reduce((s, q) => s + Number(markOf(byQuestion.get(q.id))), 0);
   const percentage = available ? Math.round((total / available) * 1000) / 10 : 0;
   const flagged = (answers || []).filter(needsReview).length;
-  return { total: Math.round(total * 100) / 100, available, percentage, grade: gradeFor(percentage, boundaries), flagged };
+  return { total: Math.round(total * 100) / 100, available, percentage, grade: gradeFor(available ? total / available * 100 : null, boundaries), flagged };
 }
 
 export function availability(assessment, now = Date.now()) {
