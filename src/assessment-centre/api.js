@@ -1,5 +1,6 @@
 import { supabase } from '../supabaseClient.js';
 import { ACCEPTED_EXTENSIONS } from './marking.js';
+import { learnerStorage } from './learnerAccess.js';
 
 const BASE = '/api/assessment-centre';
 const LOCAL_SESSION = 'jdAcTeacher';
@@ -68,8 +69,9 @@ export async function signOut() {
   else await supabase.auth.signOut();
 }
 
-export async function call(action, { method = 'GET', query = {}, body, teacher = false } = {}) {
+export async function call(action, { method = 'GET', query = {}, body, teacher = false, learner = null } = {}) {
   const headers = {};
+  if (learner) headers.Authorization = `Bearer ${learner}`;
   if (teacher) {
     const token = await teacherToken();
     if (!token) throw Object.assign(new Error('Please sign in to continue.'), { status: 401 });
@@ -128,13 +130,14 @@ export async function uploadFile(file, onProgress, purpose) {
   return { key: JSON.parse(text).key, name: file.name, type };
 }
 
-// Learner sessions live in this browser only.
-export const learnerToken = id => localStorage.getItem(`jdAcSit:${id}`);
-export const rememberLearner = (id, token, code) => {
-  localStorage.setItem(`jdAcSit:${id}`, token);
-  localStorage.setItem(`jdAcLast:${code}`, id);
-};
-export const lastLearnerFor = code => localStorage.getItem(`jdAcLast:${code}`);
+// Session-only by default for classroom devices; longer retention requires personal-device opt-in.
+const deviceLearner=()=>learnerStorage(localStorage,sessionStorage);
+export const learnerToken=id=>deviceLearner().token(id);
+export const savedLearnerToken=id=>deviceLearner().savedToken(id);
+export const legacyLearnerToken=id=>deviceLearner().legacyToken(id);
+export const rememberLearner=(id,token,code,persistent=false)=>deviceLearner().remember(id,token,code,persistent);
+export const lastLearnerFor=code=>deviceLearner().lastFor(code);
+export const forgetLearner=id=>deviceLearner().forget(id);
 
 export const formatDateTime = value => value ? new Date(value).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
 export const formatTime = value => value ? new Date(value).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '';

@@ -9,8 +9,10 @@ import {hasWork,pack,unpack} from './response.js';
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowRight, ArrowLeft, CircleCheck, Clock, ExternalLink, FileText, KeyRound, RefreshCw, Save, Send, Timer, TriangleAlert } from 'lucide-react';
 import { Link, Notice, TopBar, useCentre } from './AssessmentCentre.jsx';
-import { call, formatDateTime, formatTime, lastLearnerFor, learnerToken, rememberLearner } from './api.js';
+import { call, formatDateTime, formatTime, lastLearnerFor, learnerToken, savedLearnerToken, legacyLearnerToken, rememberLearner } from './api.js';
 import { normaliseCode, typeLabel } from './marking.js';
+import { ReturnCredentials } from './LearnerReturn.jsx';
+import { parseResultsCode } from './learnerAccess.js';
 
 const fmt = n => (n == null ? '–' : Number.isInteger(Number(n)) ? String(n) : Number(n).toFixed(1));
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -43,11 +45,18 @@ export function Join({ initialCode }) {
   const [info, setInfo] = useState(null);
   const [name, setName] = useState('');
   const [agreed, setAgreed] = useState(false);
+  const [remember,setRemember]=useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-
+  const [returnName,setReturnName]=useState(''),[returnCode,setReturnCode]=useState(''),[returnRemember,setReturnRemember]=useState(false);
+  const [useDifferentCode,setUseDifferentCode]=useState(false),[returnStatus,setReturnStatus]=useState(null),[returnError,setReturnError]=useState(''),[returnBusy,setReturnBusy]=useState(false);
+  const verified=useRef(null),returnRequest=useRef(0);
+  function resetReturn(){
+    returnRequest.current++;verified.current=null;
+    setReturnStatus(null);setReturnError('');setReturnBusy(false);setReturnName('');setReturnCode('');setReturnRemember(false);setUseDifferentCode(false);
+  }
   async function find(value = code) {
-    setBusy(true); setError(''); setInfo(null);
+    setBusy(true); setError(''); setInfo(null);resetReturn();
     try { setInfo(await call('lookup', { query: { code: value } })); }
     catch (e) { setError(e.message); }
     setBusy(false);
@@ -60,7 +69,7 @@ export function Join({ initialCode }) {
     setBusy(true); setError('');
     try {
       const out = await call('join', { method: 'POST', body: { code: info.code, name: name.trim(), agreed: true } });
-      rememberLearner(out.submission_id, out.token, info.code);
+      rememberLearner(out.submission_id, out.token, info.code,remember);
       go(`/assessment-centre/sit/${out.submission_id}`);
     } catch (err) {
       setError(err.message);
@@ -70,10 +79,29 @@ export function Join({ initialCode }) {
   }
 
   const a = info?.assessment;
-  const resumeId = info && lastLearnerFor(info.code);
-  const canResume = resumeId && learnerToken(resumeId);
+  const rememberedId=info&&lastLearnerFor(info.code);
+  const rememberedToken=rememberedId&&savedLearnerToken(rememberedId);
+  const useSaved=!!rememberedToken&&!useDifferentCode;
   const open = info?.availability === 'open';
-
+  async function checkReturn(e,refresh=false){
+    e?.preventDefault();
+    const creds=refresh?verified.current:useSaved?{s:rememberedId,t:rememberedToken}:parseResultsCode(returnCode);
+    if(!creds||!returnName.trim()){setReturnError('Enter the same learner name and your private results code.');return;}
+    const thisRequest=++returnRequest.current;
+    setReturnBusy(true);setReturnError('');
+    try{
+      const out=await call('resume-learner',{method:'POST',body:{s:creds.s,t:creds.t,access_code:info.code,name:returnName.trim()}});
+      if(thisRequest!==returnRequest.current)return;
+      verified.current=creds;
+      rememberLearner(out.submission_id,creds.t,out.access_code,returnRemember||useSaved);
+      setReturnStatus(out.return_status);
+      setReturnCode('');
+    }catch(e){
+      if(thisRequest!==returnRequest.current)return;
+      verified.current=null;setReturnStatus(null);setReturnError(e.status===401?'The name or private code does not match this assessment. Check both or ask your teacher for a replacement.':e.message);
+    }finally{if(thisRequest===returnRequest.current)setReturnBusy(false)}
+  }
+  const RETURN_LABEL={in_progress:'Continue assessment',ready:'View results',awaiting_marking:'Awaiting marking',awaiting_release:'Awaiting release'};
   return (
     <div className="assess acc acc-join">
       <TopBar><Link to="/assessment-centre">Teachers</Link></TopBar>
@@ -85,26 +113,37 @@ export function Join({ initialCode }) {
           </label>
           <Notice tone="error">{error}</Notice>
           <button className="primary acc-wide-btn" disabled={busy || code.length !== 6}>{busy ? 'Checking…' : <>Continue <ArrowRight size={16} /></>}</button>
+          <Link className="acc-button acc-wide-btn" to="/assessment-centre/return">View my results</Link>
         </form>
       ) : (
-        <form className="acc-card" onSubmit={start}>
+        <div className="acc-card">
           <small className="acc-eyebrow">Access code {info.code}</small>
           <h1>{a.title}</h1>
           <AssessmentFacts a={a} />
-          {!open && (
-            <Notice tone="warn">
-              <b>This assessment is not currently available.</b>{' '}
-              {info.availability === 'scheduled' && `It opens on ${formatDateTime(a.start_time)}.`}
-              {info.availability === 'closed' && `It closed on ${formatDateTime(a.end_time)}.`}
-            </Notice>
-          )}
-          {canResume && (
-            <div className="acc-resume">
-              
-              <button type="button" className="primary" onClick={() => go(`/assessment-centre/sit/${resumeId}`)}>Continue where you left off <ArrowRight size={16} /></button>
-            </div>
-          )}
-          {open && <>
+          {!open && <Notice>{info.availability==='scheduled'?'This assessment opens on '+formatDateTime(a.start_time)+'.':'This assessment is closed to new submissions. You can still check your own results below.'}</Notice>}
+          <form className="acc-resume" onSubmit={e=>checkReturn(e)}>
+            <h2>Already started or submitted? Check your results</h2>
+            {!returnStatus&&<>
+              <label>Same full name you used for this assessment<input required value={returnName} onChange={e=>setReturnName(e.target.value)} maxLength={120} autoComplete="off"/></label>
+              {useSaved?<p>Private access is saved on this personal device. <button type="button" onClick={()=>setUseDifferentCode(true)}>Use a different personal code</button></p>:
+                <label>Personal results code or private link<input required type="password" value={returnCode} onChange={e=>setReturnCode(e.target.value)} autoComplete="off" spellCheck="false"/></label>}
+              {!useSaved&&<label className="acc-check"><input type="checkbox" checked={returnRemember} onChange={e=>setReturnRemember(e.target.checked)}/> Remember access on this personal device (not on a shared college device)</label>}
+              <button type="submit" className="primary" disabled={returnBusy||!returnName.trim()||(!useSaved&&!returnCode.trim())}>{returnBusy?'Checking…':'Check my results'}</button>
+              <p className="acc-muted">Use the unique private code you saved when you submitted, not the shared class code. If you have lost it, ask your teacher for a replacement.</p>
+            </>}
+            {returnStatus&&<>
+              <h3>{RETURN_LABEL[returnStatus]}</h3>
+              {returnStatus==='awaiting_marking'&&<p>Your work has been submitted. Your teacher or the marking system is still checking it.</p>}
+              {returnStatus==='awaiting_release'&&<p>Your teacher has not released your results yet.</p>}
+              {['ready','in_progress'].includes(returnStatus)?
+                <button type="button" className="primary" disabled={returnBusy} onClick={()=>go(`/assessment-centre/sit/${verified.current.s}`)}>{RETURN_LABEL[returnStatus]} <ArrowRight size={16}/></button>:
+                <button type="button" disabled={returnBusy} onClick={()=>checkReturn(null,true)}><RefreshCw size={15}/>{returnBusy?'Checking…':'Refresh status'}</button>}
+              <button type="button" onClick={resetReturn}>Not your assessment? Start again</button>
+            </>}
+            <Notice tone="error">{returnError}</Notice>
+          </form>
+          {open&&<form onSubmit={start}>
+            <h2>New assessment attempt</h2>
             <label>Your full name
               <input required minLength={2} maxLength={120} autoComplete="name" value={name} onChange={e => setName(e.target.value)} placeholder="First name and surname" />
             </label>
@@ -113,14 +152,13 @@ export function Join({ initialCode }) {
               <h2>Assessment terms</h2>
               <ul>{(a.type==='assignment'?[TERMS[0],'I will follow the brief and submit my own PDF or DOCX. My teacher may use AI to review my work and will approve feedback before release.']:TERMS).map(t => <li key={t}>{t}</li>)}</ul>
               <label className="acc-check"><input type="checkbox" checked={agreed} onChange={e => setAgreed(e.target.checked)} /> I have read and accept these terms</label>
+              <label className="acc-check"><input type="checkbox" checked={remember} onChange={e=>setRemember(e.target.checked)}/> Remember my private results access on this personal device (leave unticked on shared computers)</label>
             </div>
-          </>}
-          <Notice tone="error">{error}</Notice>
-          <div className="acc-actions">
-            <button type="button" onClick={() => { setInfo(null); setError(''); }}>Use a different code</button>
-            {open && <button className="primary acc-big" disabled={busy || name.trim().length < 2 || !agreed}>{busy ? 'Starting…' : <>Start <ArrowRight size={18} /></>}</button>}
-          </div>
-        </form>
+            <Notice tone="error">{error}</Notice>
+            <button type="submit" className="primary acc-big" disabled={busy || name.trim().length < 2 || !agreed}>{busy ? 'Starting…' : <>Start <ArrowRight size={18} /></>}</button>
+          </form>}
+          <div className="acc-actions"><button type="button" onClick={() => { setInfo(null); setError('');resetReturn(); }}>Use a different code</button></div>
+        </div>
       )}
     </div>
   );
@@ -209,7 +247,62 @@ function AnswerBox({ question, value, onChange, disabled, original }) {
   );
 }
 
-function Finished({ state, onRefresh, refreshing }) {
+function ReleasedPaper({state,token}){
+  const {assessment,submission,questions,answers}=state;
+  const [original,setOriginal]=useState(null),[work,setWork]=useState(null);
+  const [show,setShow]=useState(false),[showWork,setShowWork]=useState(false);
+  const [busy,setBusy]=useState(false),[error,setError]=useState('');
+  async function openPaper(){
+    if(show){setShow(false);return;}
+    setError('');setBusy(true);
+    try{setOriginal(await call('paper',{learner:token,query:{s:submission.id}}));setShow(true);}
+    catch(e){setError(e.message)}finally{setBusy(false)}
+  }
+  async function openWork(){
+    if(showWork){setShowWork(false);return;}
+    setError('');setBusy(true);
+    try{setWork(await call('learner-original-work',{learner:token,query:{s:submission.id}}));setShowWork(true);}
+    catch(e){setError(e.message)}finally{setBusy(false)}
+  }
+  // Render files locally, never give a private signed URL to the external Office viewer.
+  function render(file,scanned){
+    if(!file)return null;
+    const ext=(file.name||'').split('.').pop().toLowerCase();
+    return <div className="acc-paper" style={{height:'65vh'}}>
+      {ext==='pdf'?<Paper url={file.url} questions={scanned?[]:questions} answers={scanned?{}:answers} disabled/>:
+        ext==='docx'?<WordPaper url={file.url} questions={questions}/>:
+        ['png','jpg','jpeg','webp','gif'].includes(ext)?<div className="acc-paper-image"><img src={file.url} alt={scanned?'Your submitted work':'Original question paper'} style={{maxWidth:'100%'}}/></div>:
+        <p>Open this document in a compatible application using the link above.</p>}
+    </div>;
+  }
+  return <section className="acc-card">
+    <h2>Question paper and submitted work</h2>
+    <div className="acc-actions">
+      {assessment.paper_name&&<button type="button" disabled={busy} onClick={openPaper}>{show?'Hide question paper':'View original question paper'}</button>}
+      {state.original_work_available&&<button type="button" disabled={busy} onClick={openWork}>{showWork?'Hide submitted work':'View my original submitted work'}</button>}
+    </div>
+    <Notice tone="error">{error}</Notice>
+    {show&&original&&<><p><a href={original.url} target="_blank" rel="noreferrer">Open question paper in new tab</a></p>{render(original,false)}</>}
+    {showWork&&work&&<><p><a href={work.url} target="_blank" rel="noreferrer">Open submitted work in new tab</a></p>{render(work,true)}</>}
+    {!assessment.paper_name&&!state.original_work_available&&<p className="acc-muted">No original document was uploaded. The questions and your saved answers are available below.</p>}
+  </section>;
+}
+function OwnAnswer({question,value,scanned}){
+  const {text,items}=unpack(value);
+  const selected=question.question_type==='mcq'?choiceOptions(question.prompt).filter(c=>text.toUpperCase().split(/[^A-H]+/).includes(c.letter)):[];
+  const placed=items.filter(a=>!a.s&&a.t?.trim());
+  const drawings=items.some(a=>a.d);
+  return <div>
+    {question.prompt&&<p style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{question.prompt}</p>}
+    <small className="acc-eyebrow">{scanned?'AI-transcribed response (check your original scan)':'Your answer'}</small>
+    <p style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{text||(!placed.length&&!drawings?'No answer recorded.':'')}</p>
+    {selected.length>0&&<ul>{selected.map(c=><li key={c.letter}>{c.letter}{c.text?' · '+c.text:''}</li>)}</ul>}
+    {placed.map((a,i)=><p key={i}>Page {a.p}: {a.t}</p>)}
+    <SketchImage items={items} label="Your saved drawing"/>
+    {items.some(a=>!a.s&&a.d)&&<p className="acc-muted">Your on-paper drawing is visible on the original question paper.</p>}
+  </div>;
+}
+function Finished({ state, token, onRefresh, refreshing }) {
   const { assessment, submission, result, results_message, questions } = state;
   const marks = result?.marks || {};
   const learnerFlag = m => (!m ? 'none' : m.flag === 'amber' && !m.reviewed ? 'amber' : m.flag);
@@ -219,10 +312,11 @@ function Finished({ state, onRefresh, refreshing }) {
       <TopBar />
       <div className="acc-card acc-done">
         <CircleCheck size={44} className="acc-ok" />
-        <h1>Your answers have been submitted</h1>
+        <h1>{state.return_status==='ready'?'Your results are ready':'Your answers have been submitted'}</h1>
         <p><b>{assessment.title}</b></p>
         <p className="acc-muted">Submitted by {submission.student_name} on {formatDateTime(submission.submitted_at)}.</p>
         {submission.status === 'auto_submitted' && <Notice tone="info">The time ran out, so your saved answers were submitted automatically.</Notice>}
+        <ReturnCredentials id={submission.id} token={token}/>
       </div>
       {result ? (
         <>
@@ -231,7 +325,7 @@ function Finished({ state, onRefresh, refreshing }) {
           <div className="acc-summary acc-summary-left">
             <div><b>{fmt(result.total)} / {fmt(result.available)}</b><span>Marks</span></div>
             <div><b>{result.percentage == null ? '–' : `${fmt(result.percentage)}%`}</b><span>Score</span></div>
-            {result.grade && <div><b>{['pending','processing'].includes(submission.auto_mark_status)?'Pending':result.grade}</b><span>{result.provisional?'Provisional grade':'Grade'}</span></div>}
+            <div><b>{result.provisional?'Pending':result.grade||'–'}</b><span>{result.provisional?'Awaiting final grade':'Grade'}</span></div>
           </div>
           {['pending','processing'].includes(submission.auto_mark_status)&&<Notice>AI marking is in progress. Results update automatically as marking finishes.</Notice>}
           {submission.auto_mark_status==='failed'&&<Notice tone="warn">AI marking could not finish. Automatic checks are saved; your teacher can review the remaining answers.</Notice>}
@@ -257,6 +351,18 @@ function Finished({ state, onRefresh, refreshing }) {
           <button type="button" onClick={onRefresh} disabled={refreshing}><RefreshCw size={15}/>{refreshing?'Checking…':'Refresh results and feedback'}</button>
         </div>
         <DevelopmentFeedback summary={result.developmental_feedback} studentName={submission.student_name}/>
+        <ReleasedPaper state={state} token={token}/>
+        <section className="acc-card">
+          <h2>Review your answers and marks</h2>
+          {questions.map(q=>{
+            const m=marks[q.id], flag=learnerFlag(m);
+            return <article className="acc-review" key={q.id}>
+              <div className="acc-review-head"><b>Question {q.question_number}</b><span className="acc-score">{m?.mark==null?'Pending':fmt(m.mark)} / {fmt(q.marks_available)}</span><span className={'acc-flag acc-flag-'+flag}>{m?.reviewed?'Reviewed':flag==='green'&&Number(m?.mark)<Number(q.marks_available)?'Part credit':FLAG_TEXT[flag]||FLAG_TEXT.none}</span></div>
+              <OwnAnswer question={q} value={state.answers[q.id]} scanned={state.scanned}/>
+              {m?.note&&<p><b>Feedback:</b> {m.note}</p>}
+            </article>;
+          })}
+        </section>
         </>
       ) : (
         <div className="acc-card">
@@ -270,10 +376,12 @@ function Finished({ state, onRefresh, refreshing }) {
 }
 
 export function Sit({ id }) {
-  const token = learnerToken(id);
+  const [token,setToken]=useState(()=>learnerToken(id));
+  const locallySaved=savedLearnerToken(id),legacySaved=legacyLearnerToken(id);
+  const [verificationName,setVerificationName]=useState(''),[verifyBusy,setVerifyBusy]=useState(false);
   const draftKey = `jdAcDraft:${id}`;
   const [state, setState] = useState(null);
-  const [error, setError] = useState(token ? '' : 'Please join the assessment again with your access code.');
+  const [error, setError] = useState(token ? '' : 'Enter your personal results code or ask your teacher to replace it.');
   const [answers, setAnswers] = useState({});
   const [saveInfo, setSaveInfo] = useState({ status: 'idle' });
   const [paper, setPaper] = useState(null);
@@ -308,7 +416,7 @@ export function Sit({ id }) {
 
   async function load() {
     try {
-      const data = await call('sit', { query: { s: id, t: token } });
+      const data = await call('sit', { learner:token,query: { s: id } });
       let merged = data.answers || {};
       if (data.submission.status === 'in_progress') {
         const ids = new Set(data.questions.map(q => q.id));
@@ -323,13 +431,23 @@ export function Sit({ id }) {
       return data;
     } catch (e) { setError(e.message); return null; }
   }
-  const loadPaper = () => call('paper', { query: { s: id, t: token } }).then(setPaper)
+  const loadPaper = () => call('paper', { learner:token,query: { s: id } }).then(setPaper)
     .catch(e => setPaper({ error: e.status === 404 ? 'The question paper could not be found.' : e.message }));
 
   useEffect(() => {
     if (!token) return;
     load().then(data => { if (data?.submission.status === 'in_progress' && data.assessment.paper_name) loadPaper(); });
-  }, [id]);
+  }, [id,token]);
+
+  async function verifySaved(e){
+    e.preventDefault();setVerifyBusy(true);setError('');
+    try{
+      const stored=locallySaved||legacySaved;
+      const out=await call('resume-learner',{method:'POST',body:{s:id,t:stored,name:verificationName.trim(),...(locallySaved?{}:{legacy_active_only:true})}});
+      rememberLearner(id,stored,out.access_code,!!locallySaved);setVerificationName('');setToken(stored);
+    }catch(e){setError(e.status===401?'The name or personal access does not match. Use your private results code or ask your teacher.':e.message)}
+    finally{setVerifyBusy(false)}
+  }
 
   function setAnswer(questionId, value) {
     if (value.length>20000) return setWarning('This answer is full. Shorten the text or undo a drawing.');
@@ -444,6 +562,14 @@ export function Sit({ id }) {
     return()=>{active=false;clearTimeout(timer);};
   },[id,state?.submission.status,state?.submission.auto_mark_status]);
 
+  if(!token && (locallySaved||legacySaved))return <div className="assess acc acc-join"><TopBar/>
+    <form className="acc-card" onSubmit={verifySaved}><h1>Confirm your learner name</h1>
+      <p>For privacy, enter the same name used on this assessment.</p>
+      <label>Full name<input value={verificationName} onChange={e=>setVerificationName(e.target.value)} required autoComplete="off" maxLength={120}/></label>
+      <Notice tone="error">{error.startsWith('Enter your')?'':error}</Notice>
+      <button className="primary" disabled={verifyBusy||!verificationName.trim()}>{verifyBusy?'Checking…':'Continue securely'}</button>
+      <Link to="/assessment-centre/return">Use my personal results code instead</Link>
+    </form></div>;
   if (error && !state) {
     return (
       <div className="assess acc acc-join">
@@ -451,14 +577,15 @@ export function Sit({ id }) {
         <div className="acc-card">
           <h1>Assessment</h1>
           <Notice tone="error">{error}</Notice>
-          <Link to="/assessment-centre/join" className="acc-button primary">Go to the join page</Link>
+          <Link to="/assessment-centre/return" className="acc-button primary">Enter my personal results code</Link>
+          <Link to="/assessment-centre/join">Join an assessment</Link>
         </div>
       </div>
     );
   }
   if (!state) return <div className="assess acc"><TopBar /><p className="acc-muted">Loading your assessment…</p></div>;
   if(state.assessment.type==='assignment')return <AssignmentUpload state={state} token={token} paper={paper} refresh={load} apply={apply}/>;
-  if (!inProgress) return <Finished state={state} refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await load(); setRefreshing(false); }} />;
+  if (!inProgress) return <Finished state={state} token={token} refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await load(); setRefreshing(false); }} />;
 
   const { assessment, questions, submission } = state;
   function blockTransfer(event) {
@@ -515,6 +642,7 @@ export function Sit({ id }) {
       )}
       {phase === 'auto' && <Notice tone="info">The time is up. Submitting your answers…</Notice>}
       <Notice tone="error">{submitError || error}</Notice>
+      <ReturnCredentials id={submission.id} token={token} hideSignOut/>
       <nav className="acc-exam-nav" aria-label="Question navigation">
         <button type="button" disabled={!!phase||activeIndex===0} onClick={()=>navigate(activeIndex-1)}><ArrowLeft size={17}/>Previous</button>
         <label className="acc-question-select"><span>Question {activeIndex+1} of {questions.length}</span>

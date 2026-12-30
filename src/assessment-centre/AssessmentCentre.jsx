@@ -11,6 +11,7 @@ import { normaliseCode, typeLabel } from './marking.js';
 import CreateAssessment from './CreateAssessment.jsx';
 import Results from './Results.jsx';
 import { Join, Sit } from './Learner.jsx';
+import { LearnerReturn } from './LearnerReturn.jsx';
 
 const Centre = createContext(null);
 export const useCentre = () => useContext(Centre);
@@ -124,6 +125,7 @@ function LearnerCodeBox() {
       <div className="acc-card-head"><i className="acc-learner"><KeyRound size={22} /></i><div><h2>Learners</h2></div></div>
       <label>Access code<input className="acc-code-input" value={code} onChange={e => setCode(normaliseCode(e.target.value))} placeholder="e.g. K7Q4PX" autoCapitalize="characters" autoComplete="off" spellCheck="false" /></label>
       <button className="primary acc-wide-btn" disabled={code.length !== 6}>Join assessment <ArrowRight size={16} /></button>
+      <Link className="acc-button acc-wide-btn" to="/assessment-centre/return">View my results</Link>
     </form>
   );
 }
@@ -242,7 +244,8 @@ export default function AssessmentCentre() {
   let page;
   let m;
   if (path === '/assessment-centre/join') page = <Join initialCode={params.get('code') || ''} />;
-  else if ((m = path.match(/^\/assessment-centre\/sit\/([0-9a-f-]{36})$/))) page = <Sit id={m[1]} />;
+  else if (path === '/assessment-centre/return') page = <LearnerReturn />;
+  else if ((m = path.match(/^\/assessment-centre\/sit\/([0-9a-f-]{36})$/))) page = <Sit key={m[1]} id={m[1]} />;
   else if (!teacher) page = <Home onSignedIn={t => { setTeacher(t); go('/assessment-centre'); }} />;
   else if (path === '/assessment-centre/new') page = <CreateAssessment teacher={teacher} />;
   else if ((m = path.match(/^\/assessment-centre\/edit\/([0-9a-f-]{36})$/))) page = <CreateAssessment teacher={teacher} id={m[1]} />;
