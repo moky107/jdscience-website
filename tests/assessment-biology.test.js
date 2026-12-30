@@ -97,9 +97,10 @@ test('June 2023 Unit 1 biology Q1, from uploaded files to released feedback',asy
     await post('mark',{answer_id:answer.id,decision:'set',mark:r.mark,note:r.feedback,unlocked:true});
   }
   assert.equal((await sit()).result,null);
-  const {assessment:released}=await post('release',{id,released:true});
+  await post('recalculate-result',{id,submission_id:s});
+  await post('release',{id,submission_id:s,released:true,marks_only:true});
   assert.equal((await sit()).result,null);
-  const grant=await post('retrieve-results',{results_code:released.results_code,name:'Synthetic Candidate',personal_secret},null);
+  const grant=await post('recover-learner',{access_code:assessment.access_code,name:'Synthetic Candidate',personal_secret},null);
   const {result}=(await call('sit',{query:{s},token:grant.token})).body;
   assert.equal(result.total,4);
   assert.equal(result.available,5);

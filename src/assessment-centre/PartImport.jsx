@@ -3,6 +3,7 @@ import { detectParts,detectPaperParts,questionSourceRanges,sourceRangeFor } from
 import QuestionSource,{useSourcePdf} from './QuestionSource.jsx';
 import WordPaper from './WordPaper.jsx';
 import { readPaper } from './readPaper.js';
+import {paperGradeHint} from './gradeBoundaries.js';
 import { call } from './api.js';
 
 export default function PartImport({ file, schemeFile, savedScheme, paper, id, onApply, onPending, onExtract }) {
@@ -34,7 +35,7 @@ export default function PartImport({ file, schemeFile, savedScheme, paper, id, o
             const pages=await readPaper(file,{withPages:true});
             let schemePages=null,schemeIssue=false;
             if(schemeFile)try{const text=await readPaper(schemeFile,{withPages:true});schemePages=Array.isArray(text)?text:[text];if(!schemePages.some(p=>String(p).trim()))schemeIssue=true;}catch{schemeIssue=true;}
-            const detected=detectPaperParts(pages,schemePages);
+            const detected=detectPaperParts(pages,schemePages);detected.gradeHint=paperGradeHint(pages);
             if(schemeIssue){detected.uncertain=true;detected.issues.push('The uploaded mark scheme could not be read for cross-checking. Review the question labels and marks.');}
             if(!stale){onExtract(detected);setStatus('');}
           }catch{
@@ -63,7 +64,7 @@ export default function PartImport({ file, schemeFile, savedScheme, paper, id, o
           const t=await readPaper(ms,{withPages:true});schemePages=Array.isArray(t)?t:[t];
           if(!schemePages.some(p=>String(p).trim()))schemeIssue=true;
         }catch{schemeIssue=true;}
-        const detected=detectPaperParts(pages,schemePages);
+        const detected=detectPaperParts(pages,schemePages);detected.gradeHint=paperGradeHint(pages);
         if(schemeIssue){detected.uncertain=true;detected.issues.push('The marking scheme could not be cross-checked. Review question labels and marks.');}
         onExtract(detected);setStatus('');onPending(false);
       }else preview(await readPaper(f,{withPages:true}));

@@ -18,8 +18,8 @@ export function parseResultsCode(input){
 const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const tidyPersonalSecret=value=>String(value||'').trim().toUpperCase().replace(/[\s-]/g,'');
 export function generatePersonalSecret(){
-  const bytes=new Uint8Array(24);crypto.getRandomValues(bytes);
-  return Array.from(bytes,b=>alphabet[b&31]).join('').match(/.{1,6}/g).join('-');
+  const bytes=new Uint8Array(12);crypto.getRandomValues(bytes);
+  return Array.from(bytes,b=>alphabet[b&31]).join('').match(/.{1,4}/g).join('-');
 }
 export const tidyTeacherResultCode=value=>String(value||'').trim().toUpperCase().replace(/[\s-]/g,'');
 export const isResultGrant=value=>/^r1\.\d{13}\.[A-Za-z0-9_-]{43}$/.test(String(value||''));
@@ -33,7 +33,7 @@ export function learnerStorage(local,session){
     legacyToken:id=>!local.getItem(remembered(id))?local.getItem(sit(id)):null,
     remember(id,token,code,persistent=false){
       session.setItem(sit(id),token);
-      if(persistent){
+      if(persistent&&!isResultGrant(token)){
         local.setItem(sit(id),token);
         local.setItem(remembered(id),'1');
         local.setItem(last(code),id);

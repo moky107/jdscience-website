@@ -348,99 +348,108 @@ export function questionGuidance(question,answer,{audience='learner',scanned=fal
 
 // Build a live, question-linked summary from the current marking decision. No class comparison,
 // no hidden mark-scheme content and no provisional answer is treated as an established weakness.
-export function developmentSummary(questions, answers) {
+export function developmentSummary(questions, answers, {assessment,scanned=false}={}) {
   const byQuestion=new Map((answers||[]).map(a=>[a.question_id,a]));
   const strengths=[], improvements=[], actions=[];
-  let pending=0, confirmed=0, aiCount=0, earned=0, available=0;
+  let pending=0, confirmed=0, aiCount=0, earned=0, available=0, unanswered=0;
   const topics=new Map();
   for(const q of questions||[]) {
     const a=byQuestion.get(q.id), maximum=Number(q.marks_available);
     if(!Number.isFinite(maximum)||maximum<=0)continue;
     if(!a || needsReview(a) || (a.suggested_mark==null && !a.teacher_reviewed) ||
       (!a.teacher_reviewed && !['green','red'].includes(a.flag_status)) ||
-      (a.teacher_reviewed && a.final_mark==null)){pending++;continue;}
+      (a.teacher_reviewed && a.final_mark==null)||(!a.teacher_reviewed&&(assessment?.workflow==='markit'||assessment?.auto_ai_marking&&!aiMarkDetails(a)))){pending++;continue;}
     const mark=Number(markOf(a));
     if(!Number.isFinite(mark)||mark<0||mark>maximum){pending++;continue;}
     confirmed++; earned+=mark; available+=maximum;
     const ai=currentAiFeedback(a);
     if(ai)aiCount++;
+    // Topic labels are evidence from the current marking record, not inferred
+    // from the qualification or guessed from a candidate's name.
     const topic=typeof ai?.topic==='string'?ai.topic.trim().replace(/\s+/g,' ').slice(0,100):'';
-    if(topic){const key=topic.toLowerCase(),entry=topics.get(key)||{topic,total:0,correct:0};entry.total++;if(mark===maximum)entry.correct++;topics.set(key,entry);}
     const question=String(q.question_number), attempted=hasWork(a.student_answer||'');
+    if(!attempted&&!scanned&&mark===0)unanswered++;
+    if(topic){
+      const key=topic.toLowerCase(),entry=topics.get(key)||{topic,total:0,correct:0,earned:0,available:0,attempted:0};
+      entry.total++;entry.earned+=mark;entry.available+=maximum;if(attempted)entry.attempted++;if(mark===maximum)entry.correct++;topics.set(key,entry);
+    }
     const base={question,mark,maximum,...(topic?{topic}:{})};
     if(mark>0&&attempted){
       const fallback=mark===maximum?(q.question_type==='mcq'?'You selected the correct answer.':`Your response earned all ${maximum} marks.`):`Your response earned ${mark} of ${maximum} marks, showing some of the required evidence.`;
       strengths.push({...base,text:feedbackText(ai?.strength)||fallback,priority:mark/maximum});
     }
     if(mark<maximum){
-      const lost=maximum-mark;
-      const missing=attempted?`You earned ${mark} of ${maximum} marks. Revisit the criteria for this question.`:'No answer was recorded for this question.';
-      improvements.push({...base,text:feedbackText(ai?.improvement)||missing,priority:lost});
-      actions.push({...base,text:feedbackText(ai?.next_step)||(attempted?questionAction(q):'Attempt this question and check that all required parts are answered before submitting.'),priority:lost});
+      const lost=maximum-mark, guidance=questionGuidance(q,a,{audience:'learner',scanned});
+      const missing=attempted||scanned?`You earned ${mark} of ${maximum} marks. Revisit the criteria for this question.`:'No answer was recorded for this question.';
+      const specific=feedbackText(guidance?.improvement)||feedbackText(ai?.improvement)||missing;
+      improvements.push({...base,text:!attempted&&!scanned&&mark===0&&!/no answer/i.test(specific)?'No answer was recorded. '+specific:specific,priority:lost});
+      actions.push({...base,text:feedbackText(guidance?.next_step)||feedbackText(ai?.next_step)||(attempted||scanned?questionAction(q):'Attempt this question and check that all required parts are answered before submitting.'),priority:lost});
     }
   }
   const top=rows=>rows.sort((a,b)=>b.priority-a.priority).slice(0,3).map(({priority,...item})=>item);
   const selectedStrengths=top(strengths);
   const establishedTopics=[...topics.values()].filter(t=>t.total>=2&&t.correct>t.total/2).sort((a,b)=>b.correct-a.correct).slice(0,2);
   if(establishedTopics.length){const covered=new Set(establishedTopics.map(t=>t.topic.toLowerCase()));const different=strengths.find(s=>s.topic&&!covered.has(s.topic.toLowerCase()));if(different&&!selectedStrengths.some(s=>s.question===different.question)){const {priority,...item}=different;selectedStrengths[selectedStrengths.length-1]=item;}}
-  return {strengths:selectedStrengths,improvements:top(improvements),next_steps:top(actions),pending,confirmed,ai_count:aiCount,earned,available,topic_strengths:establishedTopics};
+  return {strengths:selectedStrengths,improvements:top(improvements),next_steps:top(actions),pending,confirmed,ai_count:aiCount,earned,available,unanswered,topic_strengths:establishedTopics.map(({topic,total,correct})=>({topic,total,correct})),topic_performance:[...topics.values()].filter(t=>t.available>0)};
 }
 
-// Render the same evidence as a natural tutor-style comment, without another model call.
-// It is recomputed when teacher marks change, so it never relies on an outdated AI overview.
-export function feedbackNarrative(summary,studentName='',audience='learner'){
+// One learner-facing tutor comment for the result, regardless of whether the
+// examiner or learner is reading it. Individual question review notes retain
+// their separate third-person teacher perspective.
+export function feedbackNarrative(summary,studentName=''){
   if(!summary)return '';
-  const {strengths=[],improvements=[],next_steps=[],topic_strengths=[],confirmed=0,pending=0,earned=0,available=0}=summary;
-  const teacher=audience==='teacher';
-  const first=teacher?'':String(studentName).trim().split(/\s+/)[0];
-  const address=first?first+', ':'';
+  const {strengths=[],improvements=[],next_steps=[],topic_performance=[],topic_strengths=[],confirmed=0,pending=0,earned=0,available=0,unanswered=0}=summary;
+  const entered=String(studentName||'').trim().split(/\s+/)[0],first=/\p{L}/u.test(entered)&&!/\d/.test(entered)?entered:'',address=first?first+', ':'';
   const clean=value=>String(value||'').trim().replace(/\s+/g,' ').replace(/[.!?]+$/,'');
-  const end=value=>{const t=String(value||'').trim().replace(/\s+/g,' ');return t?(/[.!?]$/.test(t)?t:t+'.'):'';};
-  const lowerYou=t=>t.replace(/^(You|Your)\b/,m=>m.toLowerCase());
-  const atQuestion=item=>{
-    const t=clean(teacher?teacherPerspective(item.text):item.text);
-    if(teacher)return end('In question '+item.question+', '+(/^[A-Z][a-z]/.test(t)?lowerInitial(t):t));
-    return /^(You|Your)\b/i.test(t)?end('In question '+item.question+', '+lowerYou(t)):end(t+' (question '+item.question+')');
-  };
-  if(!confirmed&&teacher)return 'The learner’s work is still being marked. Specific feedback will be available after review.';
-  if(!confirmed)return address+(first?'your':'Your')+' work is still being marked. I will be able to give you specific feedback once your answers have been reviewed.';
-  const parts=[];
-  const ratio=available>0?earned/available:0;
-  const scope=pending?' in the answers marked so far':' in this assessment';
-  let opening=ratio>=.8?'you have done very well':ratio>=.6?'you have generally done well':ratio>=.4?'you have shown some understanding of the material':'there are several areas you can strengthen';
-  if(teacher)opening=ratio>=.8?'The learner has done very well':ratio>=.6?'The learner has generally done well':ratio>=.4?'The learner has shown some understanding of the material':'The learner has several areas to strengthen';
-  else if(!first)opening=opening[0].toUpperCase()+opening.slice(1);
-  parts.push(end(address+opening+scope));
-  topic_strengths.forEach(t=>parts.push(end((teacher?'The learner answered ':'You answered ')+t.correct+' of the '+t.total+' marked questions on '+t.topic+' correctly')));
-  const grouped=new Set(topic_strengths.map(t=>t.topic.toLowerCase()));
-  const varied=strengths.filter(s=>!grouped.has(String(s.topic||'').toLowerCase()));
-  const positive=grouped.size?(varied.length?varied.slice(0,2):strengths.slice(0,1)):strengths.slice(0,2);
-  for(const item of positive)parts.push(atQuestion(item));
-  if(improvements.length){
-    for(const [i,item] of improvements.slice(0,2).entries()){
-      const sentence=atQuestion(item);
-      parts.push(i===0?'However, '+sentence[0].toLowerCase()+sentence.slice(1):sentence);
-    }
-    const actions=next_steps.filter(a=>improvements.slice(0,2).some(i=>i.question===a.question)).slice(0,2);
-    if(actions.length){
-      const firstAction=clean(teacher?teacherPerspective(actions[0].text,{action:true}):actions[0].text);
-      if(firstAction)parts.push(end('To improve further, '+(firstAction.match(/^[A-Z][a-z]/)?firstAction[0].toLowerCase()+firstAction.slice(1):firstAction)));
-      if(actions[1])parts.push(end(teacher?teacherPerspective(actions[1].text,{action:true}):actions[1].text));
-    }
-  }else if(!pending){
-    parts.push(teacher?'The learner should keep building on this progress by applying what they have learnt to new practice questions.':'Keep building on your progress by applying what you have learnt to new practice questions.');
+  const sentence=value=>{const t=String(value||'').trim().replace(/\s+/g,' ');return t?(/[.!?]$/.test(t)?t:t+'.'):'';};
+  const lower=t=>t?t.charAt(0).toLowerCase()+t.slice(1):'';
+  const qref=item=>'question '+item.question;
+  const linked=item=>{const t=clean(item?.text);if(!t)return '';return /^(you|your)\b/i.test(t)?sentence('In '+qref(item)+', '+lower(t)):sentence(t+' ('+qref(item)+')');};
+  const topicKey=t=>String(t||'').trim().toLowerCase();
+  if(!confirmed)return address+(first?'your':'Your')+' work is still being marked. You will receive specific feedback when your teacher has reviewed your answers.';
+  const ratio=available>0?earned/available:0,scope=pending?' in the answers marked so far':' in this assessment';
+  const opening=ratio>=.8?'you have done very well':ratio>=.6?'you have generally done well':ratio>=.4?'you have shown some understanding of the material':'there are several areas you need to strengthen';
+  const parts=[sentence(address+(first?opening:opening.charAt(0).toUpperCase()+opening.slice(1))+scope+(available>0?', earning '+earned+' of '+available+' confirmed marks':''))];
+  const performance=topic_performance.filter(t=>t.topic&&Number(t.available)>0);
+  const strengthsByTopic=performance.filter(t=>t.attempted>0&&t.earned/t.available>=.75).sort((a,b)=>b.earned/b.available-a.earned/a.available||b.available-a.available).slice(0,2);
+  const weaknessesByTopic=performance.filter(t=>t.earned/t.available<.6).sort((a,b)=>a.earned/a.available-b.earned/b.available||b.available-a.available).slice(0,2);
+  const describe=(t)=>t.topic+' ('+t.earned+'/'+t.available+' marks)';
+  for(const t of strengthsByTopic)parts.push(sentence(t.total>1?'You did well with questions on '+describe(t):'You performed well on the question about '+describe(t)));
+  // Older saved summaries may have grouped topic evidence but no raw totals.
+  if(!performance.length)for(const t of topic_strengths.slice(0,2))parts.push(sentence('You answered '+t.correct+' of '+t.total+' marked questions on '+t.topic+' correctly'));
+  const covered=new Set(strengthsByTopic.map(t=>topicKey(t.topic)));
+  const positive=strengths.filter(t=>!covered.has(topicKey(t.topic))).slice(0,strengthsByTopic.length?1:2);
+  if(!positive.length&&!strengthsByTopic.length&&strengths.length)positive.push(strengths[0]);
+  for(const i of positive){const text=linked(i);if(text)parts.push(text);}
+  if(weaknessesByTopic.length){
+    parts.push(sentence('However, you need to work on '+weaknessesByTopic.map(describe).join(' and ')));
   }
-  if(pending)parts.push(teacher?'Further feedback will be available once the remaining answers have been reviewed.':'I will update this feedback once the remaining answers have been reviewed.');
+  const seen=new Set(),selected=[];
+  // Give at most two distinct, concrete examples instead of repeating all
+  // question comments. Prefer different topic areas when possible.
+  for(const i of improvements){const key=topicKey(i.topic)||String(i.question);if(!seen.has(key)){selected.push(i);seen.add(key);}if(selected.length>=2)break;}
+  for(const [i,item] of selected.entries()){
+    const text=linked(item);if(!text)continue;
+    parts.push(i===0&&!weaknessesByTopic.length?'However, '+lower(text):text);
+  }
+  if(unanswered>0)parts.push(sentence('No answer was recorded for '+unanswered+' of the marked question parts; make time to attempt every question'));
+  const actions=next_steps.filter(a=>selected.some(i=>i.question===a.question));
+  const uniqueActions=[...new Map(actions.map(a=>[clean(a.text).toLowerCase(),a])).values()].filter(a=>clean(a.text)).slice(0,2);
+  if(uniqueActions.length){
+    const action=clean(uniqueActions[0].text);
+    parts.push(sentence('To improve further, '+lower(action)));
+    if(uniqueActions[1]&&clean(uniqueActions[1].text).toLowerCase()!==action.toLowerCase())parts.push(sentence(uniqueActions[1].text));
+  }else if(!improvements.length&&!pending)parts.push('Keep building on your progress by applying what you have learnt to new practice questions.');
+  if(pending)parts.push('This feedback is based on your confirmed marks so far. It will be updated after the outstanding answers have been reviewed.');
   return parts.join(' ');
 }
-
 export function summarise(questions, answers, boundaries) {
   const byQuestion = new Map((answers || []).map(a => [a.question_id, a]));
   const available = questions.reduce((s, q) => s + (Number(q.marks_available) || 0), 0);
   const total = questions.reduce((s, q) => s + Number(markOf(byQuestion.get(q.id))), 0);
   const percentage = available ? Math.round((total / available) * 1000) / 10 : 0;
   const flagged = (answers || []).filter(needsReview).length;
-  return { total: Math.round(total * 100) / 100, available, percentage, grade: gradeFor(percentage, boundaries), flagged };
+  return { total: Math.round(total * 100) / 100, available, percentage, grade: gradeFor(available ? total / available * 100 : null, boundaries), flagged };
 }
 
 export function availability(assessment, now = Date.now()) {

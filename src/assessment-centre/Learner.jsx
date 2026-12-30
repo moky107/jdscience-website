@@ -1,6 +1,7 @@
 import QuestionSource,{useSourcePdf} from './QuestionSource.jsx';
 import DevelopmentFeedback from './DevelopmentFeedback.jsx';
 import QuestionFeedback from './QuestionFeedback.jsx';
+import LearnerResultsPdfButton from './LearnerResultsPdfButton.jsx';
 import {AssignmentUpload} from './Assignment.jsx';
 import {choiceOptions} from './questionParts.js';
 import SketchPad,{SketchImage} from './SketchPad.jsx';
@@ -14,7 +15,7 @@ import { Link, Notice, TopBar, useCentre } from './AssessmentCentre.jsx';
 import { call, formatDateTime, formatTime, learnerToken, savedLearnerToken, legacyLearnerToken, rememberLearner, forgetLearner } from './api.js';
 import { normaliseCode, typeLabel } from './marking.js';
 import { ReturnCredentials } from './LearnerReturn.jsx';
-import { parseResultsCode, generatePersonalSecret, tidyPersonalSecret, tidyTeacherResultCode, isResultGrant } from './learnerAccess.js';
+import { parseResultsCode, generatePersonalSecret, tidyPersonalSecret, isResultGrant } from './learnerAccess.js';
 
 const fmt = n => (n == null ? '–' : Number.isInteger(Number(n)) ? String(n) : Number(n).toFixed(1));
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -47,17 +48,17 @@ export function Join({ initialCode }) {
   const [code, setCode] = useState(normaliseCode(initialCode));
   const [info, setInfo] = useState(null);
   const [name, setName] = useState('');
-  const [personalSecret,setPersonalSecret]=useState(generatePersonalSecret),[secretConfirmation,setSecretConfirmation]=useState('');
+  const [personalSecret,setPersonalSecret]=useState(generatePersonalSecret),[secretSaved,setSecretSaved]=useState(false),[copyMessage,setCopyMessage]=useState('');
   const [agreed, setAgreed] = useState(false);
   const [remember,setRemember]=useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [returnName,setReturnName]=useState(''),[returnCode,setReturnCode]=useState(''),[teacherCode,setTeacherCode]=useState(''),[returnRemember,setReturnRemember]=useState(false);
+  const [returnName,setReturnName]=useState(''),[returnCode,setReturnCode]=useState(''),[returnRemember,setReturnRemember]=useState(false);
   const [returnStatus,setReturnStatus]=useState(null),[returnError,setReturnError]=useState(''),[returnBusy,setReturnBusy]=useState(false);
   const verified=useRef(null),returnRequest=useRef(0);
   function resetReturn(){
     returnRequest.current++;verified.current=null;
-    setReturnStatus(null);setReturnError('');setReturnBusy(false);setReturnName('');setReturnCode('');setTeacherCode('');setReturnRemember(false);
+    setReturnStatus(null);setReturnError('');setReturnBusy(false);setReturnName('');setReturnCode('');setReturnRemember(false);
   }
   async function find(value = code) {
     setBusy(true); setError(''); setInfo(null);resetReturn();
@@ -70,10 +71,10 @@ export function Join({ initialCode }) {
   async function start(e) {
     e.preventDefault();
     if (!agreed) { setError('Please tick the box to confirm that you accept the assessment terms.'); return; }
-    if(tidyPersonalSecret(secretConfirmation)!==tidyPersonalSecret(personalSecret)){setError('Enter your private secret exactly as shown and keep it somewhere safe.');return;}
+    if(!secretSaved){setError('Save your private access key before starting.');return;}
     setBusy(true); setError('');
     try {
-      const out = await call('join', { method: 'POST', body: { code: info.code, name: name.trim(), agreed: true, personal_secret:secretConfirmation } });
+      const out = await call('join', { method: 'POST', body: { code: info.code, name: name.trim(), agreed: true, personal_secret:tidyPersonalSecret(personalSecret) } });
       rememberLearner(out.submission_id, out.token, info.code,remember);
       go(`/assessment-centre/sit/${out.submission_id}`);
     } catch (err) {
@@ -87,28 +88,26 @@ export function Join({ initialCode }) {
   const open = info?.availability === 'open';
   async function checkReturn(e){
     e?.preventDefault();
-    const name=returnName.trim(),secret=returnCode.trim(),releasedCode=tidyTeacherResultCode(teacherCode);
+    const name=returnName.trim(),secret=returnCode.trim();
     if(!name||!secret){setReturnError('Enter the same learner name and your private secret.');return;}
     const thisRequest=++returnRequest.current;
     setReturnBusy(true);setReturnError('');
     try{
       const legacy=parseResultsCode(secret);
-      const out=await call(releasedCode?'retrieve-results':'recover-learner',{method:'POST',body:{
-        access_code:info.code,name,personal_secret:legacy?legacy.s+'.'+legacy.t:secret,...(releasedCode?{results_code:releasedCode}:{})
-      }});
+      const out=await call('recover-learner',{method:'POST',body:{access_code:info.code,name,personal_secret:legacy?legacy.s+'.'+legacy.t:secret}});
       if(thisRequest!==returnRequest.current)return;
       verified.current=out;
       // Results grants only live in the current browser session. An active
       // assessment may still be remembered on a learner's own device.
-      if(out.token)rememberLearner(out.submission_id,out.token,out.access_code,!releasedCode&&returnRemember);
+      if(out.token)rememberLearner(out.submission_id,out.token,out.access_code,out.return_status==='in_progress'&&returnRemember);
       setReturnStatus(out.return_status);
-      if(releasedCode&&out.token)go('/assessment-centre/sit/'+out.submission_id);
+      if(out.return_status==='ready'&&out.token)go('/assessment-centre/sit/'+out.submission_id);
     }catch(e){
       if(thisRequest!==returnRequest.current)return;
-      verified.current=null;setReturnStatus(null);setReturnError(e.status===401?'The details do not match. Check your name, private secret and result code, or ask your teacher.':e.message);
+      verified.current=null;setReturnStatus(null);setReturnError(e.status===401?'The details do not match. Check your assessment code, name and private access key, or ask your teacher.':e.message);
     }finally{if(thisRequest===returnRequest.current)setReturnBusy(false)}
   }
-  const RETURN_LABEL={in_progress:'Continue assessment',ready:'View results',awaiting_marking:'Awaiting marking',awaiting_release:'Awaiting release',awaiting_code:'Results released – enter your teacher’s code'};
+  const RETURN_LABEL={in_progress:'Continue assessment',ready:'View results',awaiting_marking:'Awaiting marking',awaiting_release:'Awaiting release',awaiting_code:'Results ready — sign in again'};
   return (
     <div className="assess acc acc-join">
       <TopBar><Link to="/assessment-centre">Teachers</Link></TopBar>
@@ -130,29 +129,30 @@ export function Join({ initialCode }) {
           {!open && <Notice>{info.availability==='scheduled'?'This assessment opens on '+formatDateTime(a.start_time)+'.':'Assessment closed. Your results remain accessible.'}</Notice>}
           <form className="acc-resume" onSubmit={e=>checkReturn(e)}>
             <h2>Already started or submitted?</h2>
-            <label>Same full name you used for this assessment<input required value={returnName} onChange={e=>{setReturnName(e.target.value);setReturnStatus(null);verified.current=null;}} maxLength={120} autoComplete="off"/></label>
-            <label>Private secret used at sign-in (or replacement personal code)<input required type="password" value={returnCode} onChange={e=>{setReturnCode(e.target.value);setReturnStatus(null);verified.current=null;}} autoComplete="off" spellCheck="false"/></label>
-            <label>Result code supplied by your teacher<input value={teacherCode} onChange={e=>{setTeacherCode(e.target.value);setReturnStatus(null);verified.current=null;}} autoCapitalize="characters" autoComplete="off" spellCheck="false" placeholder="Only needed to view released results"/></label>
+            <label>Same surname, name or student ID entered at sign-in<input required value={returnName} onChange={e=>{setReturnName(e.target.value);setReturnStatus(null);verified.current=null;}} maxLength={120} autoComplete="off"/></label>
+            <label>Private access key from sign-in (or replacement key)<input required type="password" value={returnCode} onChange={e=>{setReturnCode(e.target.value);setReturnStatus(null);verified.current=null;}} autoComplete="off" spellCheck="false"/></label>
             <label className="acc-check"><input type="checkbox" checked={returnRemember} onChange={e=>setReturnRemember(e.target.checked)}/> Remember active assessment access on this personal device (not on a shared college device)</label>
-            <button type="submit" className="primary" disabled={returnBusy||!returnName.trim()||!returnCode.trim()}>{returnBusy?'Checking…':teacherCode.trim()?'View released results':'Check status'}</button>
+            <button type="submit" className="primary" disabled={returnBusy||!returnName.trim()||!returnCode.trim()}>{returnBusy?'Checking…':'Continue / view results'}</button>
             {returnStatus&&<>
               <h3>{RETURN_LABEL[returnStatus]}</h3>
               {returnStatus==='in_progress'&&verified.current?.token&&<button type="button" className="primary" disabled={returnBusy} onClick={()=>go('/assessment-centre/sit/'+verified.current.submission_id)}>Continue assessment <ArrowRight size={16}/></button>}
               {returnStatus==='awaiting_marking'&&<p>Your submitted work is being marked.</p>}
-              {returnStatus==='awaiting_release'&&<p>Your examiner will release results and supply a separate result code.</p>}
-              {returnStatus==='awaiting_code'&&<p>Enter the result code your teacher supplies above, then select View released results.</p>}
+              {returnStatus==='awaiting_release'&&<p>Your examiner has not yet released your individual result.</p>}
+              {returnStatus==='awaiting_code'&&<p>Use the same assessment code, name and access key to sign in again.</p>}
             </>}
             <Notice tone="error">{returnError}</Notice>
           </form>
           {open&&<form onSubmit={start}>
             <h2>New assessment attempt</h2>
-            <label>Your full name
-              <input required minLength={2} maxLength={120} autoComplete="name" value={name} onChange={e => setName(e.target.value)} placeholder="First name and surname" />
+            <label>Your surname, full name or student ID
+              <input required minLength={2} maxLength={120} autoComplete="name" value={name} onChange={e => setName(e.target.value)} placeholder="Surname, full name or student ID" />
             </label>
-            <label>Your private secret (keep this somewhere safe)<input readOnly value={personalSecret} onFocus={e=>e.target.select()}/></label>
-            <button type="button" onClick={()=>{setPersonalSecret(generatePersonalSecret());setSecretConfirmation('');}}>Generate a different secret</button>
-            <label>Enter the private secret shown above<input required type="password" autoComplete="new-password" spellCheck="false" value={secretConfirmation} onChange={e=>setSecretConfirmation(e.target.value)}/></label>
-            <p>Use the same name and secret when your teacher releases results and supplies a separate result code.</p>
+            <label>Your private access key (keep it safe)<input readOnly value={personalSecret} onFocus={e=>e.target.select()}/></label>
+            <button type="button" onClick={async()=>{try{await navigator.clipboard.writeText(personalSecret);setCopyMessage('Copied. Keep this key somewhere private.');}catch{setCopyMessage('Select the key above to copy it or write it down.');}}}>Copy access key</button>
+            <button type="button" onClick={()=>{setPersonalSecret(generatePersonalSecret());setSecretSaved(false);setCopyMessage('');}}>Generate another key</button>
+            <p role="status">{copyMessage}</p>
+            <label className="acc-check"><input type="checkbox" checked={secretSaved} onChange={e=>setSecretSaved(e.target.checked)}/> I have saved my private access key.</label>
+            <p>Use the same assessment code, surname, name or student ID and private access key to continue the assessment or view results once your teacher releases them. No second class code is needed.</p>
             {a.exam_mode && <Notice>Supervised exam. Paste and drop are disabled. Your teacher can see how often you hide this tab. Tell your teacher about accidental interruptions.</Notice>}
             <div className="acc-terms">
               <h2>Assessment terms</h2>
@@ -161,7 +161,7 @@ export function Join({ initialCode }) {
               <label className="acc-check"><input type="checkbox" checked={remember} onChange={e=>setRemember(e.target.checked)}/> Remember active assessment access on this personal device (leave unticked on shared computers)</label>
             </div>
             <Notice tone="error">{error}</Notice>
-            <button type="submit" className="primary acc-big" disabled={busy || name.trim().length < 2 || !agreed||tidyPersonalSecret(secretConfirmation)!==tidyPersonalSecret(personalSecret)}>{busy ? 'Starting…' : <>Start <ArrowRight size={18} /></>}</button>
+            <button type="submit" className="primary acc-big" disabled={busy || name.trim().length < 2 || !agreed||!secretSaved}>{busy ? 'Starting…' : <>Start <ArrowRight size={18} /></>}</button>
           </form>}
           <div className="acc-actions"><button type="button" onClick={() => { setInfo(null); setError('');resetReturn(); }}>Use a different code</button></div>
         </div>
@@ -331,8 +331,14 @@ function Finished({ state, token, onRefresh, refreshing }) {
           <div className="acc-summary acc-summary-left">
             <div><b>{fmt(result.total)} / {fmt(result.available)}</b><span>Marks</span></div>
             <div><b>{result.percentage == null ? '–' : `${fmt(result.percentage)}%`}</b><span>Score</span></div>
-            <div><b>{result.provisional?'Pending':result.grade||'–'}</b><span>{result.provisional?'Awaiting final grade':'Grade'}</span></div>
+            <div><b>{result.provisional?'Pending':result.grade||'Not available'}</b><span>{result.provisional?'Awaiting final grade':result.grade_basis?.label||'Grade'}</span></div>
           </div>
+          {result.grade_basis&&result.grade_basis.status!=='not_applicable'&&<div className="acc-card"><b>{result.grade_basis.label||'Grade basis'}</b>
+            <p>{[result.grade_basis.year,result.grade_basis.session,result.grade_basis.component].filter(Boolean).join(' · ')}</p>
+            {result.grade_basis.reason&&<p>{result.grade_basis.reason}</p>}
+            {result.grade_basis.source_url&&/^https:\/\//i.test(result.grade_basis.source_url)&&<a href={result.grade_basis.source_url} target="_blank" rel="noreferrer">{result.grade_basis.source_label||'Official grade boundary source'}</a>}
+          </div>}
+          <LearnerResultsPdfButton state={state} token={token} onAccessChanged={onRefresh}/>
           {['pending','processing'].includes(submission.auto_mark_status)&&<Notice>AI marking is in progress. Results update automatically as marking finishes.</Notice>}
           {submission.auto_mark_status==='failed'&&<Notice tone="warn">AI marking could not finish. Automatic checks are saved; your teacher can review the remaining answers.</Notice>}
           {result.provisional && <Notice tone="warn">Some of your answers are still being checked by your teacher, so these results may change.</Notice>}
@@ -374,7 +380,7 @@ function Finished({ state, token, onRefresh, refreshing }) {
         <div className="acc-card">
           <h2>Results</h2>
           <p>{results_message}</p>
-          <Link className="acc-button primary" to="/assessment-centre/return">Enter teacher’s result code</Link>
+          <Link className="acc-button primary" to="/assessment-centre/return">Sign in to view results</Link>
           <button onClick={onRefresh} disabled={refreshing}><RefreshCw size={15} />{refreshing ? 'Checking…' : 'Refresh status'}</button>
         </div>
       )}
@@ -471,7 +477,7 @@ export function Sit({ id }) {
         // Never leave a previously rendered grade or paper on screen after
         // a teacher withdraws the release or reissues private credentials.
         const unsent=readDraft();forgetLearner(id);if(Object.keys(unsent).length)writeDraft(unsent);setToken(null);setState(null);setPaper(null);setAnswers({});
-        setError('This results access has expired or been withdrawn. Enter your teacher’s result code, name and private secret again.');
+        setError('This results access has expired or been withdrawn. Enter the assessment code, name and private access key again.');
       }else setError(e.message);
       return null;
     }
@@ -657,7 +663,7 @@ export function Sit({ id }) {
         <div className="acc-card">
           <h1>Assessment</h1>
           <Notice tone="error">{error}</Notice>
-          <Link to="/assessment-centre/return" className="acc-button primary">Enter teacher’s result code</Link>
+          <Link to="/assessment-centre/return" className="acc-button primary">Sign in to view results</Link>
           <Link to="/assessment-centre/join">Join an assessment</Link>
         </div>
       </div>
