@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {generateWorksheet,officialCurriculumSource} from '../api/_lib/worksheetGenerator.js';
 import {worksheetLines,worksheetPdf,worksheetFilename} from '../src/assessment-centre/worksheetOutput.js';
+import {findOfficialSpecification,downloadOfficialSpecification} from '../api/_lib/worksheetSpecification.js';
 
 const questions=[
   {question:'State the charge of an electron.',marks:1,answer:'Negative.'},
@@ -12,14 +13,22 @@ const questions=[
   {question:'Explain why an atom is neutral.',marks:2,answer:'Equal numbers of positive protons and negative electrons.'}
 ];
 const result={title:'Atomic structure',source_summary:'GCSE atomic structure',source_sufficient:true,questions};
-function mock(citedUrls=[]){
+function mock(citedUrls=[],{specification=false,annotations=false}={}){
   const requests=[];
   const request=async(url,options)=>{
-    requests.push({url,body:JSON.parse(options.body)});
-    return {ok:true,json:async()=>({status:'completed',output:[
-      {type:'web_search_call',action:{sources:citedUrls.map(url=>({type:'url',url}))}},
-      {content:[{type:'output_text',text:JSON.stringify(result)}]}
-    ]})};
+    if(!options.body){
+      requests.push({url,body:null,method:options.method,redirect:options.redirect});
+      return specification?new Response('%PDF-1.7 mock official specification',{headers:{'Content-Type':'application/pdf'}}):new Response('not available',{status:404});
+    }
+    const body=JSON.parse(options.body);
+    requests.push({url,body});
+    if(body.tools){
+      const refs=annotations?[]:[{type:'web_search_call',action:{sources:citedUrls.map(url=>({type:'url',url}))}}];
+      return {ok:true,json:async()=>({status:'completed',output:[
+        ...refs,{content:[{type:'output_text',text:'Official scope: atoms and isotopes.',annotations:annotations?citedUrls.map(url=>({type:'url_citation',url})):[]}]}
+      ]})};
+    }
+    return {ok:true,json:async()=>({status:'completed',output:[{content:[{type:'output_text',text:JSON.stringify(result)}]}]})};
   };
   return {request,requests};
 }
@@ -40,14 +49,47 @@ test('source text generates questions without a qualification, board or web sear
 test('official UK curriculum search checks the requested board and keeps real source references',async()=>{
   const {request,requests}=mock(['https://www.aqa.org.uk/subjects/chemistry/gcse','https://qualifications.pearson.com/chemistry','https://aqa.org.uk.evil.example/spec']);
   const out=await generateWorksheet(curriculum,{...provider,gateway:true},request);
-  assert.equal(requests[0].url,'https://ai-gateway.vercel.sh/v1/responses');
-  assert.equal(requests[0].body.tools[0].type,'web_search');
+  const research=requests.find(r=>r.body?.tools);
+  const generation=requests.find(r=>r.body?.text?.format?.type==='json_schema');
+  assert.equal(research.url,'https://ai-gateway.vercel.sh/v1/responses');
+  assert.equal(research.body.tools[0].type,'web_search');
+  assert.deepEqual(research.body.tools[0].filters.allowed_domains,['aqa.org.uk']);
+  assert.equal(research.body.text,undefined);
+  assert.equal(generation.body.tools,undefined);
+  assert.match(generation.body.input[0].content[0].text,/Official scope: atoms and isotopes/);
   assert.deepEqual(out.sources,['https://www.aqa.org.uk/subjects/chemistry/gcse']);
   assert.equal(out.mode,'curriculum');
   assert.equal(officialCurriculumSource('https://qualifications.pearson.com/chemistry','Pearson Edexcel'),true);
   assert.equal(officialCurriculumSource('https://qualifications.pearson.com/chemistry','AQA'),false);
   assert.equal(officialCurriculumSource('https://www.gov.uk/government/publications/national-curriculum',''),true);
   await assert.rejects(generateWorksheet(curriculum,provider,mock(['https://qualifications.pearson.com/chemistry']).request),/No applicable official specification/);
+});
+
+test('catalogue match downloads actual official PDF and includes it in the AI request before returning a citation',async()=>{
+  const ref=findOfficialSpecification({qualification:'GCSE',subject:'Chemistry',board:'AQA'});
+  assert.equal(ref.url,'https://filestore.aqa.org.uk/resources/chemistry/specifications/AQA-8462-SP-2016.PDF');
+  assert.equal(findOfficialSpecification({qualification:'IGCSE',subject:'Chemistry',board:'AQA'}),null);
+  assert.equal(findOfficialSpecification({qualification:'T-Level',subject:'Science',board:'NCFE'}),null);
+  assert.equal(findOfficialSpecification({qualification:'A-Level',subject:'Biology',board:'Pearson Edexcel'}),null);
+  const {request,requests}=mock([],{specification:true});
+  const out=await generateWorksheet(curriculum,provider,request);
+  assert.deepEqual(out.sources,[ref.url]);
+  assert.equal(requests[0].redirect,'error');
+  assert.equal(requests[1].body.tools,undefined);
+  const attached=requests[1].body.input[0].content.find(c=>c.type==='input_file');
+  assert.match(Buffer.from(attached.file_data.split(',')[1],'base64').toString(),/mock official specification/);
+  assert.equal(await downloadOfficialSpecification({url:'https://example.com/spec.pdf'},request),null);
+  assert.equal(await downloadOfficialSpecification(ref,async()=>new Response('not a PDF',{headers:{'Content-Type':'application/pdf'}})),null);
+});
+
+test('plain research citations are accepted, but model-invented URLs in unannotated prose are not',async()=>{
+  const source='https://www.aqa.org.uk/subjects/chemistry/gcse';
+  const out=await generateWorksheet(curriculum,provider,mock([source],{annotations:true}).request);
+  assert.deepEqual(out.sources,[source]);
+  await assert.rejects(generateWorksheet(curriculum,provider,async(url,options)=>{
+    if(!options.body)return new Response('not available',{status:404});
+    return {ok:true,json:async()=>({status:'completed',output:[{content:[{type:'output_text',text:'Official AQA: '+source}]}]})};
+  }),/No applicable official specification/);
 });
 
 test('video-only generation demands a source for the exact YouTube video',async()=>{
