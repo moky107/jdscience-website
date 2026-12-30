@@ -48,7 +48,7 @@ export async function signIn(email, password) {
   return currentTeacher();
 }
 
-export async function signUp({ email, password, name, institution }) {
+export async function signUp({ email, password, name, institution, returnPath }) {
   const cfg = await getConfig();
   if (cfg.auth === 'local') {
     const session = await call('signup', { method: 'POST', body: { email, password, name, institution } });
@@ -57,7 +57,7 @@ export async function signUp({ email, password, name, institution }) {
   }
   const { data, error } = await supabase.auth.signUp({
     email: email.trim(), password,
-    options: { data: { full_name: name, institution, role: 'teacher' }, emailRedirectTo: `${location.origin}/assessment-centre` },
+    options: { data: { full_name: name, institution, role: 'teacher' }, emailRedirectTo: `${location.origin}${returnPath==='/assessment-centre/markit'?returnPath:'/assessment-centre'}` },
   });
   if (error) throw new Error(error.message);
   return data.session ? { teacher: await currentTeacher() } : { confirmEmail: true };

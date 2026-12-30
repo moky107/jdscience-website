@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import {
-  ArrowRight, Archive, ArchiveRestore, ClipboardList, Copy, Download, GraduationCap,
+  ArrowRight, Archive, ArchiveRestore, ClipboardCheck, ClipboardList, Copy, Download, GraduationCap,
   KeyRound, LogOut, Maximize2, Pencil, Plus, QrCode, Trash2, TriangleAlert, X,
 } from 'lucide-react';
 import '../assessment/assessment.css';
@@ -12,6 +12,7 @@ import CreateAssessment from './CreateAssessment.jsx';
 import Results from './Results.jsx';
 import { Join, Sit } from './Learner.jsx';
 import { LearnerReturn } from './LearnerReturn.jsx';
+import Markit from './Markit.jsx';
 
 const Centre = createContext(null);
 export const useCentre = () => useContext(Centre);
@@ -77,7 +78,7 @@ export function SharePanel({ assessment, onClose }) {
 }
 
 // ------------------------------------------------------------------ landing page
-function TeacherAuth({ onSignedIn, supabaseAuth }) {
+function TeacherAuth({ onSignedIn, supabaseAuth, markitRequested=false }) {
   const [mode, setMode] = useState('signin');
   const [form, setForm] = useState({ email: '', password: '', name: '', institution: '' });
   const [busy, setBusy] = useState(false);
@@ -90,7 +91,7 @@ function TeacherAuth({ onSignedIn, supabaseAuth }) {
       if (mode === 'signin') onSignedIn(await signIn(form.email, form.password));
       else {
         if (form.password.length < 8) throw new Error('Please choose a password of at least 8 characters.');
-        const out = await signUp(form);
+        const out = await signUp({...form,returnPath:markitRequested?'/assessment-centre/markit':undefined});
         if (out.confirmEmail) setMessage({ tone: 'success', text: 'Account created. Please check your email and click the confirmation link, then sign in here.' });
         else onSignedIn(out.teacher);
       }
@@ -99,7 +100,7 @@ function TeacherAuth({ onSignedIn, supabaseAuth }) {
   }
   return (
     <form className="acc-card" onSubmit={submit}>
-      <div className="acc-card-head"><i><GraduationCap size={22} /></i><div><h2>Teachers and lecturers</h2></div></div>
+      <div className="acc-card-head"><i><GraduationCap size={22} /></i><div><h2>{markitRequested?'Sign in to Markit':'Teachers and lecturers'}</h2></div></div>
       <div className="acc-tabs" role="tablist">
         <button type="button" role="tab" aria-selected={mode === 'signin'} onClick={() => { setMode('signin'); setMessage(null); }}>Sign in</button>
         <button type="button" role="tab" aria-selected={mode === 'signup'} onClick={() => { setMode('signup'); setMessage(null); }}>Create an account</button>
@@ -130,7 +131,7 @@ function LearnerCodeBox() {
   );
 }
 
-function Home({ onSignedIn }) {
+function Home({ onSignedIn, markitRequested=false }) {
   const { config } = useCentre();
   return (
     <div className="assess acc">
@@ -140,9 +141,10 @@ function Home({ onSignedIn }) {
       </section>
       {!config.available && <Notice tone="error">{config.notice}</Notice>}
       {config.available && config.mode !== 'supabase' && <Notice tone="warn">{config.notice}</Notice>}
+      <section className="acc-card"><div className="acc-head"><div><small className="acc-eyebrow">Teachers and lecturers</small><h2>Markit</h2><p className="acc-muted">Upload and mark completed paper-based work, using your marking criteria or reviewed online references.</p></div><Link to="/assessment-centre/markit" className="acc-button primary acc-big"><ClipboardCheck size={18}/>Markit <ArrowRight size={16}/></Link></div>{markitRequested&&<Notice>Sign in or create a teacher account below to open your private Markit workspace.</Notice>}</section>
       <div className="acc-two">
         <LearnerCodeBox />
-        {config.available ? <TeacherAuth onSignedIn={onSignedIn} supabaseAuth={config.auth === 'supabase'} /> : <div className="acc-card"><h2>Teachers and lecturers</h2><p>Teacher sign-in will be available again shortly.</p></div>}
+        {config.available ? <TeacherAuth onSignedIn={onSignedIn} supabaseAuth={config.auth === 'supabase'} markitRequested={markitRequested} /> : <div className="acc-card"><h2>Teachers and lecturers</h2><p>Teacher sign-in will be available again shortly.</p></div>}
       </div>
     </div>
   );
@@ -154,7 +156,7 @@ function Dashboard({ teacher, onSignOut }) {
   const [items, setItems] = useState(null);
   const [error, setError] = useState('');
   const [sharing, setSharing] = useState(null);
-  const load = () => call('list', { teacher: true }).then(d => { setItems(d.assessments); setError(''); }).catch(e => { setError(e.message); if (e.status === 401) onSignOut(); });
+  const load = () => call('list', { teacher: true }).then(d => { setItems((d.assessments||[]).filter(a=>a.workflow!=='markit')); setError(''); }).catch(e => { setError(e.message); if (e.status === 401) onSignOut(); });
   useEffect(() => { load(); }, []);
   async function act(action, a) {
     try {
@@ -174,8 +176,9 @@ function Dashboard({ teacher, onSignOut }) {
       {config.mode !== 'supabase' && <Notice tone="warn">{config.notice}</Notice>}
       <div className="acc-head">
         <div><h1>My Assessments</h1></div>
-        <button className="primary acc-big" onClick={() => go('/assessment-centre/new')}><Plus size={18} />Create assessment</button>
+        <div className="acc-actions"><button className="primary acc-big" onClick={() => go('/assessment-centre/new')}><Plus size={18} />Create assessment</button><button className="primary acc-big" onClick={() => go('/assessment-centre/markit')}><ClipboardCheck size={18}/>Markit</button></div>
       </div>
+      <section className="acc-card"><div className="acc-head"><div><h2>Markit</h2><p className="acc-muted">Mark external completed work without setting an online assessment or generating a learner access code.</p></div></div></section>
       <Notice tone="error">{error}</Notice>
       {items === null && !error && <p className="acc-muted">Loading your assessments…</p>}
       {items?.length === 0 && (
@@ -246,7 +249,9 @@ export default function AssessmentCentre() {
   if (path === '/assessment-centre/join') page = <Join initialCode={params.get('code') || ''} />;
   else if (path === '/assessment-centre/return') page = <LearnerReturn />;
   else if ((m = path.match(/^\/assessment-centre\/sit\/([0-9a-f-]{36})$/))) page = <Sit key={m[1]} id={m[1]} />;
-  else if (!teacher) page = <Home onSignedIn={t => { setTeacher(t); go('/assessment-centre'); }} />;
+  else if (!teacher) page = <Home markitRequested={path==='/assessment-centre/markit'||/^\/assessment-centre\/markit\/results\/[0-9a-f-]{36}$/.test(path)} onSignedIn={t => { setTeacher(t); go(path==='/assessment-centre/markit'||/^\/assessment-centre\/markit\/results\/[0-9a-f-]{36}$/.test(path)?path+location_.search:'/assessment-centre'); }} />;
+  else if (path === '/assessment-centre/markit') page = <Markit />;
+  else if ((m = path.match(/^\/assessment-centre\/markit\/results\/([0-9a-f-]{36})$/))) page = <Results key={m[1]} id={m[1]} markitRoute initialSubmissionId={params.get('learner')}/>;
   else if (path === '/assessment-centre/new') page = <CreateAssessment teacher={teacher} />;
   else if ((m = path.match(/^\/assessment-centre\/edit\/([0-9a-f-]{36})$/))) page = <CreateAssessment teacher={teacher} id={m[1]} />;
   else if ((m = path.match(/^\/assessment-centre\/results\/([0-9a-f-]{36})$/))) page = <Results id={m[1]} />;
