@@ -49,7 +49,7 @@ test('assignment upload, teacher-only feedback and individual release',async ctx
   const created=await post('create',body);
   assert.equal(created.status,200,JSON.stringify(created.body));
   const {id,access_code:code}=created.body.assessment;
-  const {submission_id:s,token:t}=(await post('join',{code,name:'Synthetic learner',agreed:true},null)).body;
+  const {submission_id:s,token:t,personal_secret}=(await post('join',{code,name:'Synthetic learner',agreed:true},null)).body;
   const sit=async()=> (await call('sit',{query:{s,t}})).body;
   const work=await pdf(['At 20 C the enzyme produced 3 ml of gas per minute. At 37 C it produced 8 ml.','At 65 C it produced 1 ml. The rate rose to 37 C, then fell.']);
   const send=(raw,auth=t)=>call('submit-work',{method:'POST',token:auth,raw,query:{s,ext:'pdf'}});
@@ -88,9 +88,17 @@ test('assignment upload, teacher-only feedback and individual release',async ctx
   assert.equal((await sit()).result,null);
   assert.equal((await post('assignment-review',{...req,operation:'publish',feedback},other)).status,404);
   await post('assignment-review',{...req,operation:'publish',feedback});
-  assert.equal((await sit()).feedback,feedback);
+  assert.equal((await sit()).feedback,null,'sitting token cannot read released feedback');
+  const released=(await call('results',{token,query:{id}})).body.assessment;
+  const grant=(await post('retrieve-results',{results_code:released.results_code,name:'Synthetic learner',personal_secret},null)).body.token;
+  assert.match(grant,/^r1\./);
+  const review=()=>call('sit',{token:grant,query:{s}});
+  assert.equal((await review()).body.feedback,feedback);
   await post('assignment-review',{...req,operation:'save',feedback:'Unapproved edit'});
-  assert.equal((await sit()).feedback,feedback);
+  assert.equal((await review()).body.feedback,feedback);
   await post('assignment-review',{...req,operation:'withdraw'});
+  assert.equal((await review()).status,401);
   assert.equal((await sit()).feedback,null);
+  await post('assignment-review',{...req,operation:'publish',feedback});
+  assert.equal((await review()).status,401,'re-publishing cannot restore a withdrawn result grant');
 });

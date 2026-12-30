@@ -2,12 +2,17 @@ import React,{useEffect,useState} from 'react';
 import {Copy,KeyRound,ArrowRight} from 'lucide-react';
 import {Link,Notice,TopBar,useCentre} from './AssessmentCentre.jsx';
 import {call,forgetLearner,rememberLearner} from './api.js';
-import {parseResultsCode,privateResultsCode,privateResultsLink} from './learnerAccess.js';
+import {parseResultsCode,privateResultsCode,privateResultsLink,tidyTeacherResultCode,isResultGrant} from './learnerAccess.js';
 
-export function ReturnCredentials({id,token,teacher=false,hideSignOut=false}){
+export function ReturnCredentials({id,token,teacher=false,hideSignOut=false,hasPersonalSecret=false}){
   const {go}=useCentre();
   const [message,setMessage]=useState('');
   if(!id||!token)return null;
+  if(!teacher&&(hasPersonalSecret||isResultGrant(token)))return <section className="acc-card no-print" style={{margin:'12px 0'}}>
+    <b>Private learner access</b>
+    <p>Keep the private secret you entered at sign-in. To view released results, you also need the result code supplied by your teacher and your full name.</p>
+    {!hideSignOut&&<div className="acc-actions"><Link to="/assessment-centre/return">Enter result code</Link><button type="button" onClick={()=>{forgetLearner(id);go('/assessment-centre/return')}}>Sign out on this device</button></div>}
+  </section>;
   const code=privateResultsCode(id,token),link=privateResultsLink(location.origin,id,token);
   async function copy(value){
     try{await navigator.clipboard.writeText(value);setMessage('Copied. Keep it somewhere private.');}
@@ -15,7 +20,7 @@ export function ReturnCredentials({id,token,teacher=false,hideSignOut=false}){
   }
   return <section className="acc-card no-print" style={{margin:'12px 0'}}>
     <b>{teacher?'Private results access for this learner':'Save your private results code before leaving'}</b>
-    <p>{teacher?'Give this only to the learner through your usual secure channel.':'You need this personal code or link if you close your browser or return on a different device.'} Do not share it publicly.</p>
+    <p>{teacher?'Give this only to the learner through your usual secure channel, in addition to the class result code.':'You need this personal code, your full name and the result code supplied by your teacher.'} Do not share it publicly.</p>
     <div className="acc-actions">
       <button type="button" onClick={()=>copy(code)}><Copy size={15}/>Copy code</button>
       <button type="button" onClick={()=>copy(link)}><Copy size={15}/>Copy private results link</button>
@@ -42,33 +47,33 @@ export function IssueResultsAccess({assessmentId,submission}){
 
 export function LearnerReturn(){
   const {go}=useCentre();
-  const [code,setCode]=useState(''),[name,setName]=useState(''),[remember,setRemember]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('');
-  async function retrieve(value){
-    const parsed=parseResultsCode(value);
-    if(!parsed){setError('Enter the full personal results code or private link saved when you submitted.');return;}
-    const privateLink=/^(#|https?:\/\/)/i.test(String(value).trim());
-    if(!privateLink&&!name.trim()){setError('Enter the same learner name as well as your personal results code.');return;}
+  const [privateSecret,setPrivateSecret]=useState(''),[name,setName]=useState(''),[code,setCode]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');
+  async function retrieve(e){
+    e?.preventDefault();
+    const resultCode=tidyTeacherResultCode(code),legacy=parseResultsCode(privateSecret);
+    if(!name.trim()||!privateSecret.trim()||!/^[A-F0-9]{16}$/.test(resultCode)){setError('Enter the teacher’s result code, the same full name and your private secret.');return;}
     setBusy(true);setError('');
     try{
-      const out=await call('resume-learner',{method:'POST',body:{...parsed,...(privateLink?{}:{name:name.trim()})}});
-      rememberLearner(out.submission_id,parsed.t,out.access_code,remember);
-      setCode('');go('/assessment-centre/sit/'+out.submission_id);
-    }catch(e){setError(e.status===401?'The name or personal code does not match. Check your details or ask your teacher for a new one.':e.message);setBusy(false);}
+      const out=await call('retrieve-results',{method:'POST',body:{results_code:resultCode,name:name.trim(),personal_secret:legacy?legacy.s+'.'+legacy.t:privateSecret.trim()}});
+      // Do not keep a result grant on a shared or persistent device.
+      rememberLearner(out.submission_id,out.token,out.access_code,false);
+      setPrivateSecret('');setCode('');go('/assessment-centre/sit/'+out.submission_id);
+    }catch(e){setError(e.status===401?'The name, secret or result code does not match. Check all three or ask your teacher.':e.message);setBusy(false);}
   }
   useEffect(()=>{
     const fragment=location.hash;
-    // The fragment is never sent to the server. Discard it immediately from browser history.
-    if(fragment){history.replaceState(null,'',location.pathname);setCode(fragment.slice(1));retrieve(fragment);}
+    // Legacy links may fill the recovery credential but cannot authorise
+    // results without the full name and teacher-provided release code.
+    if(fragment){history.replaceState(null,'',location.pathname);setPrivateSecret(fragment.slice(1));}
   },[]);
   return <main className="assess acc acc-join"><TopBar><Link to="/assessment-centre/join">Join an assessment</Link></TopBar>
-    <form className="acc-card" onSubmit={e=>{e.preventDefault();retrieve(code)}}>
+    <form className="acc-card" onSubmit={retrieve}>
       <div className="acc-card-head"><i className="acc-learner"><KeyRound size={22}/></i><div><h1>View my results</h1></div></div>
-      <p>Use your personal results code, not the class code.</p>
-      <label>Same full name (needed when entering a personal code)<input value={name} onChange={e=>setName(e.target.value)} maxLength={120} autoComplete="off"/></label>
-      <label>Personal results code or private link<input type="password" autoComplete="off" autoCapitalize="none" spellCheck="false" value={code} onChange={e=>setCode(e.target.value)} autoFocus/></label>
-      <label className="acc-check"><input type="checkbox" checked={remember} onChange={e=>setRemember(e.target.checked)}/> Remember access on this personal device (not a shared college computer)</label>
+      <label>Result code from your teacher<input required value={code} onChange={e=>setCode(e.target.value)} autoComplete="off" autoCapitalize="characters" spellCheck="false" autoFocus/></label>
+      <label>Same full name used at sign-in<input required value={name} onChange={e=>setName(e.target.value)} maxLength={120} autoComplete="off"/></label>
+      <label>Private secret from sign-in (or replacement personal code)<input required type="password" autoComplete="off" autoCapitalize="none" spellCheck="false" value={privateSecret} onChange={e=>setPrivateSecret(e.target.value)}/></label>
       <Notice tone="error">{error}</Notice>
-      <button className="primary acc-wide-btn" disabled={busy||!code.trim()}>{busy?'Checking…':<>View my results <ArrowRight size={16}/></>}</button>
-      <p className="acc-muted">Lost your code? Ask your teacher for a replacement. On your personal device, you can also <Link to="/assessment-centre/join">return using the class access code</Link>.</p>
+      <button className="primary acc-wide-btn" disabled={busy||!code.trim()||!name.trim()||!privateSecret.trim()}>{busy?'Checking…':<>View my results <ArrowRight size={16}/></>}</button>
+      <p className="acc-muted">Lost your private secret? Ask your teacher for a replacement. To resume an active assessment, <Link to="/assessment-centre/join">enter your assessment access code</Link>.</p>
     </form></main>;
 }

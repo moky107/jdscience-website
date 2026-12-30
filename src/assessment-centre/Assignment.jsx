@@ -23,11 +23,12 @@ export function AssignmentUpload({state,token,paper,refresh,apply}){
   return <main className="assess acc acc-join"><TopBar/>
     <section className="acc-card">
       <small>General assignment</small><h1>{a.title}</h1>
-      <ReturnCredentials id={s.id} token={token} hideSignOut={s.status==='in_progress'}/>
+      <ReturnCredentials id={s.id} token={token} hideSignOut={s.status==='in_progress'} hasPersonalSecret={s.has_personal_secret}/>
       {s.status==='submitted'?<>
         <p>Submitted {formatDateTime(s.submitted_at)}.</p>
         <h2>Developmental feedback</h2>
-        <p style={{whiteSpace:'pre-wrap'}}>{feedback || 'Your teacher has not released feedback yet.'}</p>
+        <p style={{whiteSpace:'pre-wrap'}}>{feedback || 'Use your teacher’s result code and your personal secret to view released feedback.'}</p>
+        {!feedback&&<Link className="acc-button primary" to="/assessment-centre/return">Enter result code</Link>}
         <button onClick={refresh}>Refresh feedback</button>
         {feedback&&a.paper_name&&<button type="button" onClick={async()=>{try{const doc=await call('paper',{learner:token,query:{s:s.id}});location.assign(doc.url)}catch(e){setError(e.message)}}}>View assignment brief</button>}
         {feedback&&state.original_work_available&&<button type="button" onClick={async()=>{try{const doc=await call('learner-original-work',{learner:token,query:{s:s.id}});location.assign(doc.url)}catch(e){setError(e.message)}}}>View my submitted work</button>}
@@ -98,6 +99,7 @@ export function AssignmentResults({data,refresh,openFile,select,current,error}){
         <Link to={'/assessment-centre/edit/'+a.id}>Edit assignment</Link>
       </div>
       <SharePanel assessment={a}/>
+      {a.results_released&&a.results_code&&<label>Result code for released feedback<input readOnly value={a.results_code} onFocus={e=>e.target.select()}/></label>}
     </section>
     <Notice tone="error">{error}</Notice>
     <div className="acc-grid2"><section className="acc-card">
