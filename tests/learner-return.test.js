@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {PDFDocument} from 'pdf-lib';
-import {parseResultsCode,privateResultsCode,privateResultsLink,learnerStorage} from '../src/assessment-centre/learnerAccess.js';
+import {parseResultsCode,privateResultsCode,privateResultsLink,learnerStorage,generatePersonalSecret,tidyPersonalSecret} from '../src/assessment-centre/learnerAccess.js';
 import {pack,unpack} from '../src/assessment-centre/response.js';
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'jd-learner-return-'));
 process.env.ASSESSMENT_CENTRE_STORE='local';
@@ -25,6 +25,13 @@ async function upload(name,bytes,token,purpose){const r=await call('upload',{met
 const openDoc=async url=>call('blob',{query:Object.fromEntries(new URL(url,'https://example.test').searchParams)});
 const resume=(learner,token=learner.token)=>post('resume-learner',{s:learner.submission_id,t:token});
 const sit=(learner,token=learner.token)=>call('sit',{token,query:{s:learner.submission_id}});
+async function recalculateRelease(id,submission_id,teacher){
+  const calculated=await post('recalculate-result',{id,submission_id},teacher);
+  assert.equal(calculated.status,200,JSON.stringify(calculated.body));
+  const release=await post('release',{id,submission_id,released:true,marks_only:true},teacher);
+  assert.equal(release.status,200,JSON.stringify(release.body));
+  return release;
+}
 test('same class QR resumes only the saved token, with accurate marking and release status, and exact own paper/work',async()=>{
   const teacher=await signup('teacher@example.test'),other=await signup('other@example.test');
   const bytes=await pdf('Original physics question and diagram');
@@ -71,15 +78,14 @@ test('same class QR resumes only the saved token, with accurate marking and rele
   assert.equal(status.body.return_status,'awaiting_release');
   assert.equal(status.body.grade,undefined);
   assert.equal(status.body.answers,undefined);
-  const released=(await post('release',{id,released:true},teacher)).body.assessment;
-  assert.match(released.results_code,/^[A-F0-9]{16}$/);
+  await recalculateRelease(id,alice.submission_id,teacher);
   const ready=await resume(alice);
   assert.equal(ready.body.return_status,'awaiting_code');
   assert.equal((await sit(alice)).body.result,null);
-  const obtain=(name,personal_secret,results_code=released.results_code)=>post('retrieve-results',{name,personal_secret,results_code});
+  const obtain=(name,personal_secret,examCode=access_code)=>post('recover-learner',{name,personal_secret,access_code:examCode});
   assert.equal((await obtain('Learner Bob',alice.personal_secret)).status,401);
   assert.equal((await obtain('Learner Alice',bob.personal_secret)).status,401);
-  assert.equal((await obtain('Learner Alice',alice.personal_secret,'FFFFFFFFFFFFFFFF')).status,401);
+  assert.equal((await obtain('Learner Alice',alice.personal_secret,'ZZZZZZ')).status,401);
   assert.equal((await obtain('Learner Alice',privateCode)).status,401,'sitting key is not the sign-in secret');
   const grant=await obtain('learner  ALICE',alice.personal_secret);
   assert.equal(grant.status,200);
@@ -98,7 +104,7 @@ test('same class QR resumes only the saved token, with accurate marking and rele
   assert.equal(review.body.answers[q1],'B');
   assert.deepEqual(unpack(review.body.answers[q2]),unpack(drawn));
   assert.equal(review.body.result.provisional,false);
-  assert.ok(review.body.result.grade);
+  assert.ok(Object.hasOwn(review.body.result,'grade'));
   assert.ok(review.body.questions.every(q=>q.expected_answer===undefined));
   assert.equal(review.body.assessment.mark_scheme_url,undefined);
   const paperLink=await call('paper',{token:restored.t,query:{s:restored.s,criteria:'1'}});
@@ -118,7 +124,7 @@ test('same class QR resumes only the saved token, with accurate marking and rele
   assert.equal((await sit(alice,replacement.body.token)).body.result.total,3);
   assert.equal((await post('issue-learner-access',{id,submission_id:bob.submission_id},teacher)).status,409,'active exam cannot be reissued');
   // Withdrawing a teacher release stops future result and document requests.
-  await post('release',{id,released:false},teacher);
+  await post('release',{id,submission_id:alice.submission_id,released:false},teacher);
   assert.equal((await sit(alice,replacement.body.token)).status,401);
   assert.equal((await resume(alice,rotated.body.token)).body.return_status,'awaiting_release');
   assert.equal((await sit(alice,rotated.body.token)).body.result,null);
@@ -131,7 +137,7 @@ test('teacher-issued scanned results access is individual, private, and release 
   const mark_scheme=await upload('markscheme.pdf',await pdf('Mark scheme'),teacher);
   const created=await post('create',{title:'Paper learners',type:'exam',qualification:'GCSE',results_release:'teacher',start_time:iso(-600_000),end_time:iso(-60_000),paper,mark_scheme,questions:[{question_number:'1',question_type:'mcq',marks_available:1,expected_answer:'B'}]},teacher);
   assert.equal(created.status,200);
-  const {id}=created.body.assessment;
+  const {id,access_code}=created.body.assessment;
   const scanBytes=await pdf('My scanned answer: B');
   const scan=await upload('script.pdf',scanBytes,teacher,'scan');
   const added=await post('create-scanned-submission',{id,key:scan.key,student_name:'Synthetic scan',consent:true},teacher);
@@ -149,8 +155,8 @@ test('teacher-issued scanned results access is individual, private, and release 
   const r=(await call('results',{token:teacher,query:{id}})).body.submissions.find(s=>s.id===sid);
   assert.equal((await post('mark',{answer_id:r.answers[0].id,decision:'set',mark:1,note:'Correct tick.'},teacher)).status,200);
   assert.equal((await resume(learner)).body.return_status,'awaiting_release');
-  const released=(await post('release',{id,released:true},teacher)).body.assessment;
-  const grant=await post('retrieve-results',{results_code:released.results_code,name:'Synthetic scan',personal_secret:privateResultsCode(sid,learner.token)});
+  await recalculateRelease(id,sid,teacher);
+  const grant=await post('recover-learner',{access_code,name:'Synthetic scan',personal_secret:privateResultsCode(sid,learner.token)});
   assert.equal(grant.status,200);
   assert.equal((await sit(learner)).body.result,null);
   const done=await sit(learner,grant.body.token);
@@ -189,14 +195,14 @@ test('shared-device defaults retain no credential between browser sessions; pers
 });
 test.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
 
-test('separate release code and private secret cannot be bypassed; duplicate names remain distinct and grants cannot modify exams',async()=>{
+test('same assessment code with private access key; identical names, individual release, withdrawal and grant isolation',async()=>{
   const owner=await signup('separation@example.test'),other=await signup('separation-other@example.test');
   const c=await post('create',{title:'Private results test',type:'homework',results_release:'immediately',results_released:true,start_time:iso(-60_000),end_time:iso(600_000),questions:[{question_number:'1',question_type:'mcq',expected_answer:'B',marks_available:1}]},owner);
   const {id,access_code}=c.body.assessment;
   assert.equal(c.body.assessment.results_release,'teacher');
   assert.equal(c.body.assessment.results_code,undefined);
   assert.equal(c.body.assessment.results_released,false);
-  const studentName='Identical Name',secret1='ABCDEFGHJKLMNPQRSTUVWXYZ',secret2='23456789ABCDEFGHJKLMNPQR';
+  const studentName='Identical Name',secret1='ABCDEFGHJKLM',secret2='23456789ABCDEFGHJKLMNPQR'; // legacy 24-char key
   assert.equal((await post('join',{code:access_code,name:studentName,agreed:true,personal_secret:'1234'})).status,400);
   const a=(await post('join',{code:access_code,name:studentName,agreed:true,personal_secret:secret1})).body;
   const b=(await post('join',{code:access_code,name:studentName,agreed:true,personal_secret:secret2})).body;
@@ -217,18 +223,22 @@ test('separate release code and private secret cannot be bypassed; duplicate nam
   assert.equal(updated.body.assessment.results_released,false);
   assert.equal(updated.body.assessment.results_code,undefined);
   assert.equal((await post('release',{id,released:true},other)).status,404);
-  const release=await post('release',{id,released:true},owner);
-  const code=release.body.assessment.results_code;
+  const pre=await post('recover-learner',{access_code,name:studentName,personal_secret:secret1});
+  assert.equal(pre.body.return_status,'awaiting_release');assert.equal(pre.body.token,undefined);
+  await recalculateRelease(id,a.submission_id,owner);
+  const secondNotReleased=await post('recover-learner',{access_code,name:studentName,personal_secret:secret2});
+  assert.equal(secondNotReleased.body.return_status,'awaiting_release');assert.equal(secondNotReleased.body.token,undefined);
   const lookup=await call('lookup',{query:{code:access_code}});
   assert.equal(lookup.body.assessment.results_code,undefined);
   assert.equal((await sit(a)).body.assessment.results_code,undefined);
   assert.equal((await sit(a)).body.result,null);
   const teacherRows=(await call('results',{token:owner,query:{id}})).body.submissions;
   assert.ok(teacherRows.every(x=>x.candidate_secret_hash===undefined&&x.access_token_hash===undefined&&x.personal_secret===undefined));
-  for(const invalid of [{name:'',personal_secret:secret1,results_code:code},{name:studentName,personal_secret:secret1},{name:studentName,results_code:code},{name:studentName,results_code:code,personal_secret:'wrong'}]){
-    assert.equal((await post('retrieve-results',invalid)).status,401);
+  for(const invalid of [{access_code,name:'',personal_secret:secret1},{name:studentName,personal_secret:secret1},{access_code,name:studentName},{access_code,name:studentName,personal_secret:'wrong'},{access_code:'ZZZZZZ',name:studentName,personal_secret:secret1}]){
+    assert.equal((await post('recover-learner',invalid)).status,401);
   }
-  const retrieve=(personal_secret,results_code=code)=>post('retrieve-results',{name:studentName,personal_secret,results_code});
+  await recalculateRelease(id,b.submission_id,owner);
+  const retrieve=(personal_secret)=>post('recover-learner',{name:studentName,personal_secret,access_code});
   const ga=(await retrieve(secret1)).body.token,gb=(await retrieve(secret2)).body.token;
   assert.equal((await sit(a,ga)).body.result.total,1);
   assert.equal((await sit(b,gb)).body.result.total,0);
@@ -236,11 +246,25 @@ test('separate release code and private secret cannot be bypassed; duplicate nam
   assert.equal((await call('sit',{query:{s:a.submission_id,t:ga}})).status,401,'result grants never accepted from a URL query');
   assert.equal((await post('save',{s:a.submission_id,t:ga,answers:{[q]:'B'}})).status,401);
   assert.equal((await post('submit',{s:a.submission_id,t:ga,answers:{}})).status,401);
-  const end=await post('release',{id,released:false},owner);assert.equal(end.body.assessment.results_code,null);
+  const end=await post('release',{id,submission_id:a.submission_id,released:false},owner);assert.equal(end.status,200);
   assert.equal((await sit(a,ga)).status,401);
-  assert.equal((await retrieve(secret1)).status,401);
-  const again=await post('release',{id,released:true},owner);
-  assert.notEqual(again.body.assessment.results_code,code);
-  assert.equal((await retrieve(secret1)).status,401);
-  assert.equal((await retrieve(secret1,again.body.assessment.results_code)).status,200);
+  assert.equal((await sit(b,gb)).body.result.total,0,'withdrawing one candidate leaves the other released');
+  assert.equal((await retrieve(secret1)).body.token,undefined);
+  await recalculateRelease(id,a.submission_id,owner);
+  assert.equal((await sit(a,ga)).status,401,'old grant remains invalid after re-release');
+  const fresh=await retrieve(secret1);assert.equal(fresh.body.return_status,'ready');assert.equal((await sit(a,fresh.body.token)).body.result.total,1);
+  const row=(await call('results',{token:owner,query:{id}})).body.submissions.find(x=>x.id===a.submission_id);
+  assert.equal((await post('mark',{answer_id:row.answers[0].id,decision:'set',mark:0,unlocked:true},owner)).status,200);
+  assert.equal((await sit(a,fresh.body.token)).status,401,'teacher mark revision revokes old grant');
+  assert.equal((await retrieve(secret1)).body.token,undefined);
+});
+
+
+test('new keys are generated with 60 random bits and result grants are never stored persistently',()=>{
+  const keys=new Set(Array.from({length:128},generatePersonalSecret));
+  assert.equal(keys.size,128);
+  for(const key of keys){assert.match(key,/^[A-HJ-NP-Z2-9]{4}(?:-[A-HJ-NP-Z2-9]{4}){2}$/);assert.equal(tidyPersonalSecret(key).length,12);}
+  const storage=()=>{const m=new Map();return {get length(){return m.size},getItem:k=>m.get(k)||null,setItem:(k,v)=>m.set(k,v),removeItem:k=>m.delete(k),key:i=>[...m.keys()][i]};};
+  const local=storage(),session=storage(),device=learnerStorage(local,session),grant='r1.1234567890123.'+'A'.repeat(43);
+  device.remember('learner',grant,'CODE12',true);assert.equal(device.token('learner'),grant);assert.equal(device.savedToken('learner'),null);
 });
