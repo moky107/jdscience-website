@@ -1,4 +1,4 @@
-import {developmentSummary,feedbackNarrative,learnerFeedback,needsReview,typeLabel} from './marking.js';
+import {developmentSummary,feedbackNarrative,questionGuidance,needsReview,typeLabel} from './marking.js';
 import {unpack} from './response.js';
 
 const ink='#15383d',teal='#08736f',muted='#52656b',line='#d6e0e1';
@@ -120,7 +120,7 @@ export function individualResultsDocument(data,submission,{generatedAt=new Date(
   const summaryAnswers=(submission.answers||[]).map(answer=>scanned(submission)&&answer.teacher_reviewed&&!String(answer.student_answer||'').trim()?{...answer,student_answer:'[Original scanned work reviewed; transcription unavailable]'}:answer);
   const summary=developmentSummary(questions,summaryAnswers);
   content.push(tag('Personalised developmental feedback',{style:'heading'}),
-    tag(feedbackNarrative(summary,submission.student_name)||'No confirmed developmental feedback yet.',{style:'body'}));
+    tag(feedbackNarrative(summary,submission.student_name,'teacher')||'No confirmed developmental feedback yet.',{style:'body'}));
   if(summary.pending>0)content.push(tag(summary.pending+' answer'+(summary.pending===1?' is':'s are')+' still awaiting review. This feedback reflects confirmed marks only.',{style:'small'}));
   content.push(tag('Question-by-question results',{style:'heading'}));
   for(const q of questions){
@@ -131,10 +131,18 @@ export function individualResultsDocument(data,submission,{generatedAt=new Date(
     content.push(tag(scanned(submission)?'Transcribed learner response':'Learner response',{style:'label'}),tag(responseText(answer,scanned(submission)),{style:'body'}));
     // Teacher comments are explicitly separate from automated feedback, and no
     // provisional, superseded or unapproved AI judgement is presented as fact.
-    if(answer?.teacher_note)content.push(tag('Teacher comment',{style:'label'}),tag(answer.teacher_note,{style:'body'}));
-    else if(mark.confirmed){
-      const feedback=learnerFeedback(answer);
-      if(feedback)content.push(tag('Feedback',{style:'label'}),tag(feedback,{style:'body'}));
+    if(answer?.teacher_note)content.push(tag('Teacher comment (learner-facing)',{style:'label'}),tag(answer.teacher_note,{style:'body'}));
+    if(mark.confirmed){
+      const guidance=questionGuidance(q,answer,{audience:'teacher',scanned:scanned(submission)});
+      if(guidance){
+        if(!answer?.teacher_note&&guidance.feedback&&guidance.feedback!==guidance.improvement)content.push(tag('Feedback',{style:'label'}),tag(guidance.feedback,{style:'body'}));
+        if(guidance.strength)content.push(tag('Strength',{style:'label'}),tag(guidance.strength,{style:'body'}));
+        if(guidance.lost>0){
+          const criterionMode=data.assessment?.workflow==='markit'&&data.assessment?.markit_metadata?.grade_mode==='criteria';
+          content.push(tag(criterionMode?'How to strengthen this criterion':`How to gain the remaining ${guidance.lost} mark${guidance.lost===1?'':'s'}`,{style:'label'}),tag(guidance.improvement,{style:'body'}));
+          if(guidance.next_step)content.push(tag('Next step',{style:'label'}),tag(guidance.next_step,{style:'body'}));
+        }
+      }
     }else content.push(tag('Feedback will be updated after review.',{style:'small'}));
   }
   if(!questions.length)content.push(tag('No question breakdown recorded.',{style:'body'}));

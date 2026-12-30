@@ -11,7 +11,7 @@ import {
 } from './assessmentCentreStore.js';
 import {
   ASSESSMENT_TYPES, RELEASE_OPTIONS, QUESTION_TYPES, ACCEPTED_EXTENSIONS, accessCode, normaliseCode, markAnswer,
-  summarise, defaultBoundaries, availability, deadlineFor, resultsVisible, markOf, needsReview, aiMarkPatch, aiMarkDetails, learnerFeedback, developmentSummary,
+  summarise, defaultBoundaries, availability, deadlineFor, resultsVisible, markOf, needsReview, aiMarkPatch, aiMarkDetails, learnerFeedback, developmentSummary, questionGuidance,
 } from '../../src/assessment-centre/marking.js';
 
 const GRACE_MS = 90_000; // allowance for slow connections when time runs out
@@ -870,6 +870,7 @@ async function learnerOriginalWork({store,query,req}){
 async function learnerState(store, assessment, questions, submission) {
   const answers = await store.db.select('submission_answers', { submission_id: submission.id });
   const visible = learnerReleaseVisible(assessment,submission);
+  const byQuestion = new Map(questions.map(q=>[q.id,q]));
   // Preserve existing private online saved responses before release; the results UI does not display them until release.
   const revealWork = !isScanned(submission) || visible;
   const qs = revealWork ? questions.map(q => pick(q, ['id', 'position', 'area', 'prompt', 'question_number', 'question_type', 'marks_available'])) : [];
@@ -889,7 +890,7 @@ async function learnerState(store, assessment, questions, submission) {
       total: submission.total_mark, available: assessment.total_marks, percentage: submission.percentage, grade: submission.grade,
       provisional: (submission.flagged_count || 0) > 0 || ['pending','processing','failed'].includes(submission.auto_mark_status),
       developmental_feedback:developmentSummary(questions,answers),
-      marks: Object.fromEntries(answers.map(a => [a.question_id, { mark: a.suggested_mark == null && !a.teacher_reviewed ? null : markOf(a), flag: a.flag_status, reviewed: a.teacher_reviewed, note: learnerFeedback(a) }])),
+      marks: Object.fromEntries(answers.map(a => [a.question_id, { mark: a.suggested_mark == null && !a.teacher_reviewed ? null : markOf(a), flag: a.flag_status, reviewed: a.teacher_reviewed, note: learnerFeedback(a), guidance: questionGuidance(byQuestion.get(a.question_id),a,{scanned:isScanned(submission)}) }])),
     } : null,
     results_message: submission.status === 'in_progress' ? null : visible ? null
       : assessment.results_release === 'after_deadline' ? 'Your results will be available after the assessment closes.' : 'Your teacher will release your results.',

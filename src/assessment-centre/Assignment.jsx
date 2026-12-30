@@ -1,5 +1,6 @@
 import React,{useState} from 'react';
 import ResultsPdfButton from './ResultsPdfButton.jsx';
+import {teacherPerspective} from './marking.js';
 import {call,formatDateTime} from './api.js';
 import {Link,Notice,SharePanel,TopBar} from './AssessmentCentre.jsx';
 import {ReturnCredentials,IssueResultsAccess} from './LearnerReturn.jsx';
@@ -75,7 +76,8 @@ function Feedback({data,submission:s,refresh}){
         <button className="primary" disabled={busy||!data.markingKeyConfigured} onClick={()=>run('generate')}>Generate developmental feedback</button>
       </div>
       {!data.markingKeyConfigured&&<Notice tone="warn">AI marking unavailable.</Notice>}
-      <label>Feedback draft<textarea rows={10} maxLength={3000} value={draft} disabled={busy} onChange={e=>setDraft(e.target.value)}/></label>
+      {draft.trim()&&<div className="acc-card"><b>Teacher feedback overview</b><p style={{whiteSpace:'pre-wrap'}}>{teacherPerspective(draft)}</p></div>}
+      <label>Learner-facing feedback draft<textarea rows={10} maxLength={3000} value={draft} disabled={busy} onChange={e=>setDraft(e.target.value)}/></label>
       <div className="acc-actions">
         <button disabled={busy||!draft.trim()} onClick={()=>run('save')}>Save draft</button>
         <button className="primary" disabled={busy||!draft.trim()} onClick={()=>run('publish')}>Release feedback</button>

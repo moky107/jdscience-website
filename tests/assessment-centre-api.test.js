@@ -138,6 +138,8 @@ test('teacher to learner to results, end to end (local store)', async () => {
     const learner=(await call('sit',{query:{s,t}})).body.result;
     assert.equal(learner.marks[q[1]].note,'Check your explanation');
     assert.equal(learner.marks[q[3]].note,null);
+    assert.equal(learner.marks[q[3]].guidance,null);
+    assert.equal(learner.marks[q[1]].guidance.lost,0);
     assert.ok(learner.developmental_feedback.strengths.some(x=>x.text==='You selected the correct pigment.'));
     assert.ok(!JSON.stringify(learner.developmental_feedback).includes('Unconfirmed'));
     assert.equal((await call('sit',{query:{s,t}})).body.result.total,6);
@@ -218,6 +220,8 @@ test('every question-based assessment type shares marking and personalised devel
     const summary=submitted.body.result.developmental_feedback;
     assert.equal(summary.confirmed,1,type);
     assert.equal(summary.pending,1,type);
+    assert.equal(submitted.body.result.marks[questions[0].id].guidance.lost,0,type);
+    assert.equal(submitted.body.result.marks[questions[1].id].guidance,null,type);
     assert.match(feedbackNarrative(summary,'Jamie Learner'),/^Jamie, /,type);
     const teacherResults=(await call('results',{token,query:{id:a.id}})).body;
     const pending=teacherResults.submissions[0].answers.find(x=>x.question_id===questions[1].id);
@@ -227,6 +231,10 @@ test('every question-based assessment type shares marking and personalised devel
     const result=(await call('sit',{query:{s,t}})).body.result;
     assert.equal(result.developmental_feedback.pending,0,type);
     assert.equal(result.developmental_feedback.confirmed,2,type);
+    const guidance=result.marks[questions[1].id].guidance;
+    assert.equal(guidance.lost,1,type);
+    assert.equal(guidance.improvement,'Explain how proton number identifies an element.',type);
+    assert.ok(guidance.next_step,type);
     assert.match(feedbackNarrative(result.developmental_feedback,'Jamie Learner'),/However, /,type);
     assert.match(feedbackNarrative(result.developmental_feedback,'Jamie Learner'),/To improve further, /,type);
   }

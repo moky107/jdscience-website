@@ -1,5 +1,6 @@
 import QuestionSource,{useSourcePdf} from './QuestionSource.jsx';
 import DevelopmentFeedback from './DevelopmentFeedback.jsx';
+import QuestionFeedback from './QuestionFeedback.jsx';
 import {AssignmentUpload} from './Assignment.jsx';
 import {choiceOptions} from './questionParts.js';
 import SketchPad,{SketchImage} from './SketchPad.jsx';
@@ -341,7 +342,7 @@ function Finished({ state, token, onRefresh, refreshing }) {
                     <tr key={q.id}>
                       <td>Q{q.question_number}</td>
                       <td>{m ? `${m.mark == null ? 'Pending' : fmt(m.mark)} / ${fmt(q.marks_available)}` : `– / ${fmt(q.marks_available)}`}</td>
-                      <td><span className={`acc-flag acc-flag-${flag}`}><i aria-hidden="true" />{m?.reviewed ? 'Reviewed' : flag === 'green' && Number(m?.mark) < Number(q.marks_available) ? 'Part credit' : FLAG_TEXT[flag] || FLAG_TEXT.none}</span>{m?.note && <div className="acc-small">Feedback: {m.note}</div>}</td>
+                      <td><span className={`acc-flag acc-flag-${flag}`}><i aria-hidden="true" />{m?.reviewed ? 'Reviewed' : flag === 'green' && Number(m?.mark) < Number(q.marks_available) ? 'Part credit' : FLAG_TEXT[flag] || FLAG_TEXT.none}</span>{(m?.guidance?.feedback||m?.note) && <div className="acc-small">Feedback: {m.guidance?.feedback||m.note}</div>}</td>
                     </tr>
                   );
                 })}
@@ -359,7 +360,7 @@ function Finished({ state, token, onRefresh, refreshing }) {
             return <article className="acc-review" key={q.id}>
               <div className="acc-review-head"><b>Question {q.question_number}</b><span className="acc-score">{m?.mark==null?'Pending':fmt(m.mark)} / {fmt(q.marks_available)}</span><span className={'acc-flag acc-flag-'+flag}>{m?.reviewed?'Reviewed':flag==='green'&&Number(m?.mark)<Number(q.marks_available)?'Part credit':FLAG_TEXT[flag]||FLAG_TEXT.none}</span></div>
               <OwnAnswer question={q} value={state.answers[q.id]} scanned={state.scanned}/>
-              {m?.note&&<p><b>Feedback:</b> {m.note}</p>}
+              {m?.guidance?<QuestionFeedback guidance={m.guidance}/>:m?.note&&<p><b>Feedback:</b> {m.note}</p>}
             </article>;
           })}
         </section>
