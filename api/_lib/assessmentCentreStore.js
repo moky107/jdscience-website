@@ -77,6 +77,7 @@ const DEFAULTS = {
 const UNIQUE = {
   assessments: [['access_code']],
   assessment_questions: [['assessment_id', 'position']],
+  submissions: [['id']],
   submission_answers: [['submission_id', 'question_id']],
   teachers: [['email']],
 };
