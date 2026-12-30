@@ -6,7 +6,8 @@ import {AssignmentResults} from './Assignment.jsx';
 import {SketchImage} from './SketchPad.jsx';
 import Paper from './Paper.jsx';
 import {unpack} from './response.js';
-import React, { useEffect, useMemo, useState, lazy, Suspense } from 'react';
+import {newReviewDraft,synchroniseReviewDraft,editReviewDraft,reviewSavePayload,acknowledgeReviewSave} from './reviewDraft.js';
+import React, { useEffect, useMemo, useState, useRef, lazy, Suspense } from 'react';
 import {
   ArrowLeft, ChevronLeft, ChevronRight, Download, ExternalLink, Lock, LockOpen, Pencil, Printer, QrCode, RefreshCw, Send, TriangleAlert, Users, X,
 } from 'lucide-react';
@@ -26,24 +27,34 @@ const fmt = n => (n == null ? '–' : Number.isInteger(Number(n)) ? String(n) : 
 
 function AnswerReview({ question, answer, onSaved, scanned=false }) {
   const [unlocked, setUnlocked] = useState(false);
-  const [mark, setMark] = useState(scanned&&answer?.suggested_mark==null&&answer?.final_mark==null?'':answer ? String(markOf(answer)) : '0');
-  const [note, setNote] = useState(answer?.teacher_note || '');
+  const [draft,setDraft]=useState(()=>newReviewDraft(answer,scanned));
   const [busy, setBusy] = useState(false);
+  const busyRef=useRef(false);
   const [error, setError] = useState('');
-  useEffect(() => { setMark(scanned&&answer?.suggested_mark==null&&answer?.final_mark==null?'':answer ? String(markOf(answer)) : '0'); setNote(answer?.teacher_note || ''); setUnlocked(false); setError(''); }, [answer?.id, answer?.final_mark, answer?.suggested_mark, answer?.teacher_note]);
+  useEffect(()=>{setDraft(previous=>synchroniseReviewDraft(previous,answer,scanned));},[answer?.id,answer?.final_mark,answer?.suggested_mark,answer?.teacher_note,answer?.teacher_reviewed,scanned]);
+  useEffect(()=>{setUnlocked(false);setError('');},[answer?.id]);
+  const {mark,note,noteDirty,markDirty}=draft;
   if (!answer) return <div className="acc-review acc-muted">No answer recorded yet.</div>;
   const {text,items}=unpack(answer.student_answer);
   const locked = answer.flag_status !== 'amber' && !answer.teacher_reviewed && !unlocked;
   const awaiting = needsReview(answer);
   const ai = aiMarkDetails(answer);
-  async function send(body) {
-    setBusy(true); setError('');
-    try { onSaved(await call('mark', { method: 'POST', teacher: true, body: { answer_id: answer.id, unlocked, ...body } })); }
-    catch (e) { setError(e.message); }
-    setBusy(false);
+  async function send(decision) {
+    const payload=reviewSavePayload(draft,decision,unlocked);
+    if(busyRef.current||!payload)return;
+    busyRef.current=true;setBusy(true);setError('');
+    try {
+      const result=await call('mark',{method:'POST',teacher:true,body:{answer_id:answer.id,...payload}});
+      setDraft(previous=>acknowledgeReviewSave(previous,result.answer,payload,scanned));
+      if(payload.decision)setUnlocked(false);
+      // Wait for the authoritative result refresh before permitting another
+      // request from this card, so a slow feedback save cannot race a mark save.
+      await onSaved(result);
+    }catch(e){setError(e.message);}
+    finally{busyRef.current=false;setBusy(false);}
   }
   return (
-    <div className={`acc-review acc-review-${answer.flag_status}${awaiting ? ' acc-awaiting' : ''}`}>
+    <div className={`acc-review acc-review-${answer.flag_status}${awaiting ? ' acc-awaiting' : ''}`} aria-busy={busy}>
       <div className="acc-review-head">
         <b>Question {question.question_number}</b>
         <Flag value={answer.flag_status} reviewed={answer.teacher_reviewed} />
@@ -68,23 +79,27 @@ function AnswerReview({ question, answer, onSaved, scanned=false }) {
         {locked ? (
           <>
             <span className="acc-muted"><Lock size={14} /> Marked automatically: {fmt(answer.suggested_mark)} / {fmt(question.marks_available)}</span>
-            <button type="button" onClick={() => setUnlocked(true)}><LockOpen size={15} />Unlock to change</button>
+            <button type="button" disabled={busy} onClick={() => setUnlocked(true)}><LockOpen size={15} />Unlock to change</button>
           </>
         ) : (
           <>
-            {awaiting && answer.suggested_mark != null && <button type="button" className="primary" disabled={busy} onClick={() => send({ decision: 'accept' })}>Accept suggested mark ({fmt(answer.suggested_mark)})</button>}
+            {awaiting && answer.suggested_mark != null && <button type="button" className="primary" disabled={busy} onClick={()=>send('accept')}>Accept suggested mark ({fmt(answer.suggested_mark)})</button>}
             <label className="acc-inline-label">Mark
-              <input type="number" min={0} max={question.marks_available} step="0.5" value={mark} onChange={e => setMark(e.target.value)} />
+              <input type="number" min={0} max={question.marks_available} step="0.5" value={mark} disabled={busy} onChange={e=>{const value=e.target.value;setDraft(previous=>editReviewDraft(previous,'mark',value));}} />
               <span>/ {fmt(question.marks_available)}</span>
             </label>
-            <button type="button" disabled={busy || mark === ''} onClick={() => send({ decision: 'set', mark: Number(mark) })}>Save mark</button>
-            {answer.teacher_reviewed && <button type="button" className="acc-link-btn" disabled={busy} onClick={() => send({ decision: 'reset' })}>Reset to suggested</button>}
+            <button type="button" disabled={busy || mark === ''} onClick={()=>send('set')}>Save mark</button>
+            {answer.teacher_reviewed && <button type="button" className="acc-link-btn" disabled={busy} onClick={()=>send('reset')}>Reset to suggested</button>}
           </>
         )}
       </div>
       <label className="acc-note no-print">Feedback for this answer <span className="acc-muted">(optional)</span>
-        <textarea rows={1} value={note} onChange={e => setNote(e.target.value)} onBlur={() => note !== (answer.teacher_note || '') && send({ note })} maxLength={2000} />
+        <textarea rows={1} value={note} disabled={busy} onChange={e=>{const value=e.target.value;setDraft(previous=>editReviewDraft(previous,'note',value));}} maxLength={2000} />
       </label>
+      <div className="acc-review-actions no-print">
+        <button type="button" disabled={busy||!noteDirty} onClick={()=>send('feedback')}>Save feedback</button>
+        {(noteDirty||markDirty)&&<span className="acc-muted" role="status">{noteDirty?'Unsaved feedback. Save feedback separately or save/accept the mark to save both.':'Unsaved mark. Select Save mark to apply it.'}</span>}
+      </div>
       {answer.teacher_note && <p className="acc-print-note">Feedback: {answer.teacher_note}</p>}
       <Notice tone="error">{error}</Notice>
     </div>
@@ -214,7 +229,11 @@ export default function Results({ id }) {
     setBulkMarking('');
     if(errors)setError(errors+' paper(s) could not be completed. Previously saved marks are retained. Select Mark submitted papers again to resume.');
   }
-  const load = () => call('results', { teacher: true, query: { id } }).then(d => { setData(d); setError(''); }).catch(e => setError(e.message));
+  const refreshSequence=useRef(0);
+  const load=()=>{
+    const requested=++refreshSequence.current;
+    return call('results',{teacher:true,query:{id}}).then(d=>{if(requested===refreshSequence.current){setData(d);setError('');}}).catch(e=>{if(requested===refreshSequence.current)setError(e.message);});
+  };
   useEffect(() => { load(); }, [id]);
 
   const submissions = useMemo(() => (data?.submissions || []).filter(s => !onlyFlagged || s.flagged_count > 0), [data, onlyFlagged]);
@@ -225,7 +244,7 @@ export default function Results({ id }) {
       ...d,
       submissions: d.submissions.map(s => (s.id !== submission.id ? s : { ...s, ...submission, answers: s.answers.map(a => (a.id === answer.id ? answer : a)) })),
     }));
-    load();
+    return load();
   }
   const step = dir => {
     const list = data.submissions;
