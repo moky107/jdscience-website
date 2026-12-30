@@ -344,12 +344,19 @@ test('worksheet generation is teacher-only and supports material, official resea
   try {
     process.env.OPENAI_API_KEY='synthetic-test-key';
     globalThis.fetch=async(url,options)=>{
+      // The source-verification flow first tries the known official PDF, then
+      // a research-only call, then a separate structured generation request.
+      if(url!=='https://api.openai.com/v1/responses')return {ok:false,status:404};
       const body=JSON.parse(options.body);
-      assert.equal(url,'https://api.openai.com/v1/responses');
-      if(mode==='material'){assert.equal(body.tools,undefined);assert.match(options.body,/collision theory/);}
-      else {assert.equal(body.tools[0].type,'web_search');assert.equal(body.tool_choice,'required');}
-      const source=mode==='curriculum'?'https://www.aqa.org.uk/subjects/chemistry':'https://example.com/unrelated';
-      return {ok:true,json:async()=>({status:'completed',output:[{type:'web_search_call',action:{sources:[{url:source}]}},{content:[{type:'output_text',text:JSON.stringify({title:'Rates of reaction',source_sufficient:true,source_summary:'Test source',questions:Array.from({length:3},(_,i)=>({question:'Question '+(i+1),answer:'Model answer '+(i+1),marks:2}))})}]}]})};
+      if(body.tools){
+        assert.notEqual(mode,'material');assert.equal(body.tools[0].type,'web_search');assert.equal(body.tool_choice,'required');
+        const source=mode==='curriculum'?'https://www.aqa.org.uk/subjects/chemistry':'https://example.com/unrelated';
+        return {ok:true,json:async()=>({status:'completed',output:[{type:'web_search_call',action:{sources:[{url:source}]}},{content:[{type:'output_text',text:'Verified curriculum summary.'}]}]})};
+      }
+      assert.equal(body.tools,undefined);
+      if(mode==='material')assert.match(options.body,/collision theory/);
+      else assert.match(options.body,/Verified curriculum summary/);
+      return {ok:true,json:async()=>({status:'completed',output:[{content:[{type:'output_text',text:JSON.stringify({title:'Rates of reaction',source_sufficient:true,source_summary:'Test source',questions:Array.from({length:3},(_,i)=>({question:'Question '+(i+1),answer:'Model answer '+(i+1),marks:2}))})}]}]})};
     };
     assert.equal((await call('generate-worksheet',{method:'POST',body:{material:'collision theory',count:3}})).status,401);
     const material=await call('generate-worksheet',{method:'POST',token,body:{material:'collision theory',count:3}});
@@ -439,4 +446,46 @@ test('teacher uploads scanned handwritten script, preserves original, marks and 
   }finally{globalThis.fetch=oldFetch;if(oldKey===undefined)delete process.env.OPENAI_API_KEY;else process.env.OPENAI_API_KEY=oldKey;}
   assert.equal((await call('delete',{method:'POST',token,body:{id}})).status,200);
   assert.notEqual((await call('blob',{query:blobQuery})).status,200,'Deleting the assessment must remove the scan');
+});
+
+test('QR candidate idempotency prevents repeat and cross-owner scan imports without orphaning the duplicate blob',async()=>{
+  const {randomUUID}=await import('node:crypto');
+  const makeTeacher=async email=>(await call('signup',{method:'POST',body:{email,name:'Synthetic batch teacher',password:'longpassword'}})).body.token;
+  const owner=await makeTeacher('qr-batch-owner@example.test'),other=await makeTeacher('qr-batch-other@example.test');
+  const upload=async (token,name,purpose,data)=> (await call('upload',{method:'POST',token,query:{name,type:'application/pdf',...(purpose?{purpose}:{})},raw:Buffer.from(data)})).body;
+  const assessment=async token=>{
+    const paper=await upload(token,'paper.pdf',null,'%PDF original'),scheme=await upload(token,'scheme.pdf',null,'%PDF scheme');
+    const r=await call('create',{method:'POST',token,body:{title:'Synthetic QR batch',type:'exam',qualification:'GCSE',start_time:iso(-60000),end_time:iso(600000),results_release:'teacher',
+      paper:{key:paper.key,name:'paper.pdf',type:'application/pdf'},mark_scheme:{key:scheme.key,name:'scheme.pdf',type:'application/pdf'},
+      questions:[{question_number:'1',prompt:'Select an option',question_type:'mcq',expected_answer:'B',marks_available:1}]}});
+    assert.equal(r.status,200);return r.body.assessment.id;
+  };
+  const id=await assessment(owner),otherId=await assessment(other),candidate=randomUUID();
+  const body={id,student_name:'Candidate 001',batch_candidate_id:candidate,consent:true};
+  const submit=(token,b)=>call('create-scanned-submission',{method:'POST',token,body:b});
+  const a=await upload(owner,'candidate.pdf','scan','%PDF original candidate scan');
+  const first=await submit(owner,{...body,key:a.key});
+  assert.equal(first.status,200);assert.equal(first.body.submission_id,candidate);
+  const duplicate=await upload(owner,'duplicate.pdf','scan','%PDF duplicate object');
+  const second=await submit(owner,{...body,key:duplicate.key});
+  assert.equal(second.status,200);assert.equal(second.body.submission_id,candidate);assert.equal(second.body.already_imported,true);
+  assert.ok(!fs.existsSync(path.join(dir,'files',duplicate.key)),'Duplicate upload was discarded, not orphaned');
+  assert.ok(fs.existsSync(path.join(dir,'files',a.key)),'Original scan was never overwritten or deleted');
+  const alternate=await upload(other,'other.pdf','scan','%PDF different learner');
+  const collision=await submit(other,{...body,id:otherId,key:alternate.key});
+  assert.equal(collision.status,409);
+  assert.ok(!fs.existsSync(path.join(dir,'files',alternate.key)),'Colliding cross-owner upload was discarded');
+  const rename=await upload(owner,'renamed.pdf','scan','%PDF another reference');
+  const changed=await submit(owner,{...body,student_name:'Another learner',key:rename.key});
+  assert.equal(changed.status,409);
+  assert.ok(!fs.existsSync(path.join(dir,'files',rename.key)));
+  const before=(await call('results',{token:owner,query:{id}})).body;
+  assert.equal(before.submissions.length,1);
+  assert.equal(before.submissions[0].student_name,'Candidate 001');
+  assert.equal(before.submissions[0].grade,null);assert.equal(before.submissions[0].answers[0].flag_status,'amber');
+  const privateFile=await call('scanned-file',{token:owner,query:{id,submission_id:candidate}});
+  const blob=await call('blob',{query:Object.fromEntries(new URL(privateFile.body.url,'https://example.test').searchParams)});
+  assert.equal(blob.res.raw.toString(),'%PDF original candidate scan');
+  assert.equal((await call('results',{token:other,query:{id:otherId}})).body.submissions.length,0);
+  await call('delete',{method:'POST',token:owner,body:{id}});await call('delete',{method:'POST',token:other,body:{id:otherId}});
 });
