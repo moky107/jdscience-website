@@ -1,4 +1,5 @@
 import {markingProvider} from './markingProvider.js';
+import {assessmentBoundaries,gradeBasis,normaliseGradePolicy,gradeForSubmission} from '../../src/assessment-centre/gradeBoundaries.js';
 import {isMarkit,markitPrepare,markitResearch,markitCreate,markitList,markitConfig,markitGrade} from './markitWorkflow.js';
 import {markitEntitlement,reserveMarkitUse,settleMarkitUse} from './markitQuota.js';
 import {gradeMarkit} from './markitGrader.js';
@@ -11,7 +12,7 @@ import {
 } from './assessmentCentreStore.js';
 import {
   ASSESSMENT_TYPES, RELEASE_OPTIONS, QUESTION_TYPES, ACCEPTED_EXTENSIONS, accessCode, normaliseCode, markAnswer,
-  summarise, defaultBoundaries, availability, deadlineFor, markOf, needsReview, aiMarkPatch, aiMarkDetails, learnerFeedback, developmentSummary, questionGuidance,
+  summarise, defaultBoundaries, gradeFor, availability, deadlineFor, markOf, needsReview, aiMarkPatch, aiMarkDetails, learnerFeedback, developmentSummary, questionGuidance,
 } from '../../src/assessment-centre/marking.js';
 
 const GRACE_MS = 90_000; // allowance for slow connections when time runs out
@@ -95,8 +96,13 @@ async function signin({ store, body }) {
 }
 
 // ------------------------------------------------------------------ helpers shared by teacher and learner actions
-const boundariesOf = a => isMarkit(a)?(a.grade_boundaries||[]):(Array.isArray(a.grade_boundaries) && a.grade_boundaries.length ? a.grade_boundaries : defaultBoundaries(a.qualification || ''));
-const privateAssessment=a=>{if(!isMarkit(a))return a;const {access_code,...safe}=a;return safe;};
+const boundariesOf = a => assessmentBoundaries(a,defaultBoundaries);
+const safeGrade=(a,s)=>gradeForSubmission(a,s,defaultBoundaries,gradeFor);
+const privateAssessment=a=>{if(!isMarkit(a))return {...a,grade_basis:gradeBasis(a)};const {access_code,...safe}=a;return {...safe,grade_basis:gradeBasis(a)};};
+function policyFor(body,assessment){
+  try{return normaliseGradePolicy(body??{mode:'none'},assessment);}
+  catch(e){fail(e.message);}
+}
 const questionsOf = async (store, assessmentId) => store.db.select('assessment_questions', { assessment_id: assessmentId }, { order: ['position', 'asc'] });
 
 async function owned(store, teacher, id) {
@@ -333,6 +339,7 @@ async function create({ store, teacher, body, req }) {
   if (Date.parse(fields.end_time) <= Date.parse(fields.start_time)) fail('The finish time must be after the start time.');
   const questions = questionRows(body.questions);
   checkPaperReview(body,questions);
+  if(body.grade_policy!==undefined){fields.grade_policy=policyFor(body.grade_policy,{...fields,...totalsOf(questions)});fields.grade_boundaries=null;}
   checkAssignment(fields,questions);
   checkAutoAi(fields, req);
   let assessment;
@@ -343,7 +350,7 @@ async function create({ store, teacher, body, req }) {
   }
   try {
     const saved = await store.db.insert('assessment_questions', questions.map(({ id, ...q }) => ({ ...q, assessment_id: assessment.id })));
-    return { assessment, questions: saved };
+    return { assessment:privateAssessment(assessment), questions: saved };
   } catch (e) {
     await store.db.remove('assessments', { id: assessment.id, teacher_id: teacher.id }).catch(() => {});
     throw e;
@@ -363,6 +370,17 @@ async function update({ store, teacher, body, req }) {
   const start = fields.start_time || assessment.start_time, end = fields.end_time || assessment.end_time;
   if (Date.parse(end) <= Date.parse(start)) fail('The finish time must be after the start time.');
   let questions = await questionsOf(store, assessment.id);
+  // Validate any boundary change against the final submitted question maximum,
+  // before writing question edits. Old exam policies must be re-confirmed if
+  // the board, qualification, subject or total changes.
+  const boundaryTotals=body.questions!==undefined?totalsOf(questionRows(body.questions)):{question_count:assessment.question_count,total_marks:assessment.total_marks};
+  const newBoundaryContext={...assessment,...fields,...boundaryTotals};
+  const boundaryContextChanged=['subject','qualification','exam_board','type','total_marks'].some(k=>String(newBoundaryContext[k]??'')!==String(assessment[k]??''));
+  if(body.grade_policy!==undefined){fields.grade_policy=policyFor(body.grade_policy,newBoundaryContext);fields.grade_boundaries=null;}
+  else if(assessment.grade_policy&&boundaryContextChanged){
+    if(assessment.grade_policy.mode!=='none')fail('Confirm a new grade boundary selection after changing subject, qualification, board or available marks.');
+    fields.grade_policy=policyFor({mode:'none'},newBoundaryContext);
+  }
   const started = (await store.db.select('submissions', { assessment_id: assessment.id }, { columns: 'id' })).length > 0;
   if(fields.type && (fields.type==='assignment')!==(assessment.type==='assignment'))fail('Create a new assessment to switch assignment mode.');
   if(fields.auto_ai_marking!==undefined&&started&&fields.auto_ai_marking!==!!assessment.auto_ai_marking)fail('Automatic AI marking cannot change after learners have started.',409);
@@ -392,13 +410,13 @@ async function update({ store, teacher, body, req }) {
   }
   const [saved] = await store.db.update('assessments', { id: assessment.id, teacher_id: teacher.id }, { ...fields, updated_at: new Date().toISOString() });
   if (markingChanged) await remarkAll(store,saved,questions);
-  else if ((fields.grade_boundaries!==undefined&&JSON.stringify(fields.grade_boundaries)!==JSON.stringify(assessment.grade_boundaries))||(fields.qualification!==undefined&&fields.qualification!==assessment.qualification)) {
+  else if ((fields.grade_policy!==undefined&&JSON.stringify(fields.grade_policy)!==JSON.stringify(assessment.grade_policy))||(fields.grade_boundaries!==undefined&&JSON.stringify(fields.grade_boundaries)!==JSON.stringify(assessment.grade_boundaries))||(fields.qualification!==undefined&&fields.qualification!==assessment.qualification)) {
     for(const sub of await store.db.select('submissions',{assessment_id:assessment.id}))if(sub.status!=='in_progress')await recompute(store,saved,questions,sub);
   }
   for (const kind of ['paper', 'mark_scheme']) {
     if (fields[`${kind}_url`] !== undefined && assessment[`${kind}_url`] && assessment[`${kind}_url`] !== fields[`${kind}_url`]) await store.blobs?.remove(blobKey(assessment[`${kind}_url`]));
   }
-  return { assessment: saved, questions };
+  return { assessment: privateAssessment(saved), questions };
 }
 
 /** Re-marks answers the teacher has not reviewed, then refreshes every learner's totals. */
@@ -725,7 +743,7 @@ async function results({ store, teacher, query, req }) {
     submissions: subs.map(s => {
       const learnerAnswers=answers.filter(a=>a.submission_id===s.id);
       const used=usage.find(u=>u.submission_id===s.id)?.status;
-      return {...s,...(markit?{markit_usage:used==='consumed'?'used':used||null,markit_draft:draftFor(s,learnerAnswers)}:{}),answers:learnerAnswers};
+      return {...s,grade:safeGrade(assessment,s),...(markit?{markit_usage:used==='consumed'?'used':used||null,markit_draft:draftFor(s,learnerAnswers)}:{}),answers:learnerAnswers};
     }),
     stats: {
       started: subs.length, submitted: done.length, in_progress: subs.length - done.length,pending_scans:pendingScanIds.size,
@@ -972,7 +990,7 @@ async function learnerState(store, assessment, questions, submission,resultsAuth
     ...(visible?{original_work_available:!!submission.work_key,scanned:isScanned(submission)}:{}),
     ...(assessment.type==='assignment'?{feedback:visible?submission.released_feedback||null:null}:{}),
     result: visible && assessment.type!=='assignment' ? {
-      total: submission.total_mark, available: assessment.total_marks, percentage: submission.percentage, grade: submission.grade,
+      total: submission.total_mark, available: assessment.total_marks, percentage: submission.percentage, grade: safeGrade(assessment,submission), grade_basis:gradeBasis(assessment),
       provisional: (submission.flagged_count || 0) > 0 || ['pending','processing','failed'].includes(submission.auto_mark_status),
       developmental_feedback:developmentSummary(questions,answers),
       marks: Object.fromEntries(answers.map(a => [a.question_id, { mark: a.suggested_mark == null && !a.teacher_reviewed ? null : markOf(a), flag: a.flag_status, reviewed: a.teacher_reviewed, note: learnerFeedback(a), guidance: questionGuidance(byQuestion.get(a.question_id),a,{scanned:isScanned(submission)}) }])),
