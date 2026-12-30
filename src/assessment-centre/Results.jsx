@@ -1,3 +1,4 @@
+import MarkitUsage from './MarkitUsage.jsx';
 import DevelopmentFeedback from './DevelopmentFeedback.jsx';
 import ResultsPdfButton from './ResultsPdfButton.jsx';
 import AnnotatedWorkButton from './AnnotatedWorkButton.jsx';
@@ -110,13 +111,13 @@ function AnswerReview({ question, answer, onSaved, scanned=false }) {
 
 function MarkitCriteria({assessment}){
   const m=assessment.markit_metadata||{};
-  return <section className="acc-card"><h3>Teacher-reviewed marking criteria</h3>
+  return <details className="acc-card"><summary><b>Marking criteria</b></summary>
     <p>{m.source_mode==='online'?'Reviewed online reference criteria (not assumed to be an official marking scheme).':m.source_mode==='uploaded'?'Uploaded marking scheme and reviewed question criteria.':'Teacher-provided criteria.'}</p>
     {m.task_context&&<p style={{whiteSpace:'pre-wrap'}}>{m.task_context}</p>}
     {m.criteria_text&&<details><summary>Overall marking guidance</summary><p style={{whiteSpace:'pre-wrap'}}>{m.criteria_text}</p></details>}
     {Array.isArray(m.sources)&&m.sources.length>0&&<details><summary>Reference sources</summary><ul>{m.sources.map((source,i)=>{const url=typeof source==='string'?source:source?.url;return <li key={i}>{typeof url==='string'&&url.startsWith('https://')?<a href={url} target="_blank" rel="noreferrer">{source.title||url}</a>:'Reference'}</li>})}</ul></details>}
-    <p className="acc-muted">{m.grade_mode==='criteria'?'Criterion-based outcome: the teacher records the grade after reviewing every criterion.':'Marks-based outcome: a grade uses reviewed boundaries or the teacher’s recorded outcome.'}</p>
-  </section>;
+    <p className="acc-muted">{m.grade_mode==='criteria'?'Criterion-based outcome':'Marks-based outcome'}</p>
+  </details>;
 }
 function MarkitGrade({data,submission,refresh}){
   const m=data.assessment.markit_metadata||{};
@@ -132,7 +133,7 @@ function MarkitGrade({data,submission,refresh}){
     catch(e){setError(e.message)}finally{setSaving(false)}
   }
   return <section className="acc-card no-print"><h3>Teacher-approved grade</h3>
-    {!confirmed?<p className="acc-muted">Review and save every question or criterion mark before confirming a final grade.</p>:automatic?<p>The grade is calculated from the teacher-approved boundaries.</p>:<>
+    {!confirmed?<p className="acc-muted">Final grade pending mark review.</p>:automatic?<p>Grade calculated from approved boundaries.</p>:<>
       <label>Final grade or outcome<input maxLength={30} value={grade} onChange={e=>setGrade(e.target.value)} placeholder="e.g. Merit, Pass, Grade 6" disabled={saving}/></label>
       <button type="button" className="primary" disabled={saving||!grade.trim()} onClick={save}>{saving?'Saving…':'Record teacher-approved grade'}</button>
     </>}<Notice tone="error">{error}</Notice>
@@ -215,18 +216,18 @@ function LearnerReport({ data, submission, onSaved, onClose, onStep, refresh }) 
         {submission.status!=='in_progress' &&
           (data.markingKeyConfigured && (markit||data.assessment.mark_scheme_name||!data.markingGateway) ?
           <button className={markit?'primary':undefined} disabled={working||!aiAllowed} onClick={suggest}>{working?'Checking against scheme…':markit?'Mark with AI using reviewed criteria':data.assessment.mark_scheme_name?'Mark with AI using uploaded scheme':'Mark using online references (review required)'}</button> :
-          <Notice tone="warn">{markit?'AI marking is unavailable. You can still review and mark manually.':'AI marking needs a configured provider and either an uploaded mark scheme or direct online reference support. You can still mark manually.'}</Notice>)}
+          <Notice tone="warn">{markit?'AI marking is unavailable. You can still review and mark manually.':'AI marking unavailable. Check the mark scheme or mark manually.'}</Notice>)}
       </div>
       {markit&&submission.markit_draft&&submission.markit_draft.status==='provisional'&&<Notice tone="warn"><b>AI draft estimate (not final):</b> {fmt(submission.markit_draft.total)} / {fmt(data.assessment.total_marks)} {criterionMode?'criterion points':'marks'}{submission.markit_draft.percentage!=null&&!criterionMode?' · '+fmt(submission.markit_draft.percentage)+'%':''}{submission.markit_draft.grade?' · estimated grade '+submission.markit_draft.grade:''}. Review each question before recording or releasing the final outcome.</Notice>}
       {!markit&&<IssueResultsAccess assessmentId={id} submission={submission}/>}
-      {markit&&<>{markitAllowance(data)?.plan==='basic'&&<p className="acc-muted no-print">Free AI scripts remaining: {markitAllowance(data).remaining??'–'}</p>}<MarkitCriteria assessment={data.assessment}/>{!aiAllowed&&<Notice tone="warn">{markitAllowance(data)?'Your free AI marking allowance is exhausted. Review existing suggestions or record manual marks.':'Your marking allowance could not be verified. Refresh to check it; manual review remains available.'}</Notice>}<MarkitGrade data={data} submission={submission} refresh={refresh}/></>}
+      {markit&&<><MarkitUsage entitlement={markitAllowance(data)}/><MarkitCriteria assessment={data.assessment}/>{!aiAllowed&&<Notice tone="warn">{markitAllowance(data)?'Your free AI marking allowance is exhausted. Review existing suggestions or record manual marks.':'Your marking allowance could not be verified. Refresh to check it; manual review remains available.'}</Notice>}<MarkitGrade data={data} submission={submission} refresh={refresh}/></>}
       <Notice tone="error">{error}</Notice>
       {submission.auto_mark_status==='failed'&&<Notice tone="warn">AI marking was interrupted. Select Mark with AI to continue from the saved marks.</Notice>}
       {scan&&<section className="acc-card">
         <h3>Original scanned script</h3>
         <a href={scan.url} target="_blank" rel="noreferrer">Open original in new tab</a>
         {scan.ext==='pdf'?<iframe title="Original scanned script" src={scan.url} style={{width:'100%',height:'65vh',border:0}}/>:<img alt="Original scanned script" src={scan.url} style={{maxWidth:'100%',maxHeight:'75vh',objectFit:'contain'}}/>}
-        <Notice tone="info">Compare the original handwriting with the AI transcription and proposed marks.</Notice>
+        <Notice tone="info">Verify AI transcription against the original.</Notice>
       </section>}
       {paper && <div className="acc-paper" style={{height:'75vh'}}><Paper url={paper} questions={data.questions}
         answers={Object.fromEntries(submission.answers.map(a=>[a.question_id,a.student_answer]))}/></div>}
@@ -346,7 +347,7 @@ export default function Results({ id, markitRoute=false, initialSubmissionId=nul
           {a.paper_url&&<button onClick={()=>openFile('paper')}>Question paper</button>}
           {a.mark_scheme_url&&<button onClick={()=>openFile('mark_scheme')}>Mark scheme</button>}
           {!markit&&<button onClick={()=>go(`/assessment-centre/edit/${id}`)}><Pencil size={15}/>Edit assessment</button>}
-          {markit&&!a.paper_url&&!a.mark_scheme_url&&<p>No separate source documents uploaded. Reviewed task criteria are recorded below.</p>}
+          {markit&&!a.paper_url&&!a.mark_scheme_url&&<p>No separate source documents.</p>}
         </div></details>
       </div>
       <Notice tone="error">{error}</Notice>
@@ -354,7 +355,7 @@ export default function Results({ id, markitRoute=false, initialSubmissionId=nul
         <ScannedScriptUpload assessment={a} refresh={load} disabled={!!bulkMarking||batchBusy} markingAvailable={data.markingKeyConfigured} onSelect={setSelected}/>
         <Suspense fallback={<p className="acc-muted">Loading QR paper batch tools…</p>}><BatchScannedScripts assessment={a} submissions={data.submissions} refresh={load} disabled={!!bulkMarking} markingAvailable={data.markingKeyConfigured} onBusyChange={setBatchBusy}/></Suspense>
       </>}
-      {markit&&markitAllowance(data)?.remaining===0&&<Notice tone="warn">Your free AI marking allowance is exhausted. Existing marked scripts can still be reviewed; unmarked work can be marked manually.</Notice>}
+      {markit&&markitAllowance(data)?.remaining===0&&<Notice tone="warn">Free marking allowance used. Manual review remains available.</Notice>}
       <div className="acc-card">
         <div className="acc-line"><h2>Student results</h2><label className="acc-check"><input type="checkbox" checked={onlyFlagged} onChange={e=>setOnlyFlagged(e.target.checked)}/>Needs review only</label></div>
         {!submissions.length?<p className="acc-muted">{onlyFlagged?'No students awaiting review.':'No students have joined yet.'}</p>:

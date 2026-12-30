@@ -124,29 +124,29 @@ export default function BatchScannedScripts({assessment,submissions,refresh,disa
     });
   }
   return <section className="acc-card">
-    <div className="acc-line"><div><h2>QR-coded paper batches</h2><p className="acc-muted">Print a separate coded copy for each learner; scan the completed pages together and sort them locally.</p></div>
+    <div className="acc-line"><div><h2>QR-coded paper batches</h2></div>
       <button type="button" className="primary" disabled={!ready||disabledNow} onClick={()=>setOpen(v=>!v)}><ScanLine size={16}/>{open?'Close batch tools':'Print and import a batch'}</button></div>
-    {!ready&&<Notice tone="info">QR printing needs an upright PDF question paper and its mark scheme. Individual scanned uploads remain available for other supported paper formats.</Notice>}
+    {!ready&&<Notice tone="info">QR printing requires a PDF paper and mark scheme.</Notice>}
     {open&&<>
       <h3>1. Prepare printable papers</h3>
       <label>Unique learner references (one per line; use candidate numbers or pseudonyms if possible)
         <textarea rows={5} value={roster} disabled={disabledNow} onChange={e=>setRoster(e.target.value)} placeholder={'Candidate 001\nCandidate 002\nCandidate 003'}/>
       </label>
-      <p className="acc-muted">Maximum 60 candidates and 300 printed pages per batch. Each copy has a coded footer outside the exam content. No names are encoded in QR codes.</p>
+      <details><summary>Batch limits</summary><p>Maximum 60 candidates and 300 pages. QR codes contain no learner names.</p></details>
       <button type="button" className="primary" disabled={disabledNow||!roster.trim()} onClick={generate}><Printer size={16}/>Generate printable batch</button>
       {manifest&&printable&&<div className="acc-actions">
         <button type="button" disabled={disabledNow} onClick={()=>save(printable,'application/pdf','jd-science-batch-'+manifest.batchId.slice(0,8)+'.pdf')}><Download size={16}/>Download printable PDF</button>
         <button type="button" disabled={disabledNow} onClick={()=>save(JSON.stringify(manifest,null,2),'application/json','jd-science-roster-'+manifest.batchId.slice(0,8)+'.json')}><Download size={16}/>Download private roster manifest</button>
       </div>}
       {manifest&&printable&&<div className="acc-table-wrap"><table className="acc-table"><thead><tr><th>Printed copy</th><th>Candidate reference</th><th>Code on paper</th></tr></thead><tbody>{manifest.candidates.map((c,i)=><tr key={c.id}><td>{i+1}</td><td>{c.reference}</td><td>{c.id.slice(0,8).toUpperCase()}</td></tr>)}</tbody></table></div>}
-      <p className="acc-muted">Print with “fit to page” enabled, keeping the full QR footer visible. Distribute copies using the number/code above. Save the roster manifest securely: it contains the candidate mapping and is required to regroup later scans. Do not share it with learners.</p>
+      {manifest&&<Notice tone="warn">Save the private roster securely; it is required to match scans. Do not share it with learners.</Notice>}<details><summary>Printing help</summary><p>Print with “fit to page” enabled and the QR footer visible. Distribute copies using the candidate mapping.</p></details>
       <h3>2. Match a combined scan</h3>
       <label>Load the saved roster manifest if returning later<input type="file" accept=".json,application/json" disabled={disabledNow} onChange={e=>loadManifest(e.target.files?.[0])}/></label>
       {manifest&&<p className="acc-muted">Roster loaded: {manifest.candidates.length} candidates, {manifest.pageCount} expected pages each.</p>}
       <label>Combined completed scan (PDF, maximum 80 MB and 300 scanned pages)
         <input type="file" accept=".pdf,application/pdf" disabled={!manifest||disabledNow} onChange={e=>{setScan(e.target.files?.[0]||null);setMapping(null);setSelected(new Set());setConfirmed(false);setPreview(null);}}/>
       </label>
-      <p className="acc-muted">Scan one printed page per PDF page. Files are decoded and grouped in this browser; the mixed-candidate PDF is not uploaded or sent to AI.</p>
+      <p className="acc-muted">Scan one printed page per PDF page. Combined scans stay on this device.</p>
       <button type="button" disabled={disabledNow||!manifest||!scan} onClick={analyse}><ScanLine size={16}/>Analyse pages and match candidates</button>
       {mapping&&<>
         <h3>3. Review and import complete scripts</h3>
@@ -170,7 +170,7 @@ export default function BatchScannedScripts({assessment,submissions,refresh,disa
         <label className="acc-check"><input type="checkbox" checked={confirmed} disabled={disabledNow||!selectedGroups.length} onChange={e=>setConfirmed(e.target.checked)}/>
           I checked that the selected scripts belong to the correct learners and their pages are complete and in order. I have permission to store these scripts; any unresolved pages are excluded.</label>
         <button type="button" className="primary" disabled={disabledNow||!confirmed||!selectedGroups.length} onClick={importSelected}><FileCheck size={16}/>Import {selectedGroups.length} selected complete scripts</button>
-        <p>{markingAvailable?'After import, use “Mark submitted papers” above. Existing independent AI checks and mandatory teacher review continue to apply.':'AI marking is unavailable. The imported scripts can still be reviewed and marked manually.'}</p>
+        <p>{markingAvailable?'Mark submitted papers after import; review flagged marks.':'AI marking unavailable. Manual marking remains available.'}</p>
       </>}
       <p role="status" aria-live="polite">{progress}</p><Notice tone="error">{error}</Notice>
     </>}

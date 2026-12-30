@@ -120,7 +120,7 @@ export function Join({ initialCode }) {
           <small className="acc-eyebrow">Access code {info.code}</small>
           <h1>{a.title}</h1>
           <AssessmentFacts a={a} />
-          {!open && <Notice>{info.availability==='scheduled'?'This assessment opens on '+formatDateTime(a.start_time)+'.':'This assessment is closed to new submissions. You can still check your own results below.'}</Notice>}
+          {!open && <Notice>{info.availability==='scheduled'?'This assessment opens on '+formatDateTime(a.start_time)+'.':'Assessment closed. Your results remain accessible.'}</Notice>}
           <form className="acc-resume" onSubmit={e=>checkReturn(e)}>
             <h2>Already started or submitted? Check your results</h2>
             {!returnStatus&&<>
@@ -129,12 +129,12 @@ export function Join({ initialCode }) {
                 <label>Personal results code or private link<input required type="password" value={returnCode} onChange={e=>setReturnCode(e.target.value)} autoComplete="off" spellCheck="false"/></label>}
               {!useSaved&&<label className="acc-check"><input type="checkbox" checked={returnRemember} onChange={e=>setReturnRemember(e.target.checked)}/> Remember access on this personal device (not on a shared college device)</label>}
               <button type="submit" className="primary" disabled={returnBusy||!returnName.trim()||(!useSaved&&!returnCode.trim())}>{returnBusy?'Checking…':'Check my results'}</button>
-              <p className="acc-muted">Use the unique private code you saved when you submitted, not the shared class code. If you have lost it, ask your teacher for a replacement.</p>
+              <p className="acc-muted">Use your personal code, not the class code. Lost it? Ask your teacher.</p>
             </>}
             {returnStatus&&<>
               <h3>{RETURN_LABEL[returnStatus]}</h3>
-              {returnStatus==='awaiting_marking'&&<p>Your work has been submitted. Your teacher or the marking system is still checking it.</p>}
-              {returnStatus==='awaiting_release'&&<p>Your teacher has not released your results yet.</p>}
+              {returnStatus==='awaiting_marking'&&<p>Your submitted work is being marked.</p>}
+              {returnStatus==='awaiting_release'&&<p>Results not released yet.</p>}
               {['ready','in_progress'].includes(returnStatus)?
                 <button type="button" className="primary" disabled={returnBusy} onClick={()=>go(`/assessment-centre/sit/${verified.current.s}`)}>{RETURN_LABEL[returnStatus]} <ArrowRight size={16}/></button>:
                 <button type="button" disabled={returnBusy} onClick={()=>checkReturn(null,true)}><RefreshCw size={15}/>{returnBusy?'Checking…':'Refresh status'}</button>}
