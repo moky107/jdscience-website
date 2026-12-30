@@ -442,13 +442,29 @@ async function createScannedSubmission({store,teacher,body}){
   if(!store.blobs)fail('File storage is not configured.',503);
   const size=await store.blobs.size(key);
   if(!size||size>MAX_FILE)fail('Upload a readable scanned script of 30 MB or less.');
+  const candidateId=body.batch_candidate_id==null?null:String(body.batch_candidate_id).toLowerCase();
+  if(candidateId!==null&&!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(candidateId))fail('Invalid QR batch candidate reference.');
+  // Candidate UUID comes from the printed batch manifest. It is an idempotency
+  // key, not permission to overwrite a record or read another teacher's script.
+  const alreadyImported=async()=>{
+    if(!candidateId)return null;
+    const [existing]=await store.db.select('submissions',{id:candidateId});
+    if(!existing)return null;
+    if(!(await store.db.select('submissions',{work_key:key})).length)await store.blobs.remove(key);
+    if(existing.assessment_id!==assessment.id||existing.student_name!==name||!isScanned(existing)||!scanKeyFor(teacher).test(existing.work_key))fail('This batch candidate reference is already in use. Reload the original manifest and check your roster.',409);
+    const savedAnswers=await store.db.select('submission_answers',{submission_id:existing.id});
+    if(!savedAnswers.length||savedAnswers.length!==Number(assessment.question_count))fail('This candidate import is still being saved. Refresh before retrying.',409);
+    return {submission_id:existing.id,already_imported:true};
+  };
+  const existing=await alreadyImported();
+  if(existing)return existing;
   if((await store.db.select('submissions',{work_key:key})).length)fail('This scan has already been assigned to a learner.',409);
   const questions=await questionsOf(store,assessment.id);
   if(!questions.length)fail('Check the question labels and available marks before uploading scripts.');
   let submission;
   try{
     [submission]=await store.db.insert('submissions',{
-      assessment_id:assessment.id,student_name:name,work_key:key,status:'submitted',
+      ...(candidateId?{id:candidateId}:{}),assessment_id:assessment.id,student_name:name,work_key:key,status:'submitted',
       submitted_at:new Date().toISOString(),started_at:new Date().toISOString(),agreed_terms:false,agreed_at:new Date().toISOString(),
       access_token_hash:sha256(randomBytes(32).toString('hex')),auto_mark_status:'pending',
       total_mark:null,percentage:null,grade:null,flagged_count:questions.length
@@ -460,6 +476,12 @@ async function createScannedSubmission({store,teacher,body}){
     })),'submission_id,question_id');
   }catch(error){
     if(submission)await store.db.remove('submissions',{id:submission.id}).catch(()=>{});
+    else if(error.code==='duplicate'&&candidateId){
+      // A competing import won the unique primary-key insert. Do not overwrite
+      // its answers or grade; discard only our unreferenced uploaded object.
+      const duplicate=await alreadyImported();
+      if(duplicate)return duplicate;
+    }
     throw error;
   }
   return {submission_id:submission.id};

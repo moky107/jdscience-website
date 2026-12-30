@@ -5,7 +5,7 @@ import {AssignmentResults} from './Assignment.jsx';
 import {SketchImage} from './SketchPad.jsx';
 import Paper from './Paper.jsx';
 import {unpack} from './response.js';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState, lazy, Suspense } from 'react';
 import {
   ArrowLeft, ChevronLeft, ChevronRight, Download, ExternalLink, Lock, LockOpen, Pencil, Printer, QrCode, RefreshCw, Send, TriangleAlert, Users, X,
 } from 'lucide-react';
@@ -13,6 +13,7 @@ import { call, formatDateTime } from './api.js';
 import { Link, Notice, SharePanel, StatusBadge, TopBar, useCentre } from './AssessmentCentre.jsx';
 import { markOf, needsReview, releaseLabel, typeLabel, aiMarkDetails, developmentSummary } from './marking.js';
 
+const BatchScannedScripts=lazy(()=>import('./BatchScannedScripts.jsx'));
 const FLAG_LABEL = { green: 'Marked', amber: 'Needs review', red: 'No marks' };
 export const Flag = ({ value, reviewed }) => (
   <span className={`acc-flag acc-flag-${value || 'none'}`} title={FLAG_LABEL[value] || 'Not marked'}>
@@ -190,6 +191,7 @@ export default function Results({ id }) {
   const [onlyFlagged, setOnlyFlagged] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [bulkMarking,setBulkMarking]=useState('');
+  const [batchBusy,setBatchBusy]=useState(false);
   const unmarked=(data?.submissions||[]).filter(s=>s.status!=='in_progress'&&s.answers.some(a=>!a.teacher_reviewed&&!aiMarkDetails(a)));
   async function markClass(){
     const containsScans=unmarked.some(s=>s.work_key?.startsWith('assessments/scans/'));
@@ -260,7 +262,7 @@ export default function Results({ id }) {
         <h1>{a.title}</h1>
         <p className="acc-muted">{stats.submitted} submitted · {data.submissions.length} students · {fmt(a.total_marks)} marks{stats.pending_scans>0?' · '+stats.pending_scans+' scanned paper(s) awaiting final marks':''}</p>
         <div className="acc-actions"><button onClick={load} disabled={!!bulkMarking}><RefreshCw size={15}/>Refresh</button><button onClick={download} disabled={!data.submissions.length}><Download size={15}/>Download results</button>
-          {data.markingKeyConfigured&&a.mark_scheme_url&&unmarked.length>0&&<button className="primary" disabled={!!bulkMarking} onClick={markClass}>{bulkMarking||'Mark submitted papers ('+unmarked.length+')'}</button>}
+          {data.markingKeyConfigured&&a.mark_scheme_url&&unmarked.length>0&&<button className="primary" disabled={!!bulkMarking||batchBusy} onClick={markClass}>{bulkMarking||'Mark submitted papers ('+unmarked.length+')'}</button>}
           {a.results_release!=='immediately'&&(a.results_released?<button onClick={()=>release(false)}>Withdraw results</button>:<button className="primary" onClick={()=>release(true)}><Send size={15}/>Release results</button>)}
         </div>
         <details className="acc-extra-actions"><summary>Assessment settings</summary><div className="acc-actions">
@@ -271,14 +273,15 @@ export default function Results({ id }) {
         </div></details>
       </div>
       <Notice tone="error">{error}</Notice>
-      <ScannedScriptUpload assessment={a} refresh={load} disabled={!!bulkMarking} markingAvailable={data.markingKeyConfigured} onSelect={setSelected}/>
+      <ScannedScriptUpload assessment={a} refresh={load} disabled={!!bulkMarking||batchBusy} markingAvailable={data.markingKeyConfigured} onSelect={setSelected}/>
+      <Suspense fallback={<p className="acc-muted">Loading QR paper batch tools…</p>}><BatchScannedScripts assessment={a} submissions={data.submissions} refresh={load} disabled={!!bulkMarking} markingAvailable={data.markingKeyConfigured} onBusyChange={setBatchBusy}/></Suspense>
       <div className="acc-card">
         <div className="acc-line"><h2>Student results</h2><label className="acc-check"><input type="checkbox" checked={onlyFlagged} onChange={e=>setOnlyFlagged(e.target.checked)}/>Needs review only</label></div>
         {!submissions.length?<p className="acc-muted">{onlyFlagged?'No students awaiting review.':'No students have joined yet.'}</p>:
           <div className="acc-student-list">{submissions.map(s=><div className="acc-student-row" key={s.id}>
             <div><strong>{s.student_name}</strong>{s.work_key?.startsWith('assessments/scans/')&&<small>Scanned paper</small>}{s.status==='in_progress'?<small>In progress</small>:s.flagged_count>0?<small className="acc-flag-note"><TriangleAlert size={13}/>{s.flagged_count} to review · provisional</small>:null}</div>
             <div className="acc-student-score"><strong>{s.status==='in_progress'?'—':`${fmt(s.total_mark)} / ${fmt(a.total_marks)}`}</strong>{s.status!=='in_progress'&&<small>{s.percentage==null?'Score pending':fmt(s.percentage)+'%'} · {['pending','processing'].includes(s.auto_mark_status)?'Marking in progress':(s.grade?'Grade '+s.grade+(s.flagged_count||s.auto_mark_status==='failed'?' (provisional)':''):'Grade pending')}</small>}</div>
-            <button disabled={!!bulkMarking} onClick={()=>{setSelected(s.id);scrollTo(0,0)}}>Detailed results</button>
+            <button disabled={!!bulkMarking||batchBusy} onClick={()=>{setSelected(s.id);scrollTo(0,0)}}>Detailed results</button>
           </div>)}</div>}
       </div>
       {sharing&&<div className="acc-modal" onClick={e=>e.target===e.currentTarget&&setSharing(false)}><div className="acc-modal-body"><h2>{a.title}</h2><SharePanel assessment={a} onClose={()=>setSharing(false)}/></div></div>}
