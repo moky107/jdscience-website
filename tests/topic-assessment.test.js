@@ -78,3 +78,31 @@ test('authenticated teacher generates, edits and publishes a no-paper assessment
  assert.equal(res.status,200);assert.equal(res.data.submissions[0].answers.find(a=>a.question_id===qs[0].id).suggested_mark,1);
  }finally{globalThis.fetch=old.fetch;for(const [k,v] of [['OPENAI_API_KEY',old.key],['ASSESSMENT_CENTRE_STORE',old.store],['ASSESSMENT_CENTRE_LOCAL_DIR',old.dir]]){if(v===undefined)delete process.env[k];else process.env[k]=v;}fs.rmSync(dir,{recursive:true,force:true});}
 });
+
+test('twenty higher Biology MCQs: smaller batches recover missing, duplicate and invalid items without discarding valid questions',async()=>{
+ const calls=[];const response=result=>({ok:true,json:async()=>({status:'completed',output:[{content:[{type:'output_text',text:JSON.stringify(result)}]}]})});
+ const request=async(url,opt)=>{
+   if(!opt.body)return new Response('Unavailable',{status:404});
+   const b=JSON.parse(opt.body);
+   if(b.tools)return {ok:true,json:async()=>({status:'completed',output:[{type:'web_search_call',action:{sources:[{url:'https://www.aqa.org.uk/specifications/biology'}]}},{content:[{type:'output_text',text:'Official scope: homeostasis and cell biology.'}]}]})};
+   const x=JSON.parse(b.input[0].content[0].text);calls.push(x);
+   assert.equal(x.total_requested,20);assert.equal(x.difficulty,'higher');assert.equal(x.question_style,'mcq');assert.ok(x.count<=6);
+   const n=x.existing_questions.length,rows=Array.from({length:x.count},(_,i)=>mk('Scenario '+x.batch_index+'-'+n+'-'+i+' about '+x.batch_focus+'?', 'mcq','Negative',{options:['Positive','Negative','Neutral','Variable'],correct_option:'B'}));
+   if(!n&&x.batch_index===1)rows.pop();
+   if(!n&&x.batch_index===2)rows[0]={...rows[0],answer:''};
+   if(!n&&x.batch_index===3)rows[0]={...rows[0],question:'Scenario 1-0-0 about Homeostasis?'};
+   if(!n&&x.batch_index===4)rows[0]={...rows[0],correct_option:'F'};
+   return response({title:'Biology homework',source_summary:'Official scope',source_sufficient:true,questions:rows});
+ };
+ const input={...base,subject:'Biology',topic:'Homeostasis, Cell biology',count:20,question_style:'mcq',difficulty:'higher'};
+ const d=await generateTopicAssessment(input,provider,request);
+ assert.equal(d.questions.length,20);assert.equal(d.total_marks,20);assert.equal(new Set(d.questions.map(q=>q.prompt)).size,20);
+ assert.ok(d.questions.every(q=>q.expected_answer==='B'&&choiceOptions(q.prompt).length===4));
+ assert.equal(d.questions.filter(q=>q.prompt.includes('Homeostasis')).length,10);
+ assert.equal(d.questions.filter(q=>q.prompt.includes('Cell biology')).length,10);
+ assert.equal(calls.length,8);assert.ok(calls.slice(4).every(c=>c.count===1&&c.existing_questions.length===16));
+});
+test('long draft never publishes a partial or invalid question collection after bounded repair',async()=>{
+ const {request}=stub([]);
+ await assert.rejects(generateTopicAssessment({...base,count:20,question_style:'mcq'},provider,request),/Could not generate all 20 questions/);
+});
