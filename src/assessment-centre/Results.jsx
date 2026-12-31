@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 import { call, formatDateTime } from './api.js';
 import { Link, Notice, SharePanel, StatusBadge, TopBar, useCentre } from './AssessmentCentre.jsx';
-import { markOf, needsReview, typeLabel, aiMarkDetails, developmentSummary, feedbackNarrative, questionGuidance, teacherPerspective } from './marking.js';
+import { markOf, needsReview, typeLabel, aiMarkDetails, developmentSummary, feedbackNarrative, questionGuidance, teacherPerspective, provisionalMarks, reviewableSuggestions, validRecordedMark } from './marking.js';
 import {markitEntitlement} from './markitUi.js';
 
 const BatchScannedScripts=lazy(()=>import('./BatchScannedScripts.jsx'));
@@ -179,14 +179,15 @@ function LearnerReport({ data, submission, onSaved, onClose, onStep, refresh }) 
   const markit=data.assessment.workflow==='markit',criterionMode=markit&&data.assessment.markit_metadata?.grade_mode==='criteria';
   const aiAllowed=!markit||canMarkitAi(data,submission);
   const source=markingSource(data.assessment,data.questions,{gateway:data.markingGateway,scanned});
-  const agreed=markit?submission.answers.filter(a=>!a.teacher_reviewed&&a.suggested_mark!=null&&aiMarkDetails(a)?.confidence==='medium'&&aiMarkDetails(a)?.scan_page_verified===true):[];
+  const pendingSuggestions=reviewableSuggestions(data.questions,submission.answers);
   const uncertain=submission.answers.filter(needsReview);
-  const oldReview=markit&&uncertain.some(a=>aiMarkDetails(a)&&aiMarkDetails(a)?.review_version!==2);
-  async function approveAgreed(){
-    if(!agreed.length||!confirm('Confirm '+agreed.length+' independently agreed AI marks for this learner after checking the script and suggestions? Uncertain answers will remain for individual review.'))return;
+  const oldReview=markit&&uncertain.some(a=>aiMarkDetails(a)&&aiMarkDetails(a)?.review_version!==3);
+  const preview=provisionalMarks(data.questions,submission.answers);
+  async function approveSuggested(){
+    if(!pendingSuggestions.length||!confirm('Approve '+pendingSuggestions.length+' saved suggested marks for this learner, including low-confidence marks? Check the script first and save any corrections. '+(preview.missing?preview.missing+' questions without a mark will still need review. ':'')+'This does not release results.'))return;
     setWorking(true);setError('');
-    try{await call('markit-approve-agreed',{method:'POST',teacher:true,body:{id,submission_id:submission.id,confirm:true,answers:agreed.map(a=>({id:a.id,mark:a.suggested_mark,updated_at:a.updated_at}))}});await refresh();}
-    catch(e){setError(e.message)}finally{setWorking(false)}
+    try{await call('approve-suggestions',{method:'POST',teacher:true,body:{id,submission_id:submission.id,confirm:true,answers:pendingSuggestions.map(a=>({id:a.id,mark:a.suggested_mark,updated_at:a.updated_at}))}});await refresh();}
+    catch(e){setError(e.message);await refresh();}finally{setWorking(false)}
   }
   async function viewMarkitSource(kind){
     const tab=window.open('','_blank');
@@ -213,9 +214,10 @@ function LearnerReport({ data, submission, onSaved, onClose, onStep, refresh }) 
   const flagged = submission.answers.filter(needsReview).length;
   const draft=submission.markit_draft;
   const running=['pending','processing','failed'].includes(submission.auto_mark_status);
-  const confirmedTotal=submission.answers.filter(a=>!needsReview(a)&& (a.teacher_reviewed?a.final_mark!=null:a.suggested_mark!=null)).reduce((sum,a)=>sum+Number(markOf(a)),0);
-  const shownTotal=submission.total_mark??(draft?.status==='provisional'?draft.total:confirmedTotal);
-  const shownGrade=submission.grade??draft?.grade;
+  const provisional=flagged>0||running||preview.missing>0;
+  const shownTotal=provisional?preview.total:submission.total_mark??preview.total;
+  const shownScore=provisional?preview.percentage:submission.percentage??preview.percentage;
+  const shownGrade=preview.complete?(submission.grade??draft?.grade):null;
   const sorted=[...data.questions].sort((a,b)=>Number(needsReview(byQuestion.get(b.id)))-Number(needsReview(byQuestion.get(a.id))));
   return (
     <div className="acc-card acc-report">
@@ -227,9 +229,9 @@ function LearnerReport({ data, submission, onSaved, onClose, onStep, refresh }) 
       <div className="acc-report-head">
         <div><h2>{submission.student_name}</h2><p className="acc-muted">{data.assessment.title}</p></div>
         <div className="acc-summary">
-          <div><b>{submission.status==='in_progress'?'—':fmt(shownTotal)} / {fmt(data.assessment.total_marks)}</b><span>{flagged||running?(draft?.status==='provisional'||!scanned?'Provisional marks':'Confirmed subtotal'):criterionMode?'Criterion points':'Marks'}</span></div>
-          {!criterionMode&&<div><b>{submission.percentage!=null?fmt(submission.percentage)+'%':draft?.percentage!=null?fmt(draft.percentage)+'%':'—'}</b><span>Score</span></div>}
-          <div><b>{shownGrade||'—'}</b><span>{flagged||running?'Provisional grade':'Grade'}</span></div>
+          <div><b>{submission.status==='in_progress'?'—':fmt(shownTotal)} / {fmt(data.assessment.total_marks)}</b><span>{provisional?(preview.missing?'Provisional subtotal':'Provisional marks'):criterionMode?'Criterion points':'Marks'}</span></div>
+          {!criterionMode&&<div><b>{submission.status==='in_progress'||shownScore==null?'—':fmt(shownScore)+'%'}</b><span>{preview.missing?'Score so far':provisional?'Provisional score':'Score'}</span></div>}
+          <div><b>{shownGrade||'—'}</b><span>{preview.missing?'Grade pending':provisional?'Provisional grade':'Grade'}</span></div>
         </div>
       </div>
       <div className="acc-actions no-print">
@@ -238,8 +240,8 @@ function LearnerReport({ data, submission, onSaved, onClose, onStep, refresh }) 
         {data.markingKeyConfigured&&source&&submission.status!=='in_progress'&&(running||submission.answers.some(a=>!a.teacher_reviewed&&!aiMarkDetails(a)))&&<button className="primary" disabled={working||!aiAllowed||markingInProgress(submission)} onClick={()=>suggest(false)}>{working?'Marking…':'Mark / resume'}</button>}
         {oldReview&&data.markingKeyConfigured&&source&&<button disabled={working||!aiAllowed||markingInProgress(submission)} onClick={()=>suggest(true)}>{working?'Marking…':'Recheck flagged'}</button>}
       </div>
-      {agreed.length>0&&<div className="acc-actions no-print"><button className="primary" disabled={working||submission.auto_mark_status==='processing'} onClick={approveAgreed}>Confirm {agreed.length} agreed marks</button></div>}
-      {!!flagged&&<p className="acc-flag-note"><TriangleAlert size={15}/> {flagged} to review</p>}
+      {submission.status!=='in_progress'&&pendingSuggestions.length>0&&<div className="acc-actions no-print"><button className="primary" disabled={working||markingInProgress(submission)} onClick={approveSuggested}>Approve {pendingSuggestions.length} suggested marks</button></div>}
+      {submission.status!=='in_progress'&&(flagged>0||preview.missing>0)&&<p className="acc-flag-note"><TriangleAlert size={15}/> {Math.max(flagged,preview.reviewed)} to review{preview.missing>0?' · '+preview.missing+' without marks':''}</p>}
       <details className="acc-extra-actions no-print"><summary>More options</summary>
         <div className="acc-actions">
           <ResultsPdfButton data={data} submission={submission} disabled={working} full/>
@@ -274,11 +276,16 @@ function LearnerReport({ data, submission, onSaved, onClose, onStep, refresh }) 
 
 function toCsv(data) {
   const esc = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
-  const head = ['Name', 'Status', 'Submitted', 'Total', 'Available', 'Percentage', 'Grade', 'Grade status', 'AI marking status', 'Awaiting review', ...data.questions.map(q => `Q${q.question_number}`)];
+  const head = ['Name', 'Status', 'Submitted', 'Total', 'Available', 'Percentage', 'Grade', 'Grade status', 'AI marking status', 'Awaiting review', 'Questions without marks', ...data.questions.map(q => `Q${q.question_number}`)];
   const rows = data.submissions.map(s => {
     const by = new Map(s.answers.map(a => [a.question_id, a]));
-    return [s.student_name, STATUS[s.status], s.submitted_at ? new Date(s.submitted_at).toLocaleString('en-GB') : '', s.total_mark, data.assessment.total_marks, s.percentage, s.grade, s.status==='in_progress'?'Not submitted':s.flagged_count||['pending','processing','failed'].includes(s.auto_mark_status)?'Provisional':'Assessment grade', s.auto_mark_status||'', s.flagged_count,
-      ...data.questions.map(q => {const answer=by.get(q.id);return answer&&(answer.teacher_reviewed||answer.suggested_mark!=null)&&!(s.work_key?.startsWith('assessments/scans/')&&needsReview(answer))?markOf(answer):'';})];
+    const preview=provisionalMarks(data.questions,s.answers),submitted=s.status!=='in_progress';
+    const provisional=s.flagged_count>0||preview.missing>0||['pending','processing','failed'].includes(s.auto_mark_status);
+    const criterion=data.assessment.workflow==='markit'&&data.assessment.markit_metadata?.grade_mode==='criteria';
+    return [s.student_name, STATUS[s.status], s.submitted_at ? new Date(s.submitted_at).toLocaleString('en-GB') : '',submitted?(provisional?preview.total:s.total_mark??preview.total):null,data.assessment.total_marks,
+      submitted&&!criterion?(provisional?preview.percentage:s.percentage??preview.percentage):null,submitted&&preview.complete?(s.grade??s.markit_draft?.grade):null,
+      !submitted?'Not submitted':provisional?'Provisional':'Assessment grade',s.auto_mark_status||'',s.flagged_count,submitted?preview.missing:null,
+      ...data.questions.map(q=>{const answer=by.get(q.id),mark=validRecordedMark(q,answer);return !submitted||mark===null?'':needsReview(answer)?mark+' (suggested)':mark;})];
   });
   return [head, ...rows].map(r => r.map(esc).join(',')).join('\r\n');
 }
@@ -298,7 +305,7 @@ export default function Results({ id, markitRoute=false, initialSubmissionId=nul
   const needsAi=(data?.submissions||[]).filter(s=>s.status!=='in_progress'&&s.answers.some(a=>!a.teacher_reviewed&&!aiMarkDetails(a)));
   const sourceFor=s=>markingSource(data?.assessment,data?.questions,{gateway:data?.markingGateway,scanned:s.work_key?.startsWith('assessments/scans/')});
   const unmarked=needsAi.filter(s=>sourceFor(s)&&!markingInProgress(s)&&(!markit||canMarkitAi(data,s)));
-  const oldFlagged=markit?(data.submissions||[]).filter(s=>!markingInProgress(s)&&canMarkitAi(data,s)&&s.answers.some(a=>needsReview(a)&&aiMarkDetails(a)&&aiMarkDetails(a)?.review_version!==2)):[];
+  const oldFlagged=markit?(data.submissions||[]).filter(s=>!markingInProgress(s)&&canMarkitAi(data,s)&&s.answers.some(a=>needsReview(a)&&aiMarkDetails(a)&&aiMarkDetails(a)?.review_version!==3)):[];
   const [bulkOutcome,setBulkOutcome]=useState(null),bulkLock=useRef(false);
   async function markClass(recheck=false){
     const selected=recheck?oldFlagged:unmarked;
@@ -403,13 +410,16 @@ export default function Results({ id, markitRoute=false, initialSubmissionId=nul
       <div className="acc-card">
         <div className="acc-line"><h2>Student results</h2><label className="acc-check"><input type="checkbox" checked={onlyFlagged} onChange={e=>setOnlyFlagged(e.target.checked)}/>Needs review only</label></div>
         {!submissions.length?<p className="acc-muted">{onlyFlagged?'No students awaiting review.':'No students have joined yet.'}</p>:
-          <div className="acc-student-list">{submissions.map(s=><div className="acc-student-row" key={s.id}>
-            <div><strong>{s.student_name}</strong>{s.work_key?.startsWith('assessments/scans/')&&<small>Scanned paper</small>}{s.status==='in_progress'?<small>In progress</small>:s.flagged_count>0?<small className="acc-flag-note"><TriangleAlert size={13}/>{s.flagged_count} to review · provisional</small>:null}</div>
-            <div className="acc-student-score"><strong>{s.status==='in_progress'?'—':`${fmt(s.total_mark??(s.markit_draft?.status==='provisional'?s.markit_draft.total:s.answers.filter(a=>!needsReview(a)&&(a.teacher_reviewed?a.final_mark!=null:a.suggested_mark!=null)).reduce((sum,a)=>sum+Number(markOf(a)),0)))} / ${fmt(a.total_marks)}`}</strong>
-              {s.status!=='in_progress'&&<small>{['pending','processing'].includes(s.auto_mark_status)?'Marking…':s.total_mark==null&&s.markit_draft?.status!=='provisional'?'Confirmed subtotal':[!criterionMode&&(s.percentage??s.markit_draft?.percentage)!=null?fmt(s.percentage??s.markit_draft?.percentage)+'%':null,s.grade||s.markit_draft?.grade?'Grade '+(s.grade||s.markit_draft?.grade):'No grade',s.flagged_count?'Provisional':null].filter(Boolean).join(' · ')}</small>}
+          <div className="acc-student-list">{submissions.map(s=>{
+            const preview=provisionalMarks(data.questions,s.answers),pending=s.flagged_count>0||preview.missing>0||['pending','processing','failed'].includes(s.auto_mark_status);
+            const total=pending?preview.total:s.total_mark??preview.total,score=pending?preview.percentage:s.percentage??preview.percentage,grade=preview.complete?(s.grade??s.markit_draft?.grade):null;
+            return <div className="acc-student-row" key={s.id}>
+            <div><strong>{s.student_name}</strong>{s.work_key?.startsWith('assessments/scans/')&&<small>Scanned paper</small>}{s.status==='in_progress'?<small>In progress</small>:pending?<small className="acc-flag-note"><TriangleAlert size={13}/>{Math.max(s.flagged_count||0,preview.reviewed)} to review{preview.missing?' · '+preview.missing+' without marks':''}</small>:null}</div>
+            <div className="acc-student-score"><strong>{s.status==='in_progress'?'—':`${fmt(total)} / ${fmt(a.total_marks)}`}</strong>
+              {s.status!=='in_progress'&&<small>{[!criterionMode&&score!=null?fmt(score)+'%':null,grade?'Grade '+grade:preview.missing?'Grade pending':'No grade',pending?'Provisional':null].filter(Boolean).join(' · ')}</small>}
             </div>
             <button disabled={!!bulkMarking||batchBusy} onClick={()=>{setSelected(s.id);scrollTo(0,0)}}>View results</button>
-          </div>)}</div>}
+          </div>})}</div>}
       </div>
       {!markit&&sharing&&<div className="acc-modal" onClick={e=>e.target===e.currentTarget&&setSharing(false)}><div className="acc-modal-body"><h2>{a.title}</h2><SharePanel assessment={a} onClose={()=>setSharing(false)}/></div></div>}
     </div>
