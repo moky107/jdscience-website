@@ -1,8 +1,9 @@
 import {createHash,createHmac,randomBytes,timingSafeEqual} from 'node:crypto';
 import {StoreError,uuidPattern} from './assessmentCentreStore.js';
-import {accessCode} from '../../src/assessment-centre/marking.js';
+import {accessCode,gradeFor} from '../../src/assessment-centre/marking.js';
+import {normaliseGradePolicy,gradeBasis} from '../../src/assessment-centre/gradeBoundaries.js';
 import {markitEntitlement} from './markitQuota.js';
-import {extractMarkitDraft} from './markitGrader.js';
+import {extractMarkitDraft,identifyMarkitPages} from './markitGrader.js';
 import {validScanSignature} from './scannedPage.js';
 const fail=(message,status=400)=>{throw new StoreError(message,status);};
 export const isMarkit=a=>a?.workflow==='markit';
@@ -49,6 +50,24 @@ async function filesOf(ctx,body){
   const [paper,scheme]=await Promise.all([checkedFile(ctx,body.paper),checkedFile(ctx,body.mark_scheme)]);
   if(mode==='uploaded'&&!scheme)fail('Upload the mark scheme or choose another criteria source.');
   return {paper,scheme,mode};
+}
+export async function markitIdentify(ctx){
+  const {store,teacher,body}=ctx;
+  const entitlement=await markitEntitlement(store,teacher);
+  if(!entitlement.batchEnabled)fail('Automatic grouping of multiple learners requires premium batch marking.',403);
+  if(body.consent!==true)fail('Confirm permission to read names or candidate IDs in the photographed work.');
+  const key=String(body.key||'');
+  if(!new RegExp('^assessments/scan-groups/'+teacher.id+'/[0-9a-f-]{36}\\.pdf$','i').test(key))fail('Choose your own temporary page collection.');
+  if(!store.blobs)fail('Private file storage is unavailable.',503);
+  try{
+    const size=await store.blobs.size(key);
+    if(!size||size>MAX_FILE)fail('Upload a readable page collection no larger than 30 MB.');
+    const scan=await readStored(store,{key,ext:'pdf'},'grouped-pages');
+    return {pages:await identifyMarkitPages({scan,provider:ctx.provider}),draft:true};
+  }finally{
+    // This separate upload namespace can never be attached as a saved learner script.
+    await store.blobs.remove(key).catch(()=>{});
+  }
 }
 export async function markitPrepare(ctx){
   const body=ctx.body;
@@ -125,6 +144,23 @@ function boundaries(body){
     fail('Use distinct grade labels and thresholds, including a 0% lowest boundary.');
   return list;
 }
+export function markitGradeBasis(assessment){
+  const policy=assessment.markit_metadata?.grade_policy;
+  return policy?gradeBasis({...assessment,workflow:'external',type:'exam',grade_policy:policy}):null;
+}
+export function hasMarkitGradeScale(assessment){
+  const basis=markitGradeBasis(assessment);
+  return ['verified','teacher'].includes(basis?.status)&&!!basis.thresholds?.length||!!assessment.grade_boundaries?.length;
+}
+export function calculateMarkitGrade(assessment,total){
+  if(assessment.markit_metadata?.grade_mode==='criteria'||!Number.isFinite(total))return null;
+  const basis=markitGradeBasis(assessment);
+  if(basis){
+    if(!['verified','teacher'].includes(basis.status)||basis.maximum!==Number(assessment.total_marks))return null;
+    return [...basis.thresholds].sort((a,b)=>b.min-a.min).find(b=>total>=b.min)?.grade??null;
+  }
+  return gradeFor(total/Number(assessment.total_marks)*100,assessment.grade_boundaries||[]);
+}
 const safeSubmission=s=>{const {access_token_hash,...rest}=s;return rest;};
 export async function markitCreate(ctx){
   const {store,teacher,body}=ctx;
@@ -134,6 +170,12 @@ export async function markitCreate(ctx){
   if(body.scripts!==undefined&&(body.student_name!==undefined||body.scan!==undefined))fail('Submit either a single script or one batch, not both.');
   if(!Array.isArray(input)||!input.length||input.length>entitlement.maxScripts)fail(entitlement.plan==='basic'?(entitlement.maxScripts?'Basic Markit supports one script per job. Bulk marking requires premium provision.':'Your five free Markit uses are allocated. Existing saved work remains available.'):'This batch exceeds your provisioned script limit.',403);
   const fields=metadata(body),questions=cleanRows(body.questions,ctx.questionRows),gradeBoundaries=boundaries(body);
+  const total_marks=questions.reduce((n,q)=>n+q.marks_available,0);
+  let gradePolicy=null;
+  if(body.grade_policy!=null){
+    if(body.grade_mode!=='marks'||gradeBoundaries?.length)fail('Choose one grade calculation method.');
+    try{gradePolicy=normaliseGradePolicy(body.grade_policy,{...fields,type:'exam',total_marks});}catch(e){fail(e.message);}
+  }
   const {paper,scheme,mode}=await filesOf(ctx,body);
   const criteria=trim(body.criteria_text,40000,'reviewed criteria');
   if(mode!=='uploaded'&&!criteria&&questions.some(q=>!q.expected_answer?.trim()))
@@ -159,9 +201,9 @@ export async function markitCreate(ctx){
   if(paper&&scheme&&paper.key===scheme.key)fail('Use separate question-paper and mark-scheme uploads.');
   const now=new Date().toISOString(),future=new Date(Date.now()+60000).toISOString();
   const {task_context,...assessmentFields}=fields;
-  const job={...assessmentFields,teacher_id:teacher.id,type:'exam',workflow:'markit',markit_metadata:{source_mode:mode,criteria_text:criteria,sources,grade_mode:body.grade_mode,task_context},
+  const job={...assessmentFields,teacher_id:teacher.id,type:'exam',workflow:'markit',markit_metadata:{source_mode:mode,criteria_text:criteria,sources,grade_mode:body.grade_mode,task_context,...(gradePolicy?{grade_policy:gradePolicy}:{})},
     status:'active',start_time:now,end_time:future,duration_minutes:null,exam_mode:false,auto_ai_marking:false,results_release:'teacher',results_released:false,grade_boundaries:gradeBoundaries,
-    question_count:questions.length,total_marks:questions.reduce((n,q)=>n+q.marks_available,0),
+    question_count:questions.length,total_marks,
     ...(paper?{paper_url:store.blobs.prefix+paper.key,paper_name:paper.name,paper_mime:paper.type}:{}),
     ...(scheme?{mark_scheme_url:store.blobs.prefix+scheme.key,mark_scheme_name:scheme.name,mark_scheme_mime:scheme.type}:{})};
   let assessment;
@@ -199,7 +241,7 @@ export async function markitGrade({store,teacher,body,owned,questionsOf}){
   const assessment=await owned(store,teacher,body.id);
   if(!isMarkit(assessment)||!uuidPattern.test(String(body.submission_id||'')))fail('Markit submission not found.',404);
   if(body.confirm!==true)fail('Confirm the teacher’s final outcome.');
-  if(assessment.markit_metadata.grade_mode==='marks'&&assessment.grade_boundaries?.length)fail('This job uses the teacher-approved automatic grade boundaries.',409);
+  if(assessment.markit_metadata.grade_mode==='marks'&&hasMarkitGradeScale(assessment))fail('This job uses the teacher-approved automatic grade boundaries.',409);
   const [submission]=await store.db.select('submissions',{id:body.submission_id,assessment_id:assessment.id});
   if(!submission)fail('Markit submission not found.',404);
   const [questions,answers]=await Promise.all([questionsOf(store,assessment.id),store.db.select('submission_answers',{submission_id:submission.id})]);

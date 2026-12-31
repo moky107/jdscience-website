@@ -161,3 +161,59 @@ test('online reference research passes only teacher-approved task metadata and b
   await good('delete',t,{id:created.assessment.id});
  }finally{globalThis.fetch=env.fetch;}
 });
+
+test('premium page identification reads an owned temporary PDF, returns ordered suggestions, removes temporary upload, and rejects basic/foreign input',async()=>{
+ const a=await teacher('group-premium'),b=await teacher('group-other');
+ const oldPremium=process.env.MARKIT_PREMIUM_TEACHER_IDS,oldKey=process.env.OPENAI_API_KEY;process.env.MARKIT_PREMIUM_TEACHER_IDS=a.teacher.id;process.env.OPENAI_API_KEY='synthetic-test-only';
+ try{
+  assert.equal((await post('markit-identify',b.token,{key:'x',consent:true})).status,403);
+  const scan=await upload(a.token,'scan-group','batch.pdf');
+  assert.match(scan.key,/assessments\/scan-groups\//);
+  assert.equal((await post('markit-identify',a.token,{key:scan.key,consent:false})).status,400);
+  assert.equal((await post('markit-identify',a.token,{key:'assessments/scan-groups/'+b.teacher.id+'/'+randomUUID()+'.pdf',consent:true})).status,400);
+  globalThis.fetch=async(_url,options)=>{
+   const payload=JSON.parse(options.body);assert.equal(payload.tools,undefined);assert.equal(payload.store,false);assert.equal(payload.text.format.name,'markit_script_boundaries');
+   return aiResponse({pages:[{page:1,candidate_ref:'001',starts_script:true,note:'ignored'}]});
+  };
+  const out=await good('markit-identify',a.token,{key:scan.key,consent:true});
+  assert.deepEqual(out,{pages:[{page:1,candidate_ref:'001',starts_script:true,note:''}],draft:true});
+  const store=await getStore();assert.ok(!(await store.blobs.size(scan.key)));
+  const second=await upload(a.token,'scan-group','bad.pdf');
+  globalThis.fetch=async()=>aiResponse({pages:[]});
+  assert.equal((await post('markit-identify',a.token,{key:second.key,consent:true})).status,422);
+  assert.ok(!(await store.blobs.size(second.key)));
+ }finally{if(oldPremium===undefined)delete process.env.MARKIT_PREMIUM_TEACHER_IDS;else process.env.MARKIT_PREMIUM_TEACHER_IDS=oldPremium;if(oldKey===undefined)delete process.env.OPENAI_API_KEY;else process.env.OPENAI_API_KEY=oldKey;globalThis.fetch=env.fetch}
+});
+
+test('Markit raw official grade requires exact total; bulk approval confirms only the reviewed independent suggestions',async()=>{
+ const user=await teacher('raw-grade'),t=user.token;
+ const oldKey=process.env.OPENAI_API_KEY;process.env.OPENAI_API_KEY='synthetic-test-only';
+ const grade_policy={mode:'published',confirmed:true,catalog_id:'AQA|GCSE|2018|June|8461|1H|Higher',year:2018,session:'June',specification:'8461',component:'1H',tier:'Higher'};
+ const data={...base,subject:'Biology',qualification:'GCSE',exam_board:'AQA',grade_boundaries:[],grade_policy,questions:[{...q,marks_available:100}],student_name:'Candidate X'};
+ try{
+   const scan=await upload(t);
+   assert.equal((await post('markit-create',t,{...data,scan,questions:[{...q,marks_available:82}]})).status,400);
+   const job=await good('markit-create',t,{...data,scan});
+   globalThis.fetch=async(_url,options)=>{const payload=JSON.parse(options.body);const context=JSON.parse(payload.input[0].content.at(-1).text);return aiResponse({results:context.questions.map(q=>({label:q.label,mark:56,transcription:'Evidence',scan_page:1,confidence:'high',evidence:'Observed',feedback:'You gained 56 marks.',review_reason:'',strength:'You provided evidence.',improvement:'Explain further.',next_step:'Practise the topic.',topic:'Biology'}))});};
+   await good('suggest-marks',t,{id:job.assessment.id,submission_id:job.submission_id,consent:true});
+   let r=await result(t,job.assessment.id);assert.equal(r.markitGradeBasis.status,'verified');assert.equal(r.submissions[0].markit_draft.grade,'8');assert.equal(r.submissions[0].grade,null);
+   const ans=r.submissions[0].answers[0],payload={id:job.assessment.id,submission_id:job.submission_id,confirm:true,answers:[{id:ans.id,mark:ans.suggested_mark,updated_at:ans.updated_at}]};
+   assert.equal((await post('markit-approve-agreed',t,{...payload,answers:[{...payload.answers[0],mark:55}]})).status,409);
+   await good('markit-approve-agreed',t,payload);r=await result(t,job.assessment.id);
+   assert.equal(r.submissions[0].total_mark,56);assert.equal(r.submissions[0].grade,'8');
+   assert.equal((await post('markit-grade',t,{id:job.assessment.id,submission_id:job.submission_id,grade:'9',confirm:true})).status,409);
+   await good('mark',t,{answer_id:ans.id,decision:'set',mark:55,unlocked:true});r=await result(t,job.assessment.id);assert.equal(r.submissions[0].grade,'7');
+ }finally{if(oldKey===undefined)delete process.env.OPENAI_API_KEY;else process.env.OPENAI_API_KEY=oldKey;globalThis.fetch=env.fetch}
+});
+
+test('a single script draft suggests only a visibly identified candidate and rejects conflicting learner starts',async()=>{
+ const user=await teacher('candidate-ref'),t=user.token;const oldKey=process.env.OPENAI_API_KEY;process.env.OPENAI_API_KEY='synthetic-test-only';
+ try{
+   const scan=await upload(t);
+   const draft={questions:[{label:'1',prompt:'Question',type:'extended',maximum:2,criteria:'Two marks'}],guidance:'',paper_total:2,paper_identity:null,candidate_reference:'C001',candidate_conflict:false};
+   globalThis.fetch=async()=>aiResponse(draft);
+   const out=await good('markit-prepare',t,{...base,scan});assert.equal(out.candidate_reference,'C001');
+   globalThis.fetch=async()=>aiResponse({...draft,candidate_conflict:true});
+   assert.equal((await post('markit-prepare',t,{...base,scan})).status,422);
+ }finally{if(oldKey===undefined)delete process.env.OPENAI_API_KEY;else process.env.OPENAI_API_KEY=oldKey;globalThis.fetch=env.fetch}
+});

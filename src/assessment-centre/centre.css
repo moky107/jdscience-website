@@ -461,3 +461,6 @@ h1 .acc-badge { font-size:13px; margin-left:6px; letter-spacing:0 }
 .markit-page-tools {display:flex;justify-content:center;flex-wrap:wrap;gap:2px}
 .assess.acc .markit-page-tools button {min-height:38px;min-width:32px;margin:0;padding:5px}
 .markit-intake-error {color:#b3261e;font-weight:600}
+.markit-group-field {margin-top:10px;text-align:left}
+.markit-group-field label {font-size:13px;overflow-wrap:anywhere}
+.markit-group-field input:not([type=checkbox]) {width:100%;min-width:0}

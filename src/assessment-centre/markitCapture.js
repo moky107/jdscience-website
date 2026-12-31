@@ -1,4 +1,4 @@
-import {PDFDocument} from 'pdf-lib';
+import {PDFDocument,degrees} from 'pdf-lib';
 
 // Camera pages never leave the device until the teacher explicitly saves the script.
 export const MAX_SCRIPT_BYTES=30*1024*1024;
@@ -51,7 +51,15 @@ export const captureFile=(blob,name='photo')=>new File([blob],name+'-'+crypto.ra
 export async function scanPdf(pages){
   if(!pages.length||pages.length>MAX_SCAN_PAGES)throw Error('Add between 1 and '+MAX_SCAN_PAGES+' pages.');
   const pdf=await PDFDocument.create();
-  for(const {blob} of pages){
+  const loaded=new Map();
+  for(const {blob,pdfBytes,pdfIndex,rotation=0} of pages){
+    if(pdfBytes){
+      let source=loaded.get(pdfBytes);
+      if(!source){source=await PDFDocument.load(pdfBytes);loaded.set(pdfBytes,source);}
+      const [page]=await pdf.copyPages(source,[pdfIndex]);
+      if(rotation)page.setRotation(degrees((page.getRotation().angle+90*rotation)%360));
+      pdf.addPage(page);continue;
+    }
     const image=await pdf.embedJpg(await blob.arrayBuffer());
     // Use a page with the exact aspect ratio. This preserves drawings and handwritten margins.
     const scale=842/Math.max(image.width,image.height),w=image.width*scale,h=image.height*scale;
@@ -61,4 +69,57 @@ export async function scanPdf(pages){
   const bytes=await pdf.save();
   if(bytes.length>MAX_SCRIPT_BYTES)throw Error('The scan exceeds 30 MB. Remove oversized pages or capture them again.');
   return new File([bytes],'scan-'+crypto.randomUUID()+'.pdf',{type:'application/pdf'});
+}
+
+// A draft groups consecutive pages only. A teacher must confirm the boundaries;
+// no unknown/illegible candidate is silently assigned as a new identity.
+export function suggestedPageStarts(pages,observations){
+  const rows=new Map((observations||[]).map(row=>[row.page,row]));
+  let prior='';
+  return pages.map((p,i)=>{
+    const observation=rows.get(i+1),ref=String(observation?.candidate_ref||'').trim().slice(0,120);
+    const changed=!!ref&&!!prior&&ref.toLowerCase()!==prior.toLowerCase();
+    const start=i===0||observation?.starts_script===true||changed;
+    if(ref)prior=ref;
+    return {...p,start,ref:start?ref:'',observation:observation?.note||'',uncertain:!observation||observation.starts_script==null||(start&&!ref)};
+  });
+}
+export function splitConfirmedPages(pages,maxScripts){
+  const groups=[],refs=new Set();
+  if(!pages.length||!pages[0].start)throw Error('Mark the first page as the start of a script.');
+  for(const page of pages){
+    if(page.start){
+      const ref=String(page.ref||'').trim();
+      if(!ref||ref.length>120||refs.has(ref.toLowerCase()))throw Error('Enter a unique learner name or ID at each script start.');
+      refs.add(ref.toLowerCase());groups.push({ref,pages:[]});
+    }
+    groups.at(-1).pages.push(page);
+  }
+  if(groups.length>maxScripts)throw Error('The grouped scripts exceed your account allowance.');
+  return groups;
+}
+
+
+export async function combinedPdfPages(file){
+  if(!file?.size||file.size>MAX_SCRIPT_BYTES)throw Error('Choose a readable PDF up to 30 MB.');
+  const pdfBytes=new Uint8Array(await file.arrayBuffer());
+  const pdf=await import('pdfjs-dist/build/pdf.mjs');
+  pdf.GlobalWorkerOptions.workerSrc=(await import('pdfjs-dist/build/pdf.worker.min.mjs?url')).default;
+  // PDF.js may transfer its input to a worker; retain a separate copy for exact-page splitting.
+  const task=pdf.getDocument({data:pdfBytes.slice(),isEvalSupported:false});
+  try{
+    const doc=await task.promise;
+    if(doc.numPages<1||doc.numPages>MAX_SCAN_PAGES)throw Error('Select a PDF collection of up to '+MAX_SCAN_PAGES+' pages.');
+    const pages=[];
+    for(let i=0;i<doc.numPages;i++){
+      const page=await doc.getPage(i+1),base=page.getViewport({scale:1}),viewport=page.getViewport({scale:Math.min(1,900/Math.max(base.width,base.height))});
+      const canvas=document.createElement('canvas');canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);
+      await page.render({canvasContext:canvas.getContext('2d'),viewport}).promise;
+      const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',0.9));
+      if(!blob?.size)throw Error('A PDF page could not be previewed.');
+      pages.push({id:crypto.randomUUID(),blob,pdfBytes,pdfIndex:i,rotation:0});
+      page.cleanup();
+    }
+    return pages;
+  }finally{await task.destroy();}
 }
