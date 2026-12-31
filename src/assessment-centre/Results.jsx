@@ -1,3 +1,4 @@
+import {markingSource,markingInProgress,markLearnerBatch} from './bulkMarking.js';
 import MarkitUsage from './MarkitUsage.jsx';
 import DevelopmentFeedback from './DevelopmentFeedback.jsx';
 import QuestionFeedback from './QuestionFeedback.jsx';
@@ -164,6 +165,7 @@ function LearnerReport({ data, submission, onSaved, onClose, onStep, refresh }) 
   const id=data.assessment.id;
   const markit=data.assessment.workflow==='markit',criterionMode=markit&&data.assessment.markit_metadata?.grade_mode==='criteria';
   const aiAllowed=!markit||canMarkitAi(data,submission);
+  const source=markingSource(data.assessment,data.questions,{gateway:data.markingGateway,scanned});
   const agreed=markit?submission.answers.filter(a=>!a.teacher_reviewed&&a.suggested_mark!=null&&aiMarkDetails(a)?.confidence==='medium'&&aiMarkDetails(a)?.scan_page_verified===true):[];
   const uncertain=markit?submission.answers.filter(a=>!a.teacher_reviewed&&(a.suggested_mark==null||!agreed.includes(a))):[];
   const draftAnswers=markit?submission.answers.map(a=>agreed.includes(a)?{...a,teacher_reviewed:true,final_mark:a.suggested_mark}:a):submission.answers;
@@ -179,7 +181,7 @@ function LearnerReport({ data, submission, onSaved, onClose, onStep, refresh }) 
     catch(e){tab?.close();setError(e.message)}
   }
   async function suggest(){
-    const online=!data.assessment.mark_scheme_name;
+    const online=source==='online';
     const markitConsent='Send this completed work and your reviewed criteria to the AI marking provider? Confirm permission to process the work. Every proposed Markit mark requires teacher confirmation.';
     if(!window.confirm(markit?markitConsent:online?'No official scheme is uploaded. Allow the AI to research the teacher-entered question text online, then mark this learner against the cited draft criteria? All marks require teacher review. Student answers are not sent to the web search step.':(scanned?'Send the scanned script, original paper and scheme to OpenAI':'Send the paper, scheme and this learner’s answers to OpenAI') + (data.markingGateway ? ' via Vercel AI Gateway' : '') + ' for marking? Confirm that you have permission. Remove unnecessary identifying information from scanned scripts where possible. Clear marks will be saved automatically; uncertain marks will be flagged amber for review.'+(scanned?' Two independent models will check the marks. Multiple-choice and zero-mark suggestions always require teacher review.':'')+''))return;
     setWorking(true); setError('');setInitialInterrupted(false);
@@ -228,8 +230,8 @@ function LearnerReport({ data, submission, onSaved, onClose, onStep, refresh }) 
           try {setPaper((await call('file',{teacher:true,query:{id}})).url)} catch(e){setError(e.message)}
         }}>{paper?'Hide':'View'} annotated paper</button>}
         {submission.status!=='in_progress' &&
-          (data.markingKeyConfigured && (markit||data.assessment.mark_scheme_name||!data.markingGateway) ?
-          <button className={markit?'primary':undefined} disabled={working||!aiAllowed} onClick={suggest}>{working?'Checking against scheme…':markit?'Mark / resume':data.assessment.mark_scheme_name?'Mark with AI using uploaded scheme':'Mark using online references (review required)'}</button> :
+          (data.markingKeyConfigured && source ?
+          <button className={markit?'primary':undefined} disabled={working||!aiAllowed||markingInProgress(submission)} onClick={suggest}>{working?'Checking against scheme…':markit?'Mark / resume':source==='scheme'?'Mark with AI using uploaded scheme':source==='teacher'?'Mark with AI using teacher criteria':'Mark using online references (review required)'}</button> :
           <Notice tone="warn">{markit?'AI marking is unavailable. You can still review and mark manually.':'AI marking unavailable. Check the mark scheme or mark manually.'}</Notice>)}
       </div>
       {markit&&submission.markit_draft?.status==='provisional'&&<Notice tone="warn"><b>AI draft estimate (not final):</b> {fmt(submission.markit_draft.total)} / {fmt(data.assessment.total_marks)} {criterionMode?'criterion points':'marks'}{submission.markit_draft.percentage!=null&&!criterionMode?' · '+fmt(submission.markit_draft.percentage)+'%':''}{submission.markit_draft.grade?' · estimated grade '+submission.markit_draft.grade:''}. Confirm the proposed marks after checking the original.</Notice>}
@@ -281,25 +283,25 @@ export default function Results({ id, markitRoute=false, initialSubmissionId=nul
   const [batchBusy,setBatchBusy]=useState(false);
   const markit=data?.assessment.workflow==='markit';
   const criterionMode=markit&&data.assessment.markit_metadata?.grade_mode==='criteria';
-  const unmarked=(data?.submissions||[]).filter(s=>s.status!=='in_progress'&&s.answers.some(a=>!a.teacher_reviewed&&!aiMarkDetails(a))&&(!markit||canMarkitAi(data,s)));
+  const needsAi=(data?.submissions||[]).filter(s=>s.status!=='in_progress'&&s.answers.some(a=>!a.teacher_reviewed&&!aiMarkDetails(a)));
+  const sourceFor=s=>markingSource(data?.assessment,data?.questions,{gateway:data?.markingGateway,scanned:s.work_key?.startsWith('assessments/scans/')});
+  const unmarked=needsAi.filter(s=>sourceFor(s)&&!markingInProgress(s)&&(!markit||canMarkitAi(data,s)));
+  const [bulkOutcome,setBulkOutcome]=useState(null),bulkLock=useRef(false);
   async function markClass(){
-    const containsScans=unmarked.some(s=>s.work_key?.startsWith('assessments/scans/'));
-    if(!window.confirm('Mark '+unmarked.length+' submitted paper(s) '+(markit?'using your reviewed criteria?':'with the uploaded scheme?')+' Confirm you have permission to process these learner answers.'+(containsScans?' Scanned papers may contain identifying information; remove unnecessary details where possible.':' Learner names are not sent separately.')))return;
-    setError('');setInterrupted(false);
-    let errors=0;
-    for(let i=0;i<unmarked.length;i++){
-      setBulkMarking('Marking paper '+(i+1)+' of '+unmarked.length+'…');
-      try{
-        for(let batch=0;batch<40;batch++){
-          const out=await call('suggest-marks',{method:'POST',teacher:true,body:{id,submission_id:unmarked[i].id,consent:true}});
-          if(!out.remaining)break;
-          if(batch===39)throw Error('Incomplete marking');
-        }
-      }catch(e){errors++;}
-      await load();
-    }
-    setBulkMarking('');
-    if(errors)setError(errors+' paper(s) could not be completed. Previously saved marks are retained. Select Mark submitted papers again to resume.');
+    if(bulkLock.current||!unmarked.length)return;
+    const containsScans=unmarked.some(s=>s.work_key?.startsWith('assessments/scans/')),online=unmarked.some(s=>sourceFor(s)==='online');
+    if(!window.confirm('Mark all '+unmarked.length+' submitted learner scripts using the available marking criteria? Confirm permission to process these responses.'+(online?' Some papers require online reference research based only on teacher-entered question text; all such suggestions need teacher review.':'')+(containsScans?' Scanned papers may contain identifying information; remove unnecessary details where possible.':' Learner names are not sent separately.')))return;
+    bulkLock.current=true;setError('');setInterrupted(false);setBulkOutcome(null);
+    try{
+      const result=await markLearnerBatch({
+        submissions:unmarked.map(s=>({id:s.id,name:s.student_name,source:sourceFor(s)})),
+        mark:s=>call('suggest-marks',{method:'POST',teacher:true,body:{id,submission_id:s.id,consent:true,online_reference:s.source==='online'}}),
+        onProgress:p=>setBulkMarking('Marking '+p.index+' of '+p.total+' · question batch '+p.batch+'…'),
+        onPaper:load,
+      });
+      setBulkOutcome(result);
+      if(result.failed.length)setError(result.failed.length+' script(s) interrupted. Saved marks are retained; select Mark all again to resume.');
+    }finally{bulkLock.current=false;setBulkMarking('')}
   }
   const refreshSequence=useRef(0);
   const load=()=>{
@@ -356,10 +358,10 @@ export default function Results({ id, markitRoute=false, initialSubmissionId=nul
       <div className="acc-card">
         {markit&&<small className="acc-eyebrow">Markit · Private marking job</small>}<h1>{a.title}</h1>
         <p className="acc-muted">{stats.submitted} submitted · {data.submissions.length} students · {fmt(a.total_marks)} marks{stats.pending_scans>0?' · '+stats.pending_scans+' scanned paper(s) awaiting final marks':''}</p>
-        <div className="acc-actions"><button onClick={load} disabled={!!bulkMarking}><RefreshCw size={15}/>Refresh</button><button onClick={download} disabled={!data.submissions.length}><Download size={15}/>Download results</button>
+        <div className="acc-actions"><button onClick={load} disabled={!!bulkMarking}><RefreshCw size={15}/>Refresh</button><button onClick={download} disabled={!data.submissions.length||!!bulkMarking}><Download size={15}/>Download results</button>
           <ResultsPdfButton data={data} disabled={!data.submissions.length||!!bulkMarking||batchBusy}/>
-          {data.markingKeyConfigured&&(markit||a.mark_scheme_url)&&unmarked.length>0&&<button className="primary" disabled={!!bulkMarking||batchBusy} onClick={markClass}>{bulkMarking||(markit?'Mark with AI ('+unmarked.length+' scripts)':'Mark submitted papers ('+unmarked.length+')')}</button>}
-          {!markit&&(releasedNow?<button onClick={()=>release(false)}>Withdraw results</button>:<button className="primary" onClick={()=>release(true)}><Send size={15}/>Release results</button>)}
+          {data.markingKeyConfigured&&(unmarked.length>0||bulkMarking)&&<button className="primary" disabled={!!bulkMarking||batchBusy} onClick={markClass}>{bulkMarking||'Mark all submitted work ('+unmarked.length+')'}</button>}
+          {!markit&&(releasedNow?<button disabled={!!bulkMarking} onClick={()=>release(false)}>Withdraw results</button>:<button className="primary" disabled={!!bulkMarking} onClick={()=>release(true)}><Send size={15}/>Release results</button>)}
         </div>
         {markit&&interrupted&&<Notice tone="warn">Your scripts are saved. Some marking was interrupted; select Mark with AI to resume.</Notice>}{!markit&&releasedNow&&<section className="acc-card">
           <h3>Result code</h3><label>Share only with your class after releasing results<input readOnly value={a.results_code} onFocus={e=>e.target.select()}/></label>
@@ -375,6 +377,9 @@ export default function Results({ id, markitRoute=false, initialSubmissionId=nul
         </div></details>
       </div>
       <Notice tone="error">{error}</Notice>
+      {!bulkMarking&&bulkOutcome&&<Notice tone={bulkOutcome.failed.length?'warn':'info'}>{bulkOutcome.complete.length} learner script(s) marked. {bulkOutcome.failed.length?bulkOutcome.failed.length+' need retry: '+bulkOutcome.failed.map(s=>s.name).filter(Boolean).join(', '):'Review flagged answers before finalising results.'}</Notice>}
+      {bulkMarking&&<Notice>Keep this page open while marking. Each completed script is saved separately, and interrupted scripts can resume.</Notice>}
+      {!bulkMarking&&data.markingKeyConfigured&&needsAi.some(s=>!sourceFor(s))&&<Notice tone="warn">Some submitted work has no usable marking scheme or complete teacher criteria. Configure the criteria before bulk AI marking.</Notice>}
       {markit?<MarkitCriteria assessment={a}/>:<>
         <ScannedScriptUpload assessment={a} refresh={load} disabled={!!bulkMarking||batchBusy} markingAvailable={data.markingKeyConfigured} onSelect={setSelected}/>
         <Suspense fallback={<p className="acc-muted">Loading QR paper batch tools…</p>}><BatchScannedScripts assessment={a} submissions={data.submissions} refresh={load} disabled={!!bulkMarking} markingAvailable={data.markingKeyConfigured} onBusyChange={setBatchBusy}/></Suspense>

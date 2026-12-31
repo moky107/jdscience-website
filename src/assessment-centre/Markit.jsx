@@ -1,3 +1,4 @@
+import {markLearnerBatch} from './bulkMarking.js';
 import React,{useEffect,useRef,useState} from 'react';
 import {ArrowLeft,ArrowRight,ClipboardCheck,FileText,Plus,RefreshCw,Trash2,Upload} from 'lucide-react';
 import MarkitUsage from './MarkitUsage.jsx';
@@ -159,18 +160,8 @@ export default function Markit(){
       let interrupted=false;
       if(markNow){
         const ids=out.submission_ids||[out.submission_id];
-        for(let i=0;i<ids.length;i++){
-          // Once saved, a failed provider request is recoverable from the saved report.
-          // Do not create another copy or charge a second script.
-          try{
-            for(let batch=0;batch<40;batch++){
-              setProgress('Marking script '+(i+1)+' of '+ids.length+' · question batch '+(batch+1)+'…');
-              const marked=await POST('suggest-marks',{id:out.assessment.id,submission_id:ids[i],consent:true});
-              if(!marked.remaining)break;
-              if(batch===39)throw Error('Marking is incomplete.');
-            }
-          }catch{interrupted=true; /* The script is saved; results can resume marking without re-upload. */ }
-        }
+        const result=await markLearnerBatch({submissions:ids.map(id=>({id})),mark:s=>POST('suggest-marks',{id:out.assessment.id,submission_id:s.id,consent:true}),onProgress:p=>setProgress('Marking script '+p.index+' of '+p.total+' · question batch '+p.batch+'…')});
+        interrupted=result.failed.length>0;
       }
       const only=submitted.length===1&&out.submission_id;
       const query=new URLSearchParams();if(only)query.set('learner',out.submission_id);if(interrupted)query.set('marking','interrupted');

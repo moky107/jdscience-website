@@ -1,4 +1,5 @@
 import {markingProvider} from './markingProvider.js';
+import {markingSource,markingInProgress} from '../../src/assessment-centre/bulkMarking.js';
 import {isMarkit,markitPrepare,markitResearch,markitCreate,markitList,markitConfig,markitGrade,markitIdentify,calculateMarkitGrade,hasMarkitGradeScale,markitGradeBasis} from './markitWorkflow.js';
 import {markitEntitlement,reserveMarkitUse,settleMarkitUse} from './markitQuota.js';
 import {gradeMarkit} from './markitGrader.js';
@@ -322,9 +323,9 @@ async function assignmentReview({store,teacher,body}){
   return patch;
 }
 
-function checkAutoAi(a, req){
+function checkAutoAi(a, req, questions){
   if(!a.auto_ai_marking)return;
-  if(a.type==='assignment'||!a.paper_url||!a.mark_scheme_url)fail('Automatic AI marking requires a question paper and uploaded marking scheme.');
+  if(!['scheme','teacher'].includes(markingSource(a,questions)))fail('Automatic AI marking requires an uploaded paper and scheme, or complete teacher-entered question criteria.');
   if(!markingProvider(process.env, req))fail('The AI marking provider is not configured. Turn off automatic AI or contact your administrator.',503);
 }
 
@@ -334,7 +335,7 @@ async function create({ store, teacher, body, req }) {
   const questions = questionRows(body.questions);
   checkPaperReview(body,questions);
   checkAssignment(fields,questions);
-  checkAutoAi(fields, req);
+  checkAutoAi(fields, req,questions);
   let assessment;
   for (let attempt = 0; !assessment; attempt++) {
     try {
@@ -366,7 +367,7 @@ async function update({ store, teacher, body, req }) {
   const started = (await store.db.select('submissions', { assessment_id: assessment.id }, { columns: 'id' })).length > 0;
   if(fields.type && (fields.type==='assignment')!==(assessment.type==='assignment'))fail('Create a new assessment to switch assignment mode.');
   if(fields.auto_ai_marking!==undefined&&started&&fields.auto_ai_marking!==!!assessment.auto_ai_marking)fail('Automatic AI marking cannot change after learners have started.',409);
-  if((fields.auto_ai_marking===true&&!assessment.auto_ai_marking)||fields.mark_scheme_url!==undefined||fields.paper_url!==undefined)checkAutoAi({...assessment,...fields}, req);
+  if((fields.auto_ai_marking===true&&!assessment.auto_ai_marking)||fields.mark_scheme_url!==undefined||fields.paper_url!==undefined||body.questions!==undefined)checkAutoAi({...assessment,...fields}, req,body.questions?questionRows(body.questions):questions);
   if(assessment.type==='assignment'){
     checkAssignment({...assessment,...fields},body.questions?questionRows(body.questions):questions);
     if(started && fields.mark_scheme_url!==undefined && fields.mark_scheme_url!==assessment.mark_scheme_url)fail('Criteria are locked after learners join.',409);
@@ -566,8 +567,7 @@ async function suggestMarks({store,teacher,body,req}) {
   const [submission]=await store.db.select('submissions',{assessment_id:assessment.id,id:body.submission_id});
   if(!submission || submission.status==='in_progress')fail('Choose a submitted paper.');
   if(isMarkit(assessment)&&assessment.status!=='active')fail('This private Markit job is no longer accepting marking.',409);
-  if(!isMarkit(assessment)&&!assessment.paper_url)fail('Upload a question paper first.');
-  if(!isMarkit(assessment)&&!assessment.mark_scheme_url && (assessment.type==='assignment'||isScanned(submission)||body.online_reference!==true))fail('Upload a marking scheme or explicitly choose online reference marking.');
+
   if(body.consent!==true)fail('Confirm permission to process this paper.');
   const provider=markingProvider(process.env, req);
   if(!provider)fail('AI marking needs a server credential.',503);
@@ -580,6 +580,7 @@ async function suggestMarks({store,teacher,body,req}) {
   }
   const questions=await questionsOf(store,assessment.id);
   if(assessment.type==='assignment'){
+    if(!assessment.paper_url||!assessment.mark_scheme_url)fail('Upload the assignment brief and criteria.');
     if(!submission.work_key)fail('No assignment uploaded.');
     const {develop}=await import('./schemeGrader.js');
     const work={name:'submission.'+submission.work_key.split('.').pop()};
@@ -592,37 +593,37 @@ async function suggestMarks({store,teacher,body,req}) {
     await store.db.update('submissions',{id:submission.id},{feedback_draft});
     return {feedback_draft};
   }
-  if(submission.auto_mark_status==='processing'&&Date.now()-Date.parse(submission.auto_mark_started_at)<120000)fail('Automatic marking is already running. Refresh and try again shortly.',409);
-  if(isScanned(submission)){
-    // Claim this batch so a double click or a second teacher window cannot run it twice.
-    const [claimed]=await store.db.update('submissions',{id:submission.id,auto_mark_status:submission.auto_mark_status},{auto_mark_status:'processing',auto_mark_started_at:new Date().toISOString()});
-    if(!claimed)fail('This script is already being marked.',409);
-    try{
-      if(isMarkit(assessment)){
-        const [currentJob]=await store.db.select('assessments',{id:assessment.id,teacher_id:teacher.id,status:'active'});
-        if(!currentJob)fail('This private Markit job is being removed.',409);
-        const prior=await store.db.select('submission_answers',{submission_id:submission.id});
-        if(prior.some(a=>!a.teacher_reviewed&&!aiMarkDetails(a)))await reserveMarkitUse(store,teacher,submission.id);
-      }
-      const result=await gradeQuestionSubmission({store,assessment,submission,questions,provider,read,timeout:40000});
-      if(isMarkit(assessment))await settleMarkitUse(store,teacher,submission.id);
-      await store.db.update('submissions',{id:submission.id,auto_mark_status:'processing'},{auto_mark_status:result.remaining?'pending':'done'});
-      return result;
-    }catch(error){
-      if(isMarkit(assessment))await settleMarkitUse(store,teacher,submission.id).catch(()=>{});
-      await store.db.update('submissions',{id:submission.id,auto_mark_status:'processing'},{auto_mark_status:'failed'}).catch(()=>{});
-      throw error;
+  const source=markingSource(assessment,questions,{gateway:provider.gateway,scanned:isScanned(submission)});
+  if(!source||(source==='online'&&body.online_reference!==true))fail('Upload a question paper and marking scheme, enter complete question criteria, or explicitly choose available online reference marking.');
+  if(markingInProgress(submission))fail('Automatic marking is already running. Refresh and try again shortly.',409);
+  // Claim every script, digital or scanned, to avoid overlapping automatic and
+  // teacher-started bulk requests. Include the old claim timestamp to reject a
+  // race when two windows attempt to resume the same stale claim.
+  const started=new Date().toISOString();
+  const [claimed]=await store.db.update('submissions',{id:submission.id,auto_mark_status:submission.auto_mark_status,auto_mark_started_at:submission.auto_mark_started_at},{auto_mark_status:'processing',auto_mark_started_at:started});
+  if(!claimed)fail('This script is already being marked.',409);
+  try{
+    if(isMarkit(assessment)){
+      const [currentJob]=await store.db.select('assessments',{id:assessment.id,teacher_id:teacher.id,status:'active'});
+      if(!currentJob)fail('This private Markit job is being removed.',409);
+      const prior=await store.db.select('submission_answers',{submission_id:submission.id});
+      if(prior.some(a=>!a.teacher_reviewed&&!aiMarkDetails(a)))await reserveMarkitUse(store,teacher,submission.id);
     }
+    const result=await gradeQuestionSubmission({store,assessment,submission,questions,provider,read,timeout:40000,source});
+    if(isMarkit(assessment))await settleMarkitUse(store,teacher,submission.id);
+    await store.db.update('submissions',{id:submission.id,auto_mark_status:'processing',auto_mark_started_at:started},{auto_mark_status:result.remaining?'pending':'done'});
+    return result;
+  }catch(error){
+    if(isMarkit(assessment))await settleMarkitUse(store,teacher,submission.id).catch(()=>{});
+    await store.db.update('submissions',{id:submission.id,auto_mark_status:'processing',auto_mark_started_at:started},{auto_mark_status:'failed'}).catch(()=>{});
+    throw error;
   }
-  const result=await gradeQuestionSubmission({store,assessment,submission,questions,provider,read});
-  if(assessment.auto_ai_marking&&!result.remaining)await store.db.update('submissions',{id:submission.id},{auto_mark_status:'done'});
-  return result;
 }
 
 // Limit each AI request and persist each batch before taking the next one. Every
 // question remains in the official paper; scores accumulate across successful batches.
 const MARK_BATCH = 8;
-async function gradeQuestionSubmission({store,assessment,submission,questions,provider,read,timeout}){
+async function gradeQuestionSubmission({store,assessment,submission,questions,provider,read,timeout,source=markingSource(assessment,questions,{gateway:provider?.gateway,scanned:isScanned(submission)})}){
   const answers=await store.db.select('submission_answers',{submission_id:submission.id});
   const byAnswer=new Map(answers.map(a=>[a.question_id,a]));
   const waiting=questions.filter(q=>{
@@ -633,12 +634,12 @@ async function gradeQuestionSubmission({store,assessment,submission,questions,pr
   const batch=waiting.slice(0,MARK_BATCH);
   const {grade,gradeScanned,researchCriteria}=await import('./schemeGrader.js');
   const markit=isMarkit(assessment);
-  const reference=markit||assessment.mark_scheme_url?null:await researchCriteria({questions:batch,...provider});
+  const reference=source==='online'?await researchCriteria({questions:batch,...provider}):null;
   const paper=assessment.paper_url?await read('paper'):null,scheme=assessment.mark_scheme_url?await read('mark_scheme'):null,scan=await readScanned(store,submission);
   if(scan&&(paper?.bytes.length||0)+(scheme?.bytes.length||0)+scan.bytes.length>32_000_000)fail('The combined paper, scheme and scan exceed 32 MB. Compress the scan and try again.',413);
   const suggestions=markit?await gradeMarkit({paper,scheme,scan,questions:batch,provider,usageScope:submission.id,context:{
     subject:assessment.subject,qualification:assessment.qualification,board:assessment.exam_board,...assessment.markit_metadata
-  }}):await (scan?gradeScanned:grade)({paper,scheme,scan,reference,questions:batch,answers,timeout,...provider});
+  }}):await (scan?gradeScanned:grade)({paper,scheme,scan,reference,teacherCriteria:source==='teacher',questions:batch,answers,timeout,...provider});
   const byQuestion=new Map(batch.map(q=>[q.id,q]));
   const changes=[];
   for(const suggestion of suggestions){
@@ -662,7 +663,7 @@ async function autoMarkSubmission(store,assessment,questions,submission,req){
   const [claimed]=await store.db.update('submissions',{id:submission.id,auto_mark_status:'pending'},{auto_mark_status:'processing',auto_mark_started_at:new Date().toISOString()});
   if(!claimed)return (await store.db.select('submissions',{id:submission.id}))[0]||submission;
   try{
-    const provider=markingProvider(process.env, req);if(!provider||!assessment.paper_url||!assessment.mark_scheme_url)throw Error('AI provider or marking scheme unavailable');
+    const provider=markingProvider(process.env, req);if(!provider||!['scheme','teacher'].includes(markingSource(assessment,questions)))throw Error('AI provider or marking criteria unavailable');
     async function read(kind){const key=blobKey(assessment[kind+'_url']);const source=store.blobs.open?await store.blobs.open(key):null;if(source&&!source.ok)throw Error('Paper unavailable');return {name:assessment[kind+'_name'],bytes:source?Buffer.from(await source.arrayBuffer()):store.blobs.read(key)};}
     const {remaining}=await gradeQuestionSubmission({store,assessment,submission,questions,provider,read,timeout:35000});
     await store.db.update('submissions',{id:submission.id,auto_mark_status:'processing'},{auto_mark_status:remaining?'pending':'done'});

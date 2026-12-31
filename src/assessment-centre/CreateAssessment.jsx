@@ -1,3 +1,4 @@
+import {teacherCriteriaReady} from './bulkMarking.js';
 import WordPaper from './WordPaper.jsx';
 import WorksheetGenerator from './WorksheetGenerator.jsx';
 import QuestionSource,{useSourcePdf} from './QuestionSource.jsx';
@@ -178,8 +179,8 @@ export default function CreateAssessment({ id }) {
       questions:[{id:questions[0]?.id,question_number:'1',question_type:'extended',marks_available:0,prompt:instructions}]});
     if(uploadedPdf&&!assignment)body.paper_review={confirmed:confirmedParts,total_marks:targetTotal,part_count:questions.length};
     if(!assignment&&form.auto_ai_marking){
-      if(!paper||!scheme)return setError('Upload the paper and marking scheme before enabling automatic AI marking.');
-      if(!id&&!window.confirm('Allow automatic AI marking of learner responses against the uploaded mark scheme? Confirm that you have permission to process the papers and learner answers without learner names.'))return;
+      if(!(paper&&scheme)&&!teacherCriteriaReady(questions))return setError('Upload the paper and marking scheme or enter criteria for every question before enabling automatic AI marking.');
+      if(!id&&!window.confirm('Allow automatic AI marking of learner responses against the uploaded scheme or teacher-entered criteria? Confirm permission to process learner answers without learner names.'))return;
       body.auto_ai_marking=true;body.ai_consent=true;
     }
     else if(id&&!assignment)body.auto_ai_marking=false;
@@ -336,7 +337,7 @@ export default function CreateAssessment({ id }) {
 
           <div className="acc-card">
             <h2>5. Marking and results</h2>
-            <label className="acc-check"><input type="checkbox" checked={!!form.auto_ai_marking} disabled={started||markingAvailable!==true||!paper||!scheme} onChange={e=>{if(!id||!e.target.checked||window.confirm('Confirm permission to send the paper, mark scheme and learner answers without learner names to the configured AI provider.'))setForm(f=>({...f,auto_ai_marking:e.target.checked}));}}/>Automatically mark with AI using the uploaded mark scheme</label>
+            <label className="acc-check"><input type="checkbox" checked={!!form.auto_ai_marking} disabled={started||markingAvailable!==true||(!(paper&&scheme)&&!teacherCriteriaReady(questions))} onChange={e=>{if(!id||!e.target.checked||window.confirm('Confirm permission to send the marking criteria and learner answers without learner names to the configured AI provider.'))setForm(f=>({...f,auto_ai_marking:e.target.checked}));}}/>Automatically mark with AI using the uploaded scheme or teacher-entered criteria</label>
             {markingAvailable===false&&<Notice tone="warn">AI marking provider unavailable. Automatic answer checks and teacher review remain available.</Notice>}
 
             <p>Results are private until you release them and share the result code with learners.</p>
