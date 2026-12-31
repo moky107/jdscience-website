@@ -1,3 +1,4 @@
+import { isR2Path, r2AssetUrl } from './hybridStorage.js';
 import { parseRequestBody, safeTrim, slugify as baseSlugify } from './tutors.js';
 import {
   EXTERNAL_CHECKOUT_ERROR,
@@ -183,6 +184,9 @@ export function productOnSale(product) {
 export async function signedShopAssetUrl(supabase, path, expiresIn = 3600) {
   const normalized = safeTrim(path, 400);
   if (!normalized) return null;
+  if (isR2Path(normalized)) {
+    try { return r2AssetUrl(SHOP_STORAGE_BUCKET, normalized, 'GET', expiresIn); } catch { return null; }
+  }
   const { data, error } = await supabase.storage
     .from(SHOP_STORAGE_BUCKET)
     .createSignedUrl(normalized, expiresIn);

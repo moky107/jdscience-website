@@ -1,0 +1,34 @@
+import assert from 'node:assert/strict';
+import { cloudFirst, storageUsage, quotaLevel } from '../api/_lib/storagePolicy.js';
+import { objectKey, r2AssetUrl, writeSiteAsset } from '../api/_lib/hybridStorage.js';
+assert.equal(cloudFirst({VERCEL_ENV:'production'}),true);
+assert.equal(cloudFirst({VERCEL_ENV:'production',JD_RESOURCE_STORAGE:'supabase'}),true);
+assert.equal(cloudFirst({JD_RESOURCE_STORAGE:'r2'}),true);
+assert.equal(cloudFirst({VERCEL_ENV:'preview'}),false);
+for(const [p,l] of [[69,'normal'],[70,'warning'],[85,'redirect'],[90,'critical'],[184,'critical']])assert.equal(quotaLevel(p),l);
+assert.equal(storageUsage({file_bytes:1869422273,database_bytes:25015987,file_count:1117}).files.level,'critical');
+assert.throws(()=>storageUsage({file_bytes:null,database_bytes:0}));
+assert.throws(()=>objectKey('assessments','centre-data/centre.json'));
+assert.throws(()=>objectKey('shop-products','../secret'));
+assert.throws(()=>objectKey('shop-products','a\\b'));
+assert.equal(objectKey('shop-products','downloads/a.pdf',{VERCEL_ENV:'preview'}),'preview-site-storage/shop-products/downloads/a.pdf');
+const env={VERCEL_ENV:'production',R2_ACCOUNT_ID:'a'.repeat(32),R2_ACCESS_KEY_ID:'testaccess',R2_SECRET_ACCESS_KEY:'testsecret'};
+const u=new URL(r2AssetUrl('shop-products','r2:downloads/test file.pdf','GET',900,env,new Date('2026-12-31T08:00:00Z')));
+assert.equal(u.pathname,'/jdscience-resources/site-storage/shop-products/downloads/test%20file.pdf');
+assert.equal(u.searchParams.get('X-Amz-Expires'),'900');
+assert.match(u.searchParams.get('X-Amz-Signature'),/^[0-9a-f]{64}$/);
+let fallback=false;
+const sb={storage:{from(){fallback=true;throw Error('Unexpected fallback')}}};
+await assert.rejects(writeSiteAsset(sb,'shop-products','downloads/test.pdf',Buffer.from('abc'),'application/pdf',{VERCEL_ENV:'production'}),/Cloudflare storage/);
+assert.equal(fallback,false);
+const original=globalThis.fetch;
+let methods=[];
+try {
+ globalThis.fetch=async (url,options)=>{methods.push(options.method);return options.method==='HEAD'?new Response(null,{status:200,headers:{'content-length':'3'}}):new Response(null,{status:200});};
+ assert.equal(await writeSiteAsset(sb,'shop-products','downloads/test.pdf',Buffer.from('abc'),'application/pdf',env),'r2:downloads/test.pdf');
+ assert.deepEqual(methods,['PUT','HEAD']);
+ globalThis.fetch=async()=>new Response(null,{status:503});
+ await assert.rejects(writeSiteAsset(sb,'shop-products','downloads/test.pdf',Buffer.from('abc'),'application/pdf',env),/Cloudflare upload failed/);
+ assert.equal(fallback,false);
+} finally {globalThis.fetch=original;}
+console.log('storage-policy.test.mjs: ok');

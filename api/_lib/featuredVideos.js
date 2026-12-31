@@ -1,3 +1,5 @@
+import { cloudFirst } from './storagePolicy.js';
+import { isR2Path, r2AssetUrl, removeR2Asset, uniqueUploadPath, verifyR2Asset } from './hybridStorage.js';
 import { randomUUID } from 'node:crypto';
 import {
   FEATURED_THUMBNAIL_BUCKET,
@@ -221,6 +223,9 @@ function publicStorageUrl(supabase, bucket, value) {
   const raw = trim(value, 1000);
   if (!raw) return '';
   if (isAbsoluteHttpUrl(raw)) return raw;
+  if (isR2Path(raw)) {
+    try { return r2AssetUrl(bucket, raw, 'GET', 3600); } catch { return ''; }
+  }
   return supabase.storage.from(bucket).getPublicUrl(raw).data.publicUrl;
 }
 
@@ -267,6 +272,7 @@ async function ensureBucket(supabase, id, options) {
 
 async function featuredStorageLimits(supabase) {
   const configuredMax = configuredVideoMaxBytes();
+  if (cloudFirst()) return { maxVideoBytes: configuredMax || FEATURED_VIDEO_DEFAULT_MAX_BYTES, maxThumbnailBytes: FEATURED_THUMBNAIL_MAX_BYTES };
   const videoBucket = await ensureBucket(supabase, FEATURED_VIDEO_BUCKET, {
     public: true,
     fileSizeLimit: configuredMax,
@@ -290,7 +296,8 @@ async function featuredStorageLimits(supabase) {
 
 function isManagedPath(kind, path) {
   const raw = trim(path, 1000);
-  return Boolean(raw) && !isAbsoluteHttpUrl(raw) && raw.startsWith(UPLOAD_PREFIX[kind]) && !raw.includes('..');
+  const relative = isR2Path(raw) ? raw.slice(3) : raw;
+  return Boolean(relative) && !isAbsoluteHttpUrl(relative) && relative.startsWith(UPLOAD_PREFIX[kind]) && !relative.includes('..');
 }
 
 function storedFilesFor(row) {
@@ -315,9 +322,16 @@ async function deleteUnreferencedFiles(supabase, files, remainingRows) {
   }
   const removed = [];
   for (const [bucket, paths] of byBucket) {
-    const { data, error } = await supabase.storage.from(bucket).remove([...paths]);
-    if (error) throw new Error(`Could not delete files from storage: ${error.message}`);
-    removed.push(...(data || []).map((item) => `${bucket}/${item.name}`));
+    for (const path of paths) if (isR2Path(path)) {
+      await removeR2Asset(bucket, path);
+      removed.push(`${bucket}/${path}`);
+    }
+    const legacy = [...paths].filter(path => !isR2Path(path));
+    if (legacy.length) {
+      const { data, error } = await supabase.storage.from(bucket).remove(legacy);
+      if (error) throw new Error(`Could not delete files from storage: ${error.message}`);
+      removed.push(...(data || []).map((item) => `${bucket}/${item.name}`));
+    }
   }
   return removed;
 }
@@ -425,7 +439,13 @@ export async function handleFeaturedVideoAdminRequest(req, res, body, supabase) 
       const bucket = kind === 'video' ? FEATURED_VIDEO_BUCKET : FEATURED_THUMBNAIL_BUCKET;
       const ext = kind === 'video' ? 'mp4' : ({ 'image/png': 'png', 'image/webp': 'webp' }[thumbnailContentType({ name: filename, type: contentType })] || 'jpg');
       const base = slug(filename.replace(/\.[^.]+$/, '')) || kind;
-      const path = `${UPLOAD_PREFIX[kind]}${Date.now()}-${base}.${ext}`;
+      const path = uniqueUploadPath(UPLOAD_PREFIX[kind].slice(0,-1), base+'.'+ext);
+      if (cloudFirst()) {
+        const ref = 'r2:'+path;
+        return res.status(200).json({ ok: true, kind, bucket, path: ref, provider: 'r2',
+          signedUrl: r2AssetUrl(bucket,ref,'PUT',1800),
+          publicUrl: r2AssetUrl(bucket,ref,'GET',3600) });
+      }
       const { data, error } = await supabase.storage.from(bucket).createSignedUploadUrl(path);
       if (error || !data?.signedUrl) {
         return res.status(500).json({ error: error?.message || 'Could not prepare the upload.' });
@@ -461,6 +481,12 @@ export async function handleFeaturedVideoAdminRequest(req, res, body, supabase) 
       }
       if (fields.thumbnail_url && !isManagedPath('thumbnail', fields.thumbnail_url) && !isAbsoluteHttpUrl(fields.thumbnail_url)) {
         return res.status(400).json({ error: 'The uploaded thumbnail path is invalid. Upload the image again.' });
+      }
+      if (isR2Path(fields.video_url) && !await verifyR2Asset(FEATURED_VIDEO_BUCKET,fields.video_url,configuredVideoMaxBytes())) {
+        return res.status(400).json({error:'The Cloudflare video upload could not be verified.'});
+      }
+      if (isR2Path(fields.thumbnail_url) && !await verifyR2Asset(FEATURED_THUMBNAIL_BUCKET,fields.thumbnail_url,FEATURED_THUMBNAIL_MAX_BYTES)) {
+        return res.status(400).json({error:'The Cloudflare thumbnail upload could not be verified.'});
       }
       if (fields.video_type === 'youtube') {
         const check = await checkYouTubePublicEmbed(fields.video_url);

@@ -1,3 +1,4 @@
+import { handleStorageHealth } from './_lib/storageHealth.js';
 import assessmentAi from './_lib/assessmentAi.js';
 import assessmentCentre from './_lib/assessmentCentre.js';
 import { createClient } from '@supabase/supabase-js';
@@ -87,6 +88,7 @@ async function sendResourceFile(req, res) {
 }
 
 export default async function handler(req, res) {
+  if (req.query?.kind === 'storage-health') return handleStorageHealth(req, res);
   if (req.query?.kind === 'assessment-ai') return assessmentAi(req, res);
   if (req.query?.kind === 'assessment-centre') return assessmentCentre(req, res);
   if (wantsAnalyticsEventRequest(req)) return handleAnalyticsEventRequest(req, res);

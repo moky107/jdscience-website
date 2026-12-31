@@ -1,4 +1,5 @@
 {
+  "crons": [{ "path": "/api/storage-health", "schedule": "0 8 * * *" }],
   "functions": {
     "api/education-posts.js": {
       "maxDuration": 60,
@@ -144,6 +145,7 @@
     { "source": "/api/teacher-marking-scheme", "destination": "/api/education-posts?kind=teacher-marking-scheme" },
     { "source": "/api/password-recovery", "destination": "/api/education-posts?kind=password-recovery" },
     { "source": "/api/admin-analytics", "destination": "/api/admin-education-posts?scope=analytics" },
+    { "source": "/api/storage-health", "destination": "/api/education-posts?kind=storage-health" },
     { "source": "/api/resource-file", "destination": "/api/education-posts?kind=file" },
     { "source": "/api/tutor-photo", "destination": "/api/tutor-profiles?asset=photo" },
     { "source": "/api/shop-products", "destination": "/api/education-posts?kind=shop-products" },

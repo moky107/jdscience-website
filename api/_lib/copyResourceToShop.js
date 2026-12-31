@@ -1,3 +1,4 @@
+import { uniqueUploadPath, writeSiteAsset } from './hybridStorage.js';
 import {
   classifyResourceProductType,
   cleanShopTitle,
@@ -170,13 +171,10 @@ async function uploadShopDownload(supabase, resource, buffer, contentType) {
   const safeName = cleanShopTitle({ title: resource.file_name || `resource-${resource.id}.${ext}` })
     .replace(/[^a-zA-Z0-9._-]+/g, "-")
     .slice(0, 80) || `resource-${resource.id}.${ext}`;
-  const path = `downloads/${Date.now()}-${safeName}.${ext}`.replace(/\.+/g, ".").replace(/\.-/g, "-");
-  const { error } = await supabase.storage.from(SHOP_STORAGE_BUCKET).upload(path, buffer, {
-    contentType: contentType || "application/octet-stream",
-    upsert: false,
-  });
-  if (error) return { ok: false, error: error.message || "Shop storage upload failed." };
-  return { ok: true, path };
+  try {
+    const path = await writeSiteAsset(supabase, SHOP_STORAGE_BUCKET, uniqueUploadPath('downloads', safeName+'.'+ext), buffer, contentType);
+    return { ok: true, path };
+  } catch (error) { return { ok: false, error: error.message || 'Shop storage upload failed.' }; }
 }
 
 export async function findShopProductForResource(supabase, resourceId) {

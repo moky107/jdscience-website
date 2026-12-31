@@ -61,11 +61,11 @@ function formatDate(value) {
 }
 
 /** PUTs a file straight to a Supabase signed upload URL, reporting progress. */
-function uploadToSignedUrl(signedUrl, file, onProgress, signal) {
+function uploadToSignedUrl(signedUrl, file, onProgress, signal, provider) {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open("PUT", signedUrl);
-    xhr.setRequestHeader("x-upsert", "false");
+    if (provider !== "r2") xhr.setRequestHeader("x-upsert", "false");
     xhr.upload.onprogress = (event) => {
       if (event.lengthComputable) onProgress(Math.round((event.loaded / event.total) * 100));
     };
@@ -245,6 +245,7 @@ export default function AdminFeaturedVideoEditor({ password }) {
         file,
         (pct) => setUpload({ kind, pct, name: file.name }),
         controller.signal,
+        prepared.provider,
       );
       sessionUploads.current.push({ kind, path: prepared.path });
       const preview = localUrl(file);

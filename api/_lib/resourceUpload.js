@@ -1,3 +1,4 @@
+import { cloudFirst } from './storagePolicy.js';
 import {objectKey,sign,uploaded} from './r2Resources.js';
 import { createClient } from '@supabase/supabase-js';
 import { parseRequestBody, safeTrim, slugify } from './tutors.js';
@@ -147,7 +148,7 @@ export async function probeResourcesBucket(supabase) {
 }
 
 export async function prepareResourceUpload(supabase, fields) {
-  if (process.env.JD_RESOURCE_STORAGE === 'r2') {
+  if (cloudFirst()) {
     const key = objectKey(fields);
     return {ok:true,storage_path:'r2:'+key,signedUrl:sign('PUT',key)};
   }

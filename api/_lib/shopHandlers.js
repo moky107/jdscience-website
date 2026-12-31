@@ -1,3 +1,4 @@
+import { uniqueUploadPath, writeSiteAsset } from './hybridStorage.js';
 import Stripe from 'stripe';
 import { createClient } from '@supabase/supabase-js';
 import {
@@ -414,13 +415,10 @@ async function uploadBase64File(supabase, { folder, filename, contentType, base6
   if (!buffer.length) return { ok: false, error: 'Uploaded file is empty.' };
   if (buffer.length > 25 * 1024 * 1024) return { ok: false, error: 'File is too large (max 25 MB).' };
   const safeName = safeTrim(filename, 120).replace(/[^a-zA-Z0-9._-]+/g, '-').slice(0, 80) || 'file';
-  const path = `${folder}/${Date.now()}-${safeName}`;
-  const { error } = await supabase.storage.from(SHOP_STORAGE_BUCKET).upload(path, buffer, {
-    contentType: contentType || 'application/octet-stream',
-    upsert: false,
-  });
-  if (error) return { ok: false, error: error.message || 'Upload failed.' };
-  return { ok: true, path };
+  try {
+    const path = await writeSiteAsset(supabase, SHOP_STORAGE_BUCKET, uniqueUploadPath(folder, safeName), buffer, contentType);
+    return { ok: true, path };
+  } catch (error) { return { ok: false, error: error.message || 'Upload failed.' }; }
 }
 
 export function wantsShopAdminRequest(req, body) {
