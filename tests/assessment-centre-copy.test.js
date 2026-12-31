@@ -13,7 +13,7 @@ test('public landing and teacher workspace no longer display duplicate administr
     'Basic accounts can mark one completed script at a time. Premium supports batch upload.','Basic · ']){
     assert.ok(!markit.includes(text));
   }
-  assert.match(markit,/>Upload script<\/button>/);
+  assert.match(markit,/>Add scripts<\/button>/);
   assert.match(markit,/<MarkitUsage entitlement=\{entitlement\}\/>/);
   assert.match(markit,/disabled=\{!canCreate\}/);
   assert.match(markit,/permission to upload and process/);
