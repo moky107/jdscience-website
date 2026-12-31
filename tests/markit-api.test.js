@@ -173,10 +173,10 @@ test('premium page identification reads an owned temporary PDF, returns ordered 
   assert.equal((await post('markit-identify',a.token,{key:'assessments/scan-groups/'+b.teacher.id+'/'+randomUUID()+'.pdf',consent:true})).status,400);
   globalThis.fetch=async(_url,options)=>{
    const payload=JSON.parse(options.body);assert.equal(payload.tools,undefined);assert.equal(payload.store,false);assert.equal(payload.text.format.name,'markit_script_boundaries');
-   return aiResponse({pages:[{page:1,candidate_ref:'001',starts_script:true,note:'ignored'}]});
+   return aiResponse({pages:[{page:1,candidate_name:'Synthetic Learner',candidate_id:'001',starts_script:true,note:'ignored'}]});
   };
   const out=await good('markit-identify',a.token,{key:scan.key,consent:true});
-  assert.deepEqual(out,{pages:[{page:1,candidate_ref:'001',starts_script:true,note:''}],draft:true});
+  assert.deepEqual(out,{pages:[{page:1,candidate_name:'Synthetic Learner',candidate_id:'001',candidate_ref:'Synthetic Learner (001)',starts_script:true,note:''}],draft:true});
   const store=await getStore();assert.ok(!(await store.blobs.size(scan.key)));
   const second=await upload(a.token,'scan-group','bad.pdf');
   globalThis.fetch=async()=>aiResponse({pages:[]});
@@ -210,9 +210,9 @@ test('a single script draft suggests only a visibly identified candidate and rej
  const user=await teacher('candidate-ref'),t=user.token;const oldKey=process.env.OPENAI_API_KEY;process.env.OPENAI_API_KEY='synthetic-test-only';
  try{
    const scan=await upload(t);
-   const draft={questions:[{label:'1',prompt:'Question',type:'extended',maximum:2,criteria:'Two marks'}],guidance:'',paper_total:2,paper_identity:null,candidate_reference:'C001',candidate_conflict:false};
+   const draft={questions:[{label:'1',prompt:'Question',type:'extended',maximum:2,criteria:'Two marks'}],guidance:'',paper_total:2,paper_identity:null,candidate_name:'Synthetic Learner',candidate_id:'C001',candidate_conflict:false};
    globalThis.fetch=async()=>aiResponse(draft);
-   const out=await good('markit-prepare',t,{...base,scan});assert.equal(out.candidate_reference,'C001');
+   const out=await good('markit-prepare',t,{...base,scan});assert.equal(out.candidate_reference,'Synthetic Learner (C001)');assert.equal(out.candidate_name,'Synthetic Learner');assert.equal(out.candidate_id,'C001');
    globalThis.fetch=async()=>aiResponse({...draft,candidate_conflict:true});
    assert.equal((await post('markit-prepare',t,{...base,scan})).status,422);
  }finally{if(oldKey===undefined)delete process.env.OPENAI_API_KEY;else process.env.OPENAI_API_KEY=oldKey;globalThis.fetch=env.fetch}
@@ -331,4 +331,47 @@ test('bulk suggestion confirmation also works in an online assessment without re
  const after=await result(t,a.id);
  assert.equal(after.submissions[0].total_mark,3);assert.equal(after.assessment.results_released,false);
  assert.equal(after.submissions[0].answers.filter(a=>a.teacher_reviewed).length,1);
+});
+
+test('read actual name and ID from each owned script, correct existing private learner label without changing marks',async()=>{
+ const user=await teacher('candidate-identity'),other=await teacher('candidate-identity-other'),t=user.token;
+ const oldKey=process.env.OPENAI_API_KEY;process.env.OPENAI_API_KEY='synthetic-test-only';
+ try{
+  const scan=await upload(t),otherScan=await upload(other.token);
+  let calls=0;
+  globalThis.fetch=async(_url,options)=>{
+    const p=JSON.parse(options.body);calls++;
+    assert.equal(p.text.format.name,'markit_candidate_identity');
+    assert.equal(p.tools,undefined);assert.equal(p.store,false);
+    assert.ok(p.instructions.includes('AND candidate_id'));
+    return aiResponse({candidate_name:'Synthetic Complete Name',candidate_id:'0007',candidate_conflict:false});
+  };
+  assert.equal((await post('markit-read-identity',t,{scan,consent:false})).status,400);
+  assert.equal((await post('markit-read-identity',t,{scan:otherScan,consent:true})).status,400);
+  assert.equal(calls,0);
+  const found=await good('markit-read-identity',t,{scan,consent:true});
+  assert.equal(found.candidate_reference,'Synthetic Complete Name (0007)');
+  assert.equal(found.candidate_name,'Synthetic Complete Name');assert.equal(found.candidate_id,'0007');
+  assert.equal((await conf(t)).remaining,5,'Identity reading does not consume a marking script');
+  const job=await good('markit-create',t,{...base,scan,student_name:'0007'}),id=job.assessment.id,sid=job.submission_id;
+  globalThis.fetch=fakeMark;await good('suggest-marks',t,{id,submission_id:sid,consent:true});
+  const before=await result(t,id);
+  globalThis.fetch=async()=>aiResponse({candidate_name:'Synthetic Complete Name',candidate_id:'0007',candidate_conflict:false});
+  assert.equal((await post('markit-read-identity',other.token,{id,submission_id:sid,consent:true})).status,404);
+  const draft=await good('markit-read-identity',t,{id,submission_id:sid,consent:true});
+  assert.equal(draft.candidate_reference,found.candidate_reference);
+  assert.equal((await result(t,id)).submissions[0].student_name,'0007','Reading never silently changes the record');
+  const payload={id,submission_id:sid,student_name:draft.candidate_reference,expected_name:'0007',confirm:true};
+  assert.equal((await post('markit-rename-learner',other.token,payload)).status,404);
+  assert.equal((await post('markit-rename-learner',t,{...payload,expected_name:'stale'})).status,409);
+  await good('markit-rename-learner',t,payload);
+  const after=(await result(t,id)).submissions[0],prev=before.submissions[0];
+  assert.equal(after.student_name,draft.candidate_reference);
+  assert.equal(after.total_mark,prev.total_mark);assert.equal(after.grade,prev.grade);assert.deepEqual(after.answers,prev.answers);
+  globalThis.fetch=async()=>aiResponse({candidate_name:null,candidate_id:null,candidate_conflict:false});
+  assert.equal((await good('markit-read-identity',t,{id,submission_id:sid,consent:true})).candidate_reference,null);
+  globalThis.fetch=async()=>aiResponse({candidate_name:'Synthetic Other',candidate_id:'0008',candidate_conflict:true});
+  assert.equal((await post('markit-read-identity',t,{id,submission_id:sid,consent:true})).status,422);
+  assert.equal((await result(t,id)).submissions[0].student_name,draft.candidate_reference);
+ }finally{if(oldKey===undefined)delete process.env.OPENAI_API_KEY;else process.env.OPENAI_API_KEY=oldKey;globalThis.fetch=env.fetch}
 });

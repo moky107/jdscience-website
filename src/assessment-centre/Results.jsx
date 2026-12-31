@@ -1,3 +1,4 @@
+import {candidateIdentity} from './candidateIdentity.js';
 import GradeBoundarySelector,{gradePolicyForSubmit,restoredGradePolicy} from './GradeBoundarySelector.jsx';
 import {markingSource,markingInProgress,markLearnerBatch} from './bulkMarking.js';
 import MarkitUsage from './MarkitUsage.jsx';
@@ -114,6 +115,34 @@ function AnswerReview({ question, answer, onSaved, scanned=false, criterionMode=
       <Notice tone="error">{error}</Notice>
     </details>
   );
+}
+
+function MarkitLearnerName({assessment,submission,refresh,disabled,canRead}){
+  const [name,setName]=useState(submission.student_name||''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
+  useEffect(()=>{setName(submission.student_name||'');setNotice('');},[submission.id,submission.student_name]);
+  async function read(){
+    if(!confirm('Allow AI to read the name and candidate ID from this existing script? No marks will change.'))return;
+    setBusy(true);setError('');setNotice('');
+    try{
+      const out=await call('markit-read-identity',{method:'POST',teacher:true,body:{id:assessment.id,submission_id:submission.id,consent:true}});
+      const found=candidateIdentity(out);
+      if(!found.candidate_reference){setNotice('No legible learner name or ID found. Enter it manually.');return;}
+      setName(found.candidate_reference);setNotice('Check the extracted name and ID before saving.');
+    }catch(e){setError(e.message);}finally{setBusy(false)}
+  }
+  async function save(){
+    setBusy(true);setError('');setNotice('');
+    try{await call('markit-rename-learner',{method:'POST',teacher:true,body:{id:assessment.id,submission_id:submission.id,student_name:name.trim(),expected_name:submission.student_name,confirm:true}});await refresh();}
+    catch(e){setError(e.message);}finally{setBusy(false)}
+  }
+  return <details className="acc-extra-actions no-print"><summary>Change learner name / ID</summary>
+    <label>Learner name / ID<input maxLength={120} value={name} onChange={e=>setName(e.target.value)} disabled={disabled||busy}/></label>
+    <div className="acc-actions">
+      {canRead&&<button type="button" onClick={read} disabled={disabled||busy}>{busy?'Reading…':'Read name from script'}</button>}
+      <button type="button" className="primary" onClick={save} disabled={disabled||busy||!name.trim()||name.trim()===submission.student_name}>Save name</button>
+    </div>
+    <Notice tone="info">{notice}</Notice><Notice tone="error">{error}</Notice>
+  </details>;
 }
 
 function MarkitCriteria({assessment}){
@@ -251,7 +280,7 @@ function LearnerReport({ data, submission, onSaved, onClose, onStep, refresh }) 
           {!scanned&&/\.pdf$/i.test(data.assessment.paper_name)&&<button onClick={async()=>{if(paper)return setPaper('');try{setPaper((await call('file',{teacher:true,query:{id}})).url)}catch(e){setError(e.message)}}}>{paper?'Hide paper':'View paper'}</button>}
         </div>
         {!markit&&<IssueResultsAccess assessmentId={id} submission={submission}/>}
-        {markit&&<><MarkitUsage entitlement={markitAllowance(data)}/><MarkitCriteria assessment={data.assessment}/><MarkitGrade data={data} submission={submission} refresh={refresh}/></>}
+        {markit&&<><MarkitLearnerName assessment={data.assessment} submission={submission} refresh={refresh} disabled={working||markingInProgress(submission)} canRead={data.markingKeyConfigured&&scanned}/><MarkitUsage entitlement={markitAllowance(data)}/><MarkitCriteria assessment={data.assessment}/><MarkitGrade data={data} submission={submission} refresh={refresh}/></>}
       </details>
       {markit&&submission.total_mark!=null&&!shownGrade&&<p className="acc-muted">Grade needed · More options → Grade settings</p>}
       <Notice tone="error">{error}</Notice>

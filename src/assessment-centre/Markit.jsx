@@ -4,6 +4,7 @@ import {ArrowLeft,ArrowRight,ClipboardCheck,FileText,Plus,RefreshCw,Trash2,Uploa
 import MarkitUsage from './MarkitUsage.jsx';
 import MarkitScriptIntake from './MarkitScriptIntake.jsx';
 import {appendScriptFiles} from './markitCapture.js';
+import {mergeCandidateReference,needsCandidateName} from './candidateIdentity.js';
 import GradeBoundarySelector,{gradePolicyForSubmit} from './GradeBoundarySelector.jsx';
 import {blankGradePolicy,gradeLookup} from './gradeBoundaries.js';
 import {Link,Notice,TopBar,useCentre} from './AssessmentCentre.jsx';
@@ -110,10 +111,11 @@ export default function Markit(){
       if(ai){
         setProgress('Reading the sample work and drafting question criteria…');
         const out=await POST('markit-prepare',{...common,scan:submitted[0].scan});
+        setScripts(prev=>prev.map((r,i)=>i===0?{...r,student_name:mergeCandidateReference(r.student_name,out)}:r));
         if(!Array.isArray(out.questions)||!out.questions.length)throw Error('No reliable question labels were detected. Enter them yourself instead.');
         const extracted=out.questions.map(q=>({...blankMarkitQuestion(),...q}));
         setQuestions(extracted);setPaperTotal(out.paper_total??null);
-        if(out.candidate_reference)setScripts(prev=>prev.map((r,i)=>i===0&&!r.student_name.trim()?{...r,student_name:out.candidate_reference}:r));
+
         const identity=out.paper_identity,board=identity?.board;
         if(identity&&EXAM_BOARDS.includes(board)&&(!form.exam_board||form.exam_board===board)){
           const next={...blankGradePolicy(),...identity,coverHint:true},total=extracted.reduce((n,q)=>n+(Number(q.marks_available)||0),0);
@@ -122,6 +124,23 @@ export default function Markit(){
           setGradePolicy(next);
         }
       }else setQuestions([{...blankMarkitQuestion(),question_number:'1'}]);
+      // The criteria extraction reads the first script only. Read each other
+      // unidentified individual file separately, not a whole batch's names.
+      // Grouped or teacher-entered names remain untouched.
+      if(config.markingAvailable!==false){
+        const indexes=submitted.map((r,i)=>i).filter(i=>(!ai||i>0)&&needsCandidateName(sourceRows[i].student_name));
+        for(let start=0;start<indexes.length;start+=3){
+          const part=indexes.slice(start,start+3);
+          setProgress('Reading learner names · '+Math.min(start+part.length,indexes.length)+' of '+indexes.length+'…');
+          const found=await Promise.allSettled(part.map(i=>POST('markit-read-identity',{scan:submitted[i].scan,consent:true})));
+          const conflict=found.find(r=>r.status==='rejected'&&/More than one learner/i.test(r.reason?.message||''));
+          if(conflict)throw conflict.reason;
+          setScripts(prev=>prev.map((r,i)=>{
+            const j=part.indexOf(i),item=found[j];
+            return item?.status==='fulfilled'?{...r,student_name:mergeCandidateReference(r.student_name,item.value)}:r;
+          }));
+        }
+      }
       setStep('review');scrollTo(0,0);
     });
   }
@@ -212,7 +231,7 @@ export default function Markit(){
         </section>
         <label className="acc-check"><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)} disabled={busy}/> I have permission to upload and process this completed work. AI may read the files to identify candidate names or IDs for grouping, suggest criteria and mark the answers. Remove unnecessary personal details.</label>
         <MarkitScriptIntake remaining={Math.max(0,entitlement.maxScripts-scripts.length)} disabled={busy} batch={entitlement.batchEnabled} onAdd={addFiles} onUpload={uploadCollection} onPending={setIntakePending} onIdentify={identifyPages} consent={consent}/>
-        {scripts.map((r,i)=><div className="acc-student-row" key={i}><div><FileText size={15}/> {fileDescription(r.file)}</div><label>Learner reference {i+1}<input value={r.student_name} maxLength={120} onChange={e=>editScript(i,e.target.value)} disabled={busy||intakePending} placeholder="Candidate ID, if known"/></label><button type="button" aria-label={'Remove script '+(i+1)} disabled={busy||intakePending} onClick={()=>setScripts(rows=>rows.filter((_,j)=>j!==i))}><Trash2 size={15}/></button></div>)}
+        {scripts.map((r,i)=><div className="acc-student-row" key={i}><div><FileText size={15}/> {fileDescription(r.file)}</div><label>Learner name / ID {i+1}<input value={r.student_name} maxLength={120} onChange={e=>editScript(i,e.target.value)} disabled={busy||intakePending} placeholder="Learner name or candidate ID"/></label><button type="button" aria-label={'Remove script '+(i+1)} disabled={busy||intakePending} onClick={()=>setScripts(rows=>rows.filter((_,j)=>j!==i))}><Trash2 size={15}/></button></div>)}
         {scripts.length>1&&<Notice>Confirm each learner reference and use the same task and criteria for every script.</Notice>}
         {form.source_mode==='online'&&<Notice>Only task text is sent for web research. Online criteria require teacher approval.</Notice>}
 
@@ -226,7 +245,7 @@ export default function Markit(){
         <div className="acc-card-head"><i><ClipboardCheck size={22}/></i><div><h2>2. Ready to mark</h2><span>{form.title} · {scripts.length} completed {scripts.length===1?'script':'scripts'}</span></div></div>
         <p className="acc-muted">Check the paper total and marking criteria.</p>
         <div className="acc-line"><b>{questions.length} questions / criteria · {available} available {form.grade_mode==='criteria'?'points':'marks'}</b><span>{scripts.length} {scripts.length===1?'script uploaded':'scripts uploaded'}</span></div>
-        <div className="acc-card"><h3>Check learner references</h3>{scripts.map((r,i)=><label key={i}>Learner reference {i+1}<input value={r.student_name} maxLength={120} onChange={e=>{editScript(i,e.target.value);setReviewed(false)}} disabled={busy} placeholder="Candidate name or ID"/></label>)}{missingReferences&&<small>Enter a unique reference for each learner before marking.</small>}</div>
+        <div className="acc-card"><h3>Check learner names and IDs</h3>{scripts.map((r,i)=><label key={i}>Learner name / ID {i+1}<input value={r.student_name} maxLength={120} onChange={e=>{editScript(i,e.target.value);setReviewed(false)}} disabled={busy} placeholder="Candidate name or ID"/></label>)}{missingReferences&&<small>Enter a unique reference for each learner before marking.</small>}</div>
         {paperTotal!==null&&<p>Printed paper maximum: <b>{paperTotal} marks</b></p>}
         {mismatch&&<Notice tone="warn">The extracted marks do not match the printed maximum. Check for missing questions or confirm an intentionally shortened assessment.</Notice>}
         {mismatch&&<label className="acc-check"><input type="checkbox" checked={paperTotalOverride} onChange={e=>{setPaperTotalOverride(e.target.checked);setReviewed(false)}} disabled={busy}/> This is intentionally a shortened assessment. Use the {available}-mark maximum.</label>}

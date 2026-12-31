@@ -3,7 +3,7 @@ import {StoreError,uuidPattern} from './assessmentCentreStore.js';
 import {accessCode,gradeFor} from '../../src/assessment-centre/marking.js';
 import {normaliseGradePolicy,gradeBasis} from '../../src/assessment-centre/gradeBoundaries.js';
 import {markitEntitlement} from './markitQuota.js';
-import {extractMarkitDraft,identifyMarkitPages} from './markitGrader.js';
+import {extractMarkitDraft,identifyMarkitPages,readMarkitIdentity} from './markitGrader.js';
 import {validScanSignature} from './scannedPage.js';
 const fail=(message,status=400)=>{throw new StoreError(message,status);};
 export const isMarkit=a=>a?.workflow==='markit';
@@ -68,6 +68,38 @@ export async function markitIdentify(ctx){
     // This separate upload namespace can never be attached as a saved learner script.
     await store.blobs.remove(key).catch(()=>{});
   }
+}
+export async function markitReadIdentity(ctx){
+  const {store,teacher,body}=ctx;
+  if(body.consent!==true)fail('Confirm permission to read the name and candidate ID.');
+  let file;
+  if(body.id!==undefined||body.submission_id!==undefined){
+    if(!uuidPattern.test(String(body.id||''))||!uuidPattern.test(String(body.submission_id||''))||body.scan)fail('Choose one saved Markit script.');
+    const [assessment]=await store.db.select('assessments',{id:body.id,teacher_id:teacher.id});
+    if(!isMarkit(assessment))fail('Markit job not found.',404);
+    const [submission]=await store.db.select('submissions',{id:body.submission_id,assessment_id:assessment.id});
+    if(!submission?.work_key)fail('Script not found.',404);
+    file=await checkedFile(ctx,{key:submission.work_key,name:'completed-work.'+submission.work_key.split('.').pop()},true);
+  }else{
+    if((await markitEntitlement(store,teacher)).maxScripts===0)fail('Your free Markit uses have been allocated.',403);
+    file=await checkedFile(ctx,body.scan,true);
+  }
+  const scan=await readStored(store,file,'completed-work');
+  return readMarkitIdentity({scan,provider:ctx.provider});
+}
+export async function markitRenameLearner({store,teacher,body}){
+  if(body.confirm!==true||!uuidPattern.test(String(body.id||''))||!uuidPattern.test(String(body.submission_id||'')))fail('Confirm the learner identity.');
+  const [assessment]=await store.db.select('assessments',{id:body.id,teacher_id:teacher.id});
+  if(!isMarkit(assessment))fail('Markit job not found.',404);
+  const rows=await store.db.select('submissions',{assessment_id:assessment.id});
+  const current=rows.find(s=>s.id===body.submission_id);
+  if(!current)fail('Script not found.',404);
+  const name=trim(body.student_name,120,'learner name or ID',true);
+  if(body.expected_name!==current.student_name)fail('The learner reference has changed. Refresh and check it again.',409);
+  if(rows.some(s=>s.id!==current.id&&s.student_name.toLowerCase()===name.toLowerCase()))fail('Another script has that learner reference. Include the candidate ID to distinguish them.',409);
+  const [saved]=await store.db.update('submissions',{id:current.id,assessment_id:assessment.id,student_name:current.student_name},{student_name:name});
+  if(!saved)fail('The learner reference has changed. Refresh and check it again.',409);
+  return {student_name:saved.student_name};
 }
 export async function markitPrepare(ctx){
   const body=ctx.body;

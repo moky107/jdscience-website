@@ -33,3 +33,18 @@ test('candidate ID changes create suggested boundaries; repeated ID is a continu
   assert.throws(()=>splitConfirmedPages(draft,1),/allowance/);
   draft[4].ref='001';assert.throws(()=>splitConfirmedPages(draft,3),/unique learner/);
 });
+
+test('name plus ID and later ID-only continuation remain one script, while different IDs separate',()=>{
+ const pages=Array.from({length:5},(_,i)=>({id:String(i)}));
+ const draft=suggestedPageStarts(pages,[
+   {page:1,candidate_name:'Synthetic Name One',candidate_id:'001',starts_script:true},
+   {page:2,candidate_id:'001',starts_script:false},
+   {page:3,candidate_id:'002',starts_script:true},
+   {page:4,candidate_name:'Synthetic Name Two',candidate_id:'002',starts_script:false},
+   {page:5,candidate_name:'Synthetic Name Two',starts_script:false},
+ ]);
+ assert.deepEqual(draft.map(p=>p.start),[true,false,true,false,false]);
+ const groups=splitConfirmedPages(draft,3);
+ assert.deepEqual(groups.map(g=>g.ref),['Synthetic Name One (001)','Synthetic Name Two (002)']);
+ assert.deepEqual(groups.map(g=>g.pages.length),[2,3]);
+});
