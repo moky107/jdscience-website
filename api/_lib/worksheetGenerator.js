@@ -1,4 +1,5 @@
 import { StoreError } from './assessmentCentreStore.js';
+import {choiceOptions} from '../../src/assessment-centre/questionParts.js';
 import { findOfficialSpecification, downloadOfficialSpecification } from './worksheetSpecification.js';
 
 // Only curated exact-match official PDFs may be downloaded by the server. Other
@@ -18,6 +19,44 @@ const schema = {
     } }
   }
 };
+// A typed draft maps directly onto the ordinary online assessment engine.
+const generatedTypes=['homework','end_of_topic','afl','plenary'];
+const questionTypes=['mixed','mcq','numerical','short','extended'];
+const assessmentSchema={...schema,properties:{...schema.properties,questions:{type:'array',items:{
+  type:'object',additionalProperties:false,
+  required:['question','marks','answer','question_type','options','correct_option','numeric_answer','tolerance'],
+  properties:{question:string,marks:{type:'integer'},answer:string,question_type:{type:'string',enum:questionTypes.slice(1)},
+    options:{type:'array',items:string},correct_option:{type:['string','null']},numeric_answer:{type:['number','null']},tolerance:{type:['number','null']}}
+}}}};
+export async function generateTopicAssessment(body,provider,request=fetch){
+  if(!generatedTypes.includes(body.assessment_type))fail('Choose homework, end-of-topic test, AfL or plenary.',400);
+  if(!questionTypes.includes(body.question_style))fail('Choose a question type.',400);
+  if(!['standard','foundation','higher','mixed'].includes(body.difficulty))fail('Choose a difficulty.',400);
+  return generateWorksheet({subject:body.subject,topic:body.topic,qualification:body.qualification,exam_board:body.exam_board,count:body.count},
+    provider,request,{type:body.assessment_type,style:body.question_style,difficulty:body.difficulty});
+}
+function typedRows(result,variant){
+  const unique=new Set();
+  return result.questions.map((q,i)=>{
+    const stem=q.question.trim(),key=stem.toLowerCase().replace(/\s+/g,' ');
+    if(unique.has(key))fail('The generated assessment repeated a question. Generate again.',502);
+    unique.add(key);
+    if(!questionTypes.slice(1).includes(q.question_type)||(variant.style!=='mixed'&&q.question_type!==variant.style))fail('The generated questions did not match your selected type. Generate again.',502);
+    const row={question_number:String(i+1),question_type:q.question_type,prompt:stem,marks_available:q.marks,expected_answer:q.answer.trim(),tolerance:0};
+    if(q.question_type==='mcq'){
+      if(q.marks!==1||!Array.isArray(q.options)||q.options.length!==4||q.options.some(o=>typeof o!=='string'||!o.trim()||o.length>800||/[\r\n]/.test(o))||
+        new Set(q.options.map(o=>o.trim().toLowerCase().replace(/\s+/g,' '))).size!==4||!['A','B','C','D'].includes(q.correct_option))fail('A multiple-choice question was incomplete. Generate again.',502);
+      row.prompt=stem+'\n'+q.options.map((o,j)=>'ABCD'[j]+'. '+o.trim()).join('\n');
+      if(choiceOptions(row.prompt).length!==4)fail('A multiple-choice question had an invalid option layout. Generate again.',502);
+      row.expected_answer=q.correct_option;
+    }else if(q.question_type==='numerical'){
+      if(q.marks!==1||!Number.isFinite(q.numeric_answer)||!Number.isFinite(q.tolerance)||q.tolerance<0)fail('A numerical question had an invalid answer or tolerance. Generate again.',502);
+      row.expected_answer=String(q.numeric_answer);row.tolerance=q.tolerance;
+    }else if(q.question_type==='extended'&&q.marks<2)fail('Extended responses require at least two marks. Generate again.',502);
+    if(row.prompt.length>5000)fail('A generated question was too long. Generate again.',502);
+    return row;
+  });
+}
 const official = /(^|\.)(gov\.uk|aqa\.org\.uk|pearson\.com|edexcel\.com|ocr\.org\.uk|eduqas\.co\.uk|wjec\.co\.uk|ccea\.org\.uk|sqa\.org\.uk|qualifications\.scot|ncfe\.org\.uk|cityandguilds\.com|tlevels\.gov\.uk|cambridgeinternational\.org|ibo\.org|skillsengland\.education\.gov\.uk)$/i;
 
 const boardDomains = {
@@ -94,14 +133,14 @@ async function researchSource({mode,subject,topic,qualification,board,video,mode
   if(data.status!=='completed'||!summary||!sources.length)fail(mode==='video'?'A transcript for this exact video could not be verified. Paste its transcript instead.':'No applicable official specification source was verified for the selected board. Refine the topic, choose another board or upload the specification.');
   return {summary,sources};
 }
-export async function generateWorksheet(body, provider, request = fetch) {
+export async function generateWorksheet(body, provider, request = fetch, variant=null) {
   if (!provider) fail('The AI provider is not configured. Contact your administrator.', 503);
   const subject = bounded(body.subject, 120), topic = bounded(body.topic, 300);
   const qualification = bounded(body.qualification, 120), board = bounded(body.exam_board, 120);
   const material = bounded(body.material, 120000);
   const video = body.video ? youtube(body.video) : null;
   const count = Number(body.count ?? 10);
-  if (!Number.isInteger(count) || count < 3 || count > 20) fail('Choose between 3 and 20 questions.', 400);
+  if (!Number.isInteger(count) || count < (variant?1:3) || count > 20) fail(variant?'Choose between 1 and 20 questions.':'Choose between 3 and 20 questions.', 400);
   let attachment;
   if (body.attachment) {
     const m = String(body.attachment).match(/^data:(application\/pdf|image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/]+={0,2})$/);
@@ -134,19 +173,24 @@ export async function generateWorksheet(body, provider, request = fetch) {
     mode === 'material' ? 'Base the worksheet on the actual supplied content; if it is unreadable or insufficient, source_sufficient=false and return no questions.' :
     mode === 'video' ? 'Base questions only on the verified research summary of the requested video. A title or vague description is insufficient. If inaccessible, source_sufficient=false and return no questions. Do not claim to have watched the video.' :
     'Base questions on the supplied official specification PDF or verified curriculum research summary. Use the actual specification scope and exact relevant topic, not invented specification codes. If the source does not cover the requested topic and qualification or is not readable, source_sufficient=false and return no questions.',
-    'Use source_summary to state the content consulted and its limits. If qualification or board is unspecified, use the level supported by the material without claiming an exam-board alignment. Never claim an exact alignment without source evidence.'
+    'Use source_summary to state the content consulted and its limits. If qualification or board is unspecified, use the level supported by the material without claiming an exam-board alignment. Never claim an exact alignment without source evidence.',
+    ...(variant?[
+      'This is an ONLINE assessment draft, not a printable worksheet. Use the specified assessment type: homework may consolidate and apply learning; end-of-topic tests assess the selected topic breadth; AfL diagnoses misconceptions; plenaries check understanding briefly. Respect the selected difficulty within the qualification, and cover all requested topics proportionately. Create original questions, not copied exam questions.',
+      'Use exactly the requested question_style unless mixed. Mixed may include multiple choice, short, numerical and extended responses only where educationally appropriate. For mcq use a single correct option, four distinct options (unlabelled strings), correct_option A–D, exactly 1 mark, and no answer in the stem. For numerical ask for one final value in a specified unit, marks=1, numeric_answer as a finite number and a non-negative tolerance (0 for exact), with no calculation steps required for marks. For multi-step calculations use extended instead; answer must contain worked marking points. For short responses answer must contain distinct semicolon-separated marking points or a clearly defined single answer. Extended responses must have 2–20 marks and specific structured marking criteria, acceptable alternatives, and model evidence. For non-MCQ return options=[] and correct_option=null; for non-numerical return numeric_answer=null and tolerance=null. All answers are teacher-only; never reveal them in question text. Every question must be self-contained, including any data or short original text necessary to answer; no references to unavailable figures or passages. Do not claim official exam-board endorsement.'
+    ]:[])
   ].join('\n');
-  const input = [{type:'input_text',text:JSON.stringify({subject,topic,qualification,board:actualBoard,count,material,video:video?.url||null,referenceSummary,referenceSources:verified})},
+  const input = [{type:'input_text',text:JSON.stringify({subject,topic,qualification,board:actualBoard,count,material,video:video?.url||null,referenceSummary,referenceSources:verified,...(variant?{assessment_type:variant.type,question_style:variant.style,difficulty:variant.difficulty}:{})})},
     ...(attachment?[attachment]:[]),...(referenceAttachment?[referenceAttachment]:[])];
   const data=await respond(request,endpoint,provider.key,{model:providerModel,store:false,instructions,
     input:[{role:'user',content:input}],max_output_tokens:8500,
-    text:{format:{type:'json_schema',name:'worksheet',strict:true,schema}}},referenceAttachment?43000:research?27000:50000,'Worksheet generation');
+    text:{format:{type:'json_schema',name:variant?'topic_assessment':'worksheet',strict:true,schema:variant?assessmentSchema:schema}}},referenceAttachment?43000:research?27000:50000,'Worksheet generation');
   const raw=outputText(data);
   let result;
   try { result=JSON.parse(raw); } catch { fail('The AI returned an incomplete worksheet. Please try again.',502); }
   if (data.status!=='completed' || !result.source_sufficient) fail(mode==='video'?'The video content could not be verified. Paste its transcript and generate again.':'The source did not contain enough reliable information. Try a more specific topic or upload material.');
   if (!Array.isArray(result.questions)||result.questions.length!==count||result.questions.some(q=>typeof q.question!=='string'||!q.question.trim()||typeof q.answer!=='string'||!q.answer.trim()||!Number.isInteger(q.marks)||q.marks<1||q.marks>20)) fail('The generated questions or mark scheme were incomplete. Try again.',502);
   if(result.questions.some(q=>q.question.length>5000||q.answer.length>5000))fail('The generated content was too long. Choose fewer questions.',502);
+  if(variant)return {title:bounded(result.title,200)||topic,source_summary:bounded(result.source_summary,2000),qualification,subject,exam_board:actualBoard,sources:verified,questions:typedRows(result,variant),total_marks:result.questions.reduce((n,q)=>n+q.marks,0)};
   return {title:bounded(result.title,200)||topic||'Worksheet',source_summary:bounded(result.source_summary,2000),mode,qualification,subject,exam_board:actualBoard,
     sources:verified,questions:result.questions.map(q=>({question:q.question.trim(),marks:q.marks,answer:q.answer.trim()})),total_marks:result.questions.reduce((n,q)=>n+q.marks,0)};
 }

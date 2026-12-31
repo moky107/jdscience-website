@@ -1123,6 +1123,10 @@ const ACTIONS = {
   'markit-grade':{method:'POST',teacher:true,run:ctx=>markitGrade({...ctx,owned,questionsOf})},
   'create-scanned-submission':{method:'POST',teacher:true,run:createScannedSubmission},
   'scanned-file':{method:'GET',teacher:true,run:scannedFile},
+  'generate-assessment': {method:'POST',teacher:true,run:async ({body,req})=>{
+    const {generateTopicAssessment}=await import('./worksheetGenerator.js');
+    return generateTopicAssessment(body,markingProvider(process.env,req));
+  }},
   'generate-worksheet': {method:'POST',teacher:true,run:async ({body,req})=>{
     const {generateWorksheet}=await import('./worksheetGenerator.js');
     return generateWorksheet(body,markingProvider(process.env,req));

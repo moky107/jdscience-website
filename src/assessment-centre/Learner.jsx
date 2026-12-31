@@ -219,7 +219,7 @@ function AnswerBox({ question, value, onChange, disabled, original }) {
   const choices=choiceOptions(question.prompt);
   const isMCQ=question.question_type==='mcq';
   const multiple=/\b(?:choose|select|tick|identify)\s+(?:any\s+)?(?:two|three|four|2|3|4|all)\b/i.test(question.prompt||'');
-  const prompt=isMCQ&&choices.length?String(question.prompt).split(/\r?\n/).filter(l=>!choices.some(c=>l.trim().match(new RegExp('^'+c.letter+'(?:[.):]|\\s)')))).join('\n'):question.prompt;
+  const prompt=isMCQ&&choices.length?String(question.prompt).split(/\r?\n/).filter(l=>!choices.some(c=>{const m=l.trim().match(/^([A-H])(?:[.):]|\s)\s*(\S.*)$/);return m?.[1]===c.letter&&m?.[2]===c.text;})).join('\n'):question.prompt;
   const label = <><label htmlFor={id} className="acc-answer-label" tabIndex={-1}><b>Question {question.question_number}</b><span>{plural(Number(question.marks_available) || 0, 'mark')}</span></label>
     {original}
     {prompt && <p style={{whiteSpace:'pre-wrap', overflowWrap:'anywhere'}}>{prompt}</p>}</>;

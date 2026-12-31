@@ -6,8 +6,14 @@ const part = /^\s*(?:\(\s*([a-z]{1,5})\s*\)|([a-z]{1,5})[.)](?=\s|$))/i;
 const choicePattern = /^([A-H])(?:[.):]|\s)\s*(\S.*)$/;
 export function choiceOptions(prompt='') {
   const lines=String(prompt).split(/\r?\n/);
-  const choices=lines.map(line=>line.trim().match(choicePattern)).filter(Boolean).map(m=>({letter:m[1],text:m[2]}));
-  return choices.length>=2 && new Set(choices.map(c=>c.letter)).size===choices.length && choices[0].letter==='A' && choices[1].letter==='B' ? choices : [];
+  const parse=pattern=>lines.map(line=>line.trim().match(pattern)).filter(Boolean).map(m=>({letter:m[1],text:m[2]}));
+  const valid=choices=>choices.length>=2&&new Set(choices.map(c=>c.letter)).size===choices.length&&choices[0].letter==='A'&&choices[1].letter==='B';
+  // Explicit option punctuation takes precedence. A normal stem beginning
+  // “A student…” is not an option, even though older booklet choices use spaces.
+  const explicit=parse(/^([A-H])[.):]\s*(\S.*)$/);
+  if(valid(explicit))return explicit;
+  const choices=parse(choicePattern);
+  return valid(choices)?choices:[];
 }
 const marks = /\s*(?:\[(\d{1,2})(?:\s*marks?)?\]|\((\d{1,2})(?:\s*marks?)?\)|(\d{1,2})\s+marks?)\s*$/i;
 export function detectParts(source, { includePages = false } = {}) {
