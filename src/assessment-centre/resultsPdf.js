@@ -113,6 +113,7 @@ export function individualResultsDocument(data,submission,{generatedAt=new Date(
   }
   if(scanned(submission))content.push(tag('Handwritten script: this is a results report, not a reproduction of the original scanned paper. The original remains separately accessible in the Assessment Centre; transcriptions may require verification.',{style:'small'}));
   content.push(summaryTable(result),tag(reportNotice(result),{style:'small'}));
+  if(a.workflow==='markit'&&data.markitGradeBasis?.source_label)content.push(keyValue('Grade basis',data.markitGradeBasis.label+' · '+data.markitGradeBasis.source_label),...(data.markitGradeBasis.source_url?[tag(data.markitGradeBasis.source_url,{style:'small'})]:[]));
   if(!result.submitted)return doc;
   const answers=byQuestion(submission);
   // Teacher-confirmed scan marks can be legitimate even without AI transcription.
@@ -120,7 +121,7 @@ export function individualResultsDocument(data,submission,{generatedAt=new Date(
   const summaryAnswers=(submission.answers||[]).map(answer=>scanned(submission)&&answer.teacher_reviewed&&!String(answer.student_answer||'').trim()?{...answer,student_answer:'[Original scanned work reviewed; transcription unavailable]'}:answer);
   const summary=developmentSummary(questions,summaryAnswers);
   content.push(tag('Personalised developmental feedback',{style:'heading'}),
-    tag(feedbackNarrative(summary,submission.student_name,'teacher')||'No confirmed developmental feedback yet.',{style:'body'}));
+    tag(feedbackNarrative(summary,submission.student_name,a.workflow==='markit'?'learner':'teacher')||'No confirmed developmental feedback yet.',{style:'body'}));
   if(summary.pending>0)content.push(tag(summary.pending+' answer'+(summary.pending===1?' is':'s are')+' still awaiting review. This feedback reflects confirmed marks only.',{style:'small'}));
   content.push(tag('Question-by-question results',{style:'heading'}));
   for(const q of questions){

@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import { call, formatDateTime } from './api.js';
 import { Link, Notice, SharePanel, StatusBadge, TopBar, useCentre } from './AssessmentCentre.jsx';
-import { markOf, needsReview, typeLabel, aiMarkDetails, developmentSummary, questionGuidance, teacherPerspective } from './marking.js';
+import { markOf, needsReview, typeLabel, aiMarkDetails, developmentSummary, feedbackNarrative, questionGuidance, teacherPerspective } from './marking.js';
 import {markitEntitlement} from './markitUi.js';
 
 const BatchScannedScripts=lazy(()=>import('./BatchScannedScripts.jsx'));
@@ -125,7 +125,8 @@ function MarkitCriteria({assessment}){
 function MarkitGrade({data,submission,refresh}){
   const m=data.assessment.markit_metadata||{};
   const confirmed=data.questions.every(q=>submission.answers.some(a=>a.question_id===q.id&&a.teacher_reviewed&&a.final_mark!=null));
-  const automatic=m.grade_mode==='marks'&&Array.isArray(data.assessment.grade_boundaries)&&data.assessment.grade_boundaries.length>0;
+  const gradeBasis=data.markitGradeBasis;
+  const automatic=m.grade_mode==='marks'&&((['verified','teacher'].includes(gradeBasis?.status)&&gradeBasis.thresholds?.length)||(Array.isArray(data.assessment.grade_boundaries)&&data.assessment.grade_boundaries.length>0));
   const [grade,setGrade]=useState(submission.grade||''),[saving,setSaving]=useState(false),[error,setError]=useState('');
   useEffect(()=>setGrade(submission.grade||''),[submission.id,submission.grade]);
   async function save(){
@@ -136,7 +137,7 @@ function MarkitGrade({data,submission,refresh}){
     catch(e){setError(e.message)}finally{setSaving(false)}
   }
   return <section className="acc-card no-print"><h3>Teacher-approved grade</h3>
-    {!confirmed?<p className="acc-muted">Final grade pending mark review.</p>:automatic?<p>Grade calculated from approved boundaries.</p>:<>
+    {!confirmed?<p className="acc-muted">Final grade pending mark review.</p>:automatic?<p>Grade calculated from approved boundaries. {gradeBasis?.label&&<>{gradeBasis.label}. {gradeBasis.source_url&&<a href={gradeBasis.source_url} target="_blank" rel="noreferrer">{gradeBasis.source_label||'Grade boundary source'}</a>}</>}</p>:<>
       <label>Final grade or outcome<input maxLength={30} value={grade} onChange={e=>setGrade(e.target.value)} placeholder="e.g. Merit, Pass, Grade 6" disabled={saving}/></label>
       <button type="button" className="primary" disabled={saving||!grade.trim()} onClick={save}>{saving?'Saving…':'Record teacher-approved grade'}</button>
     </>}<Notice tone="error">{error}</Notice>
@@ -159,9 +160,19 @@ function LearnerReport({ data, submission, onSaved, onClose, onStep, refresh }) 
   }
   const [working,setWorking]=useState(false);
   const [error,setError]=useState('');
+  const [initialInterrupted,setInitialInterrupted]=useState(new URLSearchParams(location.search).get('marking')==='interrupted');
   const id=data.assessment.id;
   const markit=data.assessment.workflow==='markit',criterionMode=markit&&data.assessment.markit_metadata?.grade_mode==='criteria';
   const aiAllowed=!markit||canMarkitAi(data,submission);
+  const agreed=markit?submission.answers.filter(a=>!a.teacher_reviewed&&a.suggested_mark!=null&&aiMarkDetails(a)?.confidence==='medium'&&aiMarkDetails(a)?.scan_page_verified===true):[];
+  const uncertain=markit?submission.answers.filter(a=>!a.teacher_reviewed&&(a.suggested_mark==null||!agreed.includes(a))):[];
+  const draftAnswers=markit?submission.answers.map(a=>agreed.includes(a)?{...a,teacher_reviewed:true,final_mark:a.suggested_mark}:a):submission.answers;
+  async function approveAgreed(){
+    if(!agreed.length||!confirm('Confirm '+agreed.length+' independently agreed AI marks for this learner after checking the script and suggestions? Uncertain answers will remain for individual review.'))return;
+    setWorking(true);setError('');
+    try{await call('markit-approve-agreed',{method:'POST',teacher:true,body:{id,submission_id:submission.id,confirm:true,answers:agreed.map(a=>({id:a.id,mark:a.suggested_mark,updated_at:a.updated_at}))}});await refresh();}
+    catch(e){setError(e.message)}finally{setWorking(false)}
+  }
   async function viewMarkitSource(kind){
     const tab=window.open('','_blank');
     try{const {url}=await call('file',{teacher:true,query:{id,kind}});if(tab)tab.location=url;else location.assign(url);}
@@ -171,7 +182,7 @@ function LearnerReport({ data, submission, onSaved, onClose, onStep, refresh }) 
     const online=!data.assessment.mark_scheme_name;
     const markitConsent='Send this completed work and your reviewed criteria to the AI marking provider? Confirm permission to process the work. Every proposed Markit mark requires teacher confirmation.';
     if(!window.confirm(markit?markitConsent:online?'No official scheme is uploaded. Allow the AI to research the teacher-entered question text online, then mark this learner against the cited draft criteria? All marks require teacher review. Student answers are not sent to the web search step.':(scanned?'Send the scanned script, original paper and scheme to OpenAI':'Send the paper, scheme and this learner’s answers to OpenAI') + (data.markingGateway ? ' via Vercel AI Gateway' : '') + ' for marking? Confirm that you have permission. Remove unnecessary identifying information from scanned scripts where possible. Clear marks will be saved automatically; uncertain marks will be flagged amber for review.'+(scanned?' Two independent models will check the marks. Multiple-choice and zero-mark suggestions always require teacher review.':'')+''))return;
-    setWorking(true); setError('');
+    setWorking(true); setError('');setInitialInterrupted(false);
     try {
       // One request per batch. Earlier successful marks remain saved even if a later batch fails.
       for(let batch=0;batch<40;batch++){
@@ -218,14 +229,17 @@ function LearnerReport({ data, submission, onSaved, onClose, onStep, refresh }) 
         }}>{paper?'Hide':'View'} annotated paper</button>}
         {submission.status!=='in_progress' &&
           (data.markingKeyConfigured && (markit||data.assessment.mark_scheme_name||!data.markingGateway) ?
-          <button className={markit?'primary':undefined} disabled={working||!aiAllowed} onClick={suggest}>{working?'Checking against scheme…':markit?'Mark with AI using reviewed criteria':data.assessment.mark_scheme_name?'Mark with AI using uploaded scheme':'Mark using online references (review required)'}</button> :
+          <button className={markit?'primary':undefined} disabled={working||!aiAllowed} onClick={suggest}>{working?'Checking against scheme…':markit?'Mark / resume':data.assessment.mark_scheme_name?'Mark with AI using uploaded scheme':'Mark using online references (review required)'}</button> :
           <Notice tone="warn">{markit?'AI marking is unavailable. You can still review and mark manually.':'AI marking unavailable. Check the mark scheme or mark manually.'}</Notice>)}
       </div>
-      {markit&&submission.markit_draft&&submission.markit_draft.status==='provisional'&&<Notice tone="warn"><b>AI draft estimate (not final):</b> {fmt(submission.markit_draft.total)} / {fmt(data.assessment.total_marks)} {criterionMode?'criterion points':'marks'}{submission.markit_draft.percentage!=null&&!criterionMode?' · '+fmt(submission.markit_draft.percentage)+'%':''}{submission.markit_draft.grade?' · estimated grade '+submission.markit_draft.grade:''}. Review each question before recording or releasing the final outcome.</Notice>}
+      {markit&&submission.markit_draft?.status==='provisional'&&<Notice tone="warn"><b>AI draft estimate (not final):</b> {fmt(submission.markit_draft.total)} / {fmt(data.assessment.total_marks)} {criterionMode?'criterion points':'marks'}{submission.markit_draft.percentage!=null&&!criterionMode?' · '+fmt(submission.markit_draft.percentage)+'%':''}{submission.markit_draft.grade?' · estimated grade '+submission.markit_draft.grade:''}. Confirm the proposed marks after checking the original.</Notice>}
+      {markit&&submission.markit_draft?.status==='partial'&&<Notice tone="warn">Suggested subtotal: {fmt(submission.markit_draft.total)} / {fmt(submission.markit_draft.marked_available)} marks across {submission.markit_draft.marked_questions} of {submission.markit_draft.total_questions} questions. The full paper is out of {fmt(data.assessment.total_marks)}; final grade awaits unresolved marks.</Notice>}
+      {markit&&agreed.length>0&&<div className="acc-card no-print"><h3>Review and confirm</h3><p>{agreed.length} independently agreed marks · {uncertain.length} requiring separate review.</p><button className="primary" type="button" disabled={working||submission.auto_mark_status==='processing'} onClick={approveAgreed}>Confirm {agreed.length} agreed marks</button></div>}
+      {markit&&agreed.length>0&&<section className="acc-card"><h3>Draft learner feedback</h3><p>{feedbackNarrative(developmentSummary(data.questions,draftAnswers),submission.student_name,'learner')}</p><small>Provisional feedback based on the agreed suggestions; confirm marks before sharing.</small></section>}
       {!markit&&<IssueResultsAccess assessmentId={id} submission={submission}/>}
       {markit&&<><MarkitUsage entitlement={markitAllowance(data)}/><MarkitCriteria assessment={data.assessment}/>{!aiAllowed&&<Notice tone="warn">{markitAllowance(data)?'Your free AI marking allowance is exhausted. Review existing suggestions or record manual marks.':'Your marking allowance could not be verified. Refresh to check it; manual review remains available.'}</Notice>}<MarkitGrade data={data} submission={submission} refresh={refresh}/></>}
       <Notice tone="error">{error}</Notice>
-      {submission.auto_mark_status==='failed'&&<Notice tone="warn">AI marking was interrupted. Select Mark with AI to continue from the saved marks.</Notice>}
+      {(submission.auto_mark_status==='failed'||(markit&&initialInterrupted))&&<Notice tone="warn">Your work is saved. Marking was interrupted; select Mark / resume to continue from the saved marks.</Notice>}
       {scan&&<section className="acc-card">
         <h3>Original scanned script</h3>
         <a href={scan.url} target="_blank" rel="noreferrer">Open original in new tab</a>
@@ -236,8 +250,8 @@ function LearnerReport({ data, submission, onSaved, onClose, onStep, refresh }) 
         answers={Object.fromEntries(submission.answers.map(a=>[a.question_id,a.student_answer]))} canDownload={submission.status!=='in_progress'}/></div>}
       {flagged > 0 && <Notice tone="warn"><TriangleAlert size={15} /> {flagged} answer{flagged === 1 ? '' : 's'} flagged amber need{flagged === 1 ? 's' : ''} your decision. {scanned?'The final grade and class analysis exclude this paper until all uncertain marks are reviewed.':'The total includes the suggested marks until you decide.'}</Notice>}
       {submission.status === 'in_progress' && <Notice>This learner has not submitted yet.</Notice>}
-      {submission.status!=='in_progress'&&<DevelopmentFeedback summary={developmentSummary(data.questions,submission.answers)} studentName={submission.student_name} teacher/>}
-      {submission.status!=='in_progress' && data.questions.map(q => (
+      {submission.status!=='in_progress'&&<DevelopmentFeedback summary={developmentSummary(data.questions,submission.answers)} studentName={submission.student_name} teacher={!markit}/>}
+      {submission.status!=='in_progress' && (markit?[...data.questions].sort((a,b)=>Number(uncertain.some(x=>x.question_id===b.id))-Number(uncertain.some(x=>x.question_id===a.id))):data.questions).map(q => (
         <AnswerReview key={q.id} question={q} answer={byQuestion.get(q.id)} onSaved={onSaved} scanned={scanned} criterionMode={criterionMode}/>
       ))}
     </div>
@@ -259,6 +273,7 @@ export default function Results({ id, markitRoute=false, initialSubmissionId=nul
   const { go } = useCentre();
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
+  const [interrupted,setInterrupted]=useState(markitRoute&&new URLSearchParams(location.search).get('marking')==='interrupted');
   const [selected, setSelected] = useState(initialSubmissionId);
   const [onlyFlagged, setOnlyFlagged] = useState(false);
   const [sharing, setSharing] = useState(false);
@@ -270,7 +285,7 @@ export default function Results({ id, markitRoute=false, initialSubmissionId=nul
   async function markClass(){
     const containsScans=unmarked.some(s=>s.work_key?.startsWith('assessments/scans/'));
     if(!window.confirm('Mark '+unmarked.length+' submitted paper(s) '+(markit?'using your reviewed criteria?':'with the uploaded scheme?')+' Confirm you have permission to process these learner answers.'+(containsScans?' Scanned papers may contain identifying information; remove unnecessary details where possible.':' Learner names are not sent separately.')))return;
-    setError('');
+    setError('');setInterrupted(false);
     let errors=0;
     for(let i=0;i<unmarked.length;i++){
       setBulkMarking('Marking paper '+(i+1)+' of '+unmarked.length+'…');
@@ -346,7 +361,7 @@ export default function Results({ id, markitRoute=false, initialSubmissionId=nul
           {data.markingKeyConfigured&&(markit||a.mark_scheme_url)&&unmarked.length>0&&<button className="primary" disabled={!!bulkMarking||batchBusy} onClick={markClass}>{bulkMarking||(markit?'Mark with AI ('+unmarked.length+' scripts)':'Mark submitted papers ('+unmarked.length+')')}</button>}
           {!markit&&(releasedNow?<button onClick={()=>release(false)}>Withdraw results</button>:<button className="primary" onClick={()=>release(true)}><Send size={15}/>Release results</button>)}
         </div>
-        {!markit&&releasedNow&&<section className="acc-card">
+        {markit&&interrupted&&<Notice tone="warn">Your scripts are saved. Some marking was interrupted; select Mark with AI to resume.</Notice>}{!markit&&releasedNow&&<section className="acc-card">
           <h3>Result code</h3><label>Share only with your class after releasing results<input readOnly value={a.results_code} onFocus={e=>e.target.select()}/></label>
           <button type="button" onClick={()=>navigator.clipboard.writeText(a.results_code).catch(()=>{})}>Copy result code</button>
           <p>Each learner also needs their own full name and private secret. The result code alone reveals nothing about any learner.</p>

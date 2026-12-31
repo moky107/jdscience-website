@@ -1,5 +1,5 @@
 import {markingProvider} from './markingProvider.js';
-import {isMarkit,markitPrepare,markitResearch,markitCreate,markitList,markitConfig,markitGrade} from './markitWorkflow.js';
+import {isMarkit,markitPrepare,markitResearch,markitCreate,markitList,markitConfig,markitGrade,markitIdentify,calculateMarkitGrade,hasMarkitGradeScale,markitGradeBasis} from './markitWorkflow.js';
 import {markitEntitlement,reserveMarkitUse,settleMarkitUse} from './markitQuota.js';
 import {gradeMarkit} from './markitGrader.js';
 import { pipeline } from 'node:stream/promises';
@@ -113,7 +113,7 @@ async function recompute(store, assessment, questions, submission) {
     const unresolved=questions.filter(q=>!answers.some(a=>a.question_id===q.id&&a.teacher_reviewed&&a.final_mark!=null)).length;
     const ready=unresolved===0;
     const criterion=assessment.markit_metadata?.grade_mode==='criteria';
-    const grade=ready?(assessment.grade_boundaries?.length&&!criterion?s.grade:submission.grade||null):null;
+    const grade=ready?(hasMarkitGradeScale(assessment)&&!criterion?calculateMarkitGrade(assessment,s.total):submission.grade||null):null;
     Object.assign(patch,{flagged_count:unresolved,total_mark:ready?s.total:null,percentage:ready&&!criterion?s.percentage:null,grade});
     if(ready)patch.auto_mark_status='done';
     Object.assign(s,{flagged:unresolved,total:patch.total_mark,percentage:patch.percentage,grade:patch.grade});
@@ -452,6 +452,10 @@ const scanKeyFor=teacher=>new RegExp('^assessments/scans/'+teacher.id+'/[0-9a-f-
 const isScanned=submission=>typeof submission?.work_key==='string'&&submission.work_key.startsWith('assessments/scans/');
 function uploadTarget(teacher, name, purpose) {
   const ext = String(name || '').split('.').pop().toLowerCase();
+  if(purpose==='scan-group'){
+    if(ext!=='pdf')fail('Upload a PDF page collection.');
+    return `assessments/scan-groups/${teacher.id}/${randomUUID()}.pdf`;
+  }
   if(purpose==='scan'){
     if(!SCAN_EXTENSIONS.includes(ext))fail('Upload a scanned PDF, PNG, JPEG or WebP.');
     return `assessments/scans/${teacher.id}/${randomUUID()}.${ext}`;
@@ -462,11 +466,13 @@ function uploadTarget(teacher, name, purpose) {
 async function uploadUrl({ store, teacher, body }) {
   if (!store.blobs) fail('File storage is not configured on this deployment.', 503);
   if (Number(body.size) > MAX_FILE) fail('Files must be 30 MB or smaller.');
+  if(body.purpose==='scan-group'&&!(await markitEntitlement(store,teacher)).batchEnabled)fail('Premium batch marking is required.',403);
   const key = uploadTarget(teacher, body.name, body.purpose);
   return { key, url: await store.blobs.presignPut(key), maxProxyUpload: MAX_PROXY_UPLOAD };
 }
 async function upload({ store, teacher, req, query }) {
   if (!store.blobs) fail('File storage is not configured on this deployment.', 503);
+  if(query.purpose==='scan-group'&&!(await markitEntitlement(store,teacher)).batchEnabled)fail('Premium batch marking is required.',403);
   const key = uploadTarget(teacher, query.name, query.purpose);
   const body = await rawBody(req, MAX_PROXY_UPLOAD);
   if (!body.length) fail('The file is empty.');
@@ -710,15 +716,17 @@ async function results({ store, teacher, query, req }) {
       const value=answer?.teacher_reviewed?answer.final_mark:answer?.suggested_mark;
       return value!=null&&Number.isFinite(Number(value))&&Number(value)>=0&&Number(value)<=Number(q.marks_available)?Number(value):null;
     });
-    if(values.some(v=>v===null))return null;
-    const criterion=assessment.markit_metadata?.grade_mode==='criteria';
+    const rated=values.filter(v=>v!==null).length;
+    if(!rated)return null;
+    const total=Math.round(values.reduce((n,v)=>n+(v??0),0)*100)/100;
+    const criterion=assessment.markit_metadata?.grade_mode==='criteria',complete=rated===questions.length;
+    if(!complete)return {status:'partial',total,marked_questions:rated,total_questions:questions.length,marked_available:questions.reduce((n,q,i)=>n+(values[i]!==null?Number(q.marks_available):0),0),percentage:null,grade:null};
     const summary=summarise(questions,learnerAnswers,boundariesOf(assessment));
-    return {status:'provisional',total:Math.round(values.reduce((n,v)=>n+v,0)*100)/100,
-      percentage:criterion?null:summary.percentage,grade:criterion||!assessment.grade_boundaries?.length?null:summary.grade};
+    return {status:'provisional',total,percentage:criterion?null:summary.percentage,grade:criterion||!hasMarkitGradeScale(assessment)?null:calculateMarkitGrade(assessment,total)};
   }
   return {
     assessment: { ...privateAssessment(assessment), availability: markit?'private':availability(assessment), boundaries: boundariesOf(assessment) },
-    ...(markit?{markitEntitlement:entitlement}:{}),
+    ...(markit?{markitEntitlement:entitlement,markitGradeBasis:markitGradeBasis(assessment)}:{}),
     questions,
     markingKeyConfigured: Boolean(markingProvider(process.env, req)),
     markingGateway: !!markingProvider(process.env, req)?.gateway,
@@ -763,6 +771,25 @@ async function mark({ store, teacher, body }) {
   const { submission: updated, summary } = await recompute(store, assessment, questions, isMarkit(assessment)&&body.decision?{...submission,grade:null}:submission);
   const { access_token_hash, candidate_secret_hash, ...safe } = updated;
   return { answer: saved, submission: safe, summary };
+}
+
+async function approveMarkitAgreed({store,teacher,body}){
+  const assessment=await owned(store,teacher,body.id);
+  if(!isMarkit(assessment)||body.confirm!==true||!uuidPattern.test(String(body.submission_id||'')))fail('Confirm the specific Markit script and review its suggestions.');
+  const [submission]=await store.db.select('submissions',{assessment_id:assessment.id,id:body.submission_id});
+  if(!submission)fail('Markit script not found.',404);
+  if(submission.auto_mark_status==='processing')fail('Wait for marking to finish.',409);
+  const questions=await questionsOf(store,assessment.id),byQuestion=new Map(questions.map(q=>[q.id,q]));
+  const answers=await store.db.select('submission_answers',{submission_id:submission.id});
+  const agreed=answers.filter(a=>{
+    const q=byQuestion.get(a.question_id),ai=aiMarkDetails(a);
+    return !a.teacher_reviewed&&q&&ai?.confidence==='medium'&&ai.scan_page_verified===true&&a.suggested_mark!=null&&Number(a.suggested_mark)>=0&&Number(a.suggested_mark)<=Number(q.marks_available);
+  });
+  if(!Array.isArray(body.answers)||!agreed.length||agreed.length!==body.answers.length||agreed.some(a=>!body.answers.some(b=>b?.id===a.id&&b.mark===a.suggested_mark&&b.updated_at===a.updated_at)))fail('The draft marks have changed. Refresh and confirm the latest suggestions.',409);
+  const changes=agreed.map(a=>({match:{id:a.id,teacher_reviewed:false,updated_at:a.updated_at},patch:{teacher_reviewed:true,final_mark:a.suggested_mark,updated_at:new Date().toISOString()}}));
+  await store.db.updateMany('submission_answers',changes);
+  const result=await recompute(store,assessment,questions,{...submission,grade:null});
+  return {approved:changes.length,remaining:result.submission.flagged_count,summary:result.summary};
 }
 
 function newResultCode(){return randomBytes(8).toString('hex').toUpperCase();}
@@ -1069,9 +1096,11 @@ async function paper({ store, query, req }) {
 const ACTIONS = {
   'markit-list':{method:'GET',teacher:true,run:markitList},
   'markit-config':{method:'GET',teacher:true,run:markitConfig},
+  'markit-identify':{method:'POST',teacher:true,run:ctx=>markitIdentify({...ctx,provider:markingProvider(process.env,ctx.req)})},
   'markit-prepare':{method:'POST',teacher:true,run:ctx=>markitPrepare({...ctx,provider:markingProvider(process.env,ctx.req)})},
   'markit-research':{method:'POST',teacher:true,run:ctx=>markitResearch({...ctx,questionRows,provider:markingProvider(process.env,ctx.req)})},
   'markit-create':{method:'POST',teacher:true,run:ctx=>markitCreate({...ctx,questionRows})},
+  'markit-approve-agreed':{method:'POST',teacher:true,run:approveMarkitAgreed},
   'markit-grade':{method:'POST',teacher:true,run:ctx=>markitGrade({...ctx,owned,questionsOf})},
   'create-scanned-submission':{method:'POST',teacher:true,run:createScannedSubmission},
   'scanned-file':{method:'GET',teacher:true,run:scannedFile},
