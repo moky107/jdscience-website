@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {markAnswer,aiMarkPatch,questionGuidance,teacherPerspective,developmentSummary,feedbackNarrative} from '../src/assessment-centre/marking.js';
+import {markAnswer,aiMarkPatch,questionGuidance,conciseQuestionFeedback,teacherPerspective,developmentSummary,feedbackNarrative} from '../src/assessment-centre/marking.js';
 import {grade} from '../api/_lib/schemeGrader.js';
 
 const q={id:'q',question_number:'2(b)',marks_available:3,question_type:'extended',expected_answer:'PRIVATE ANSWER KEY'};
@@ -52,6 +52,7 @@ test('same evidence produces natural third-person teacher and second-person lear
   assert.match(teacher,/^The learner /);
   assert.doesNotMatch(teacher,/\b(?:you|your)\b/i);
   assert.match(teacher,/the learner should explain/i);
+  assert.ok(student.split(/\s+/).length<65);
   assert.equal(teacherPerspective('You have demonstrated a clear method. Check your units.'),'The learner has demonstrated a clear method. The learner should check the learner’s units.');
   assert.equal(teacherPerspective('You wrote "you are correct".'),'The learner wrote "you are correct".');
 });
@@ -77,4 +78,17 @@ test('released rule-marked feedback identifies the exact missing option, numeric
   assert.match(questionGuidance(q,make(q,'40')).improvement,/calculate 42/);
   q={...q,question_type:'short',marks_available:2,expected_answer:'chlorophyll; sunlight'};
   assert.match(questionGuidance(q,make(q,'')).improvement,/chlorophyll; sunlight/);
+});
+
+
+test('concise result feedback uses current awarded marks and the exact question correction, never a pending suggestion',()=>{
+ const q={id:'q',question_number:'1',question_type:'mcq',marks_available:1,expected_answer:'Correct answer: aerobic respiration.'};
+ const wrong={student_answer:'photosynthesis',flag_status:'red',suggested_mark:0,teacher_reviewed:false};
+ assert.equal(conciseQuestionFeedback(questionGuidance(q,wrong,{scanned:true})).text,'Incorrect. Correct answer: aerobic respiration.');
+ const right={...wrong,teacher_reviewed:true,final_mark:1};
+ assert.equal(conciseQuestionFeedback(questionGuidance(q,right,{scanned:true})).text,'Correct.');
+ assert.equal(conciseQuestionFeedback(questionGuidance(q,{...wrong,flag_status:'amber'})),null);
+ const multi={...q,question_type:'extended',marks_available:3,expected_answer:'Mention x, y and z.'};
+ const partial={student_answer:'x',...aiMarkPatch(multi,{student_answer:'x'},{...suggestion,mark:1,improvement:'Include y and z.'})};
+ assert.equal(conciseQuestionFeedback(questionGuidance(multi,partial)).text,'Partly correct. To gain 2 more marks: Include y and z.');
 });

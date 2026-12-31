@@ -249,7 +249,8 @@ test('every question-based assessment type shares marking and personalised devel
     assert.equal(guidance.improvement,'Explain how proton number identifies an element.',type);
     assert.ok(guidance.next_step,type);
     assert.match(feedbackNarrative(result.developmental_feedback,'Jamie Learner'),/However, /,type);
-    assert.match(feedbackNarrative(result.developmental_feedback,'Jamie Learner'),/To improve further, /,type);
+    assert.match(feedbackNarrative(result.developmental_feedback,'Jamie Learner'),/explain how proton number identifies an element/i,type);
+    assert.ok(feedbackNarrative(result.developmental_feedback,'Jamie Learner').split(/\s+/).length<=65,type);
   }
 });
 

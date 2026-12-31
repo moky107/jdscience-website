@@ -5,7 +5,7 @@ import pdfMake from 'pdfmake';
 import {getDocument} from 'pdfjs-dist/legacy/build/pdf.mjs';
 import {createCanvas} from '@napi-rs/canvas';
 import {pack} from '../src/assessment-centre/response.js';
-import {individualResultsDocument,classResultsDocument,resultSnapshot,answerResult,resultsFilename} from '../src/assessment-centre/resultsPdf.js';
+import {individualResultsDocument,compactResultsDocument,classResultsDocument,resultSnapshot,answerResult,resultsFilename} from '../src/assessment-centre/resultsPdf.js';
 
 const font=fileURLToPath(new URL('../public/fonts/worksheet/DejaVuSans.ttf',import.meta.url));
 const bold=fileURLToPath(new URL('../public/fonts/worksheet/DejaVuSans-Bold.ttf',import.meta.url));
@@ -61,7 +61,7 @@ test('individual PDF renders Unicode, real responses, per-question status, confi
   const definition=JSON.stringify(doc);
   for(const secret of ['SECRET TOKEN','PRIVATE STORAGE KEY','PRIVATE-CODE','private-assessment-uuid','private-submission-uuid','SECRET MARK SCHEME','PRIVATE MODEL RATIONALE','@JDpaper1:'])assert.ok(!definition.includes(secret),secret);
   const pdf=await render(doc);
-  for(const text of ['Chloë Müller','GCSE Chemistry','80%','Question 1(a)','Question 2(b)','2 / 2','2 / 3','Teacher confirmed','concentration unit','Label the y-axis precisely','µmol dm⁻³','Drawing on source page 2','Personalised developmental feedback'])assert.ok(pdf.text.replace(/μ/g,'µ').includes(text),text);
+  for(const text of ['Chloë Müller','GCSE Chemistry','80%','Question 1(a)','Question 2(b)','2 / 2','2 / 3','Teacher confirmed','concentration unit','Label the y-axis precisely','µmol dm⁻³','Drawing on source page 2','Feedback'])assert.ok(pdf.text.replace(/μ/g,'µ').includes(text),text);
   assert.ok(pdf.text.includes('Page 1 of'));
   assert.match(resultsFilename(data,final),/Chloe_Muller_results\.pdf$/);
 });
@@ -121,4 +121,18 @@ test('Markit criterion mode shows teacher-confirmed outcome without percentage; 
   const draft=resultSnapshot(marking,pending);assert.equal(draft.final,false);assert.equal(draft.grade,'Pending');assert.equal(draft.draftGrade,'Draft grade 9');
   const draftPdf=await render(individualResultsDocument(marking,pending));
   assert.ok(draftPdf.text.includes('AI draft estimate only'));assert.ok(draftPdf.text.includes('Draft grade 9 (not final)'));
+});
+
+
+test('compact PDF shows only concise per-question correction and reflects a teacher change',async()=>{
+ const question={id:'q',question_number:'1',question_type:'mcq',marks_available:1,prompt:'Process in mitochondria?',expected_answer:'Correct answer: aerobic respiration.'};
+ const marked={...final,total_mark:0,percentage:0,grade:'U',answers:[{question_id:'q',student_answer:'photosynthesis',suggested_mark:0,flag_status:'red',teacher_reviewed:false}]};
+ const fixture={...data,assessment:{...data.assessment,total_marks:1},questions:[question]};
+ const wrong=await render(compactResultsDocument(fixture,marked));
+ assert.ok(wrong.text.includes('Incorrect. Correct answer: aerobic respiration.'));
+ assert.ok(!wrong.text.includes('Next step:'));
+ const revised={...marked,total_mark:1,percentage:100,grade:'9',answers:[{...marked.answers[0],teacher_reviewed:true,final_mark:1}]};
+ const corrected=await render(compactResultsDocument(fixture,revised));
+ assert.ok(corrected.text.includes('Correct'));
+ assert.ok(!corrected.text.includes('Incorrect. Correct answer'));
 });
