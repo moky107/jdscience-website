@@ -1,4 +1,4 @@
-import {developmentSummary,feedbackNarrative,questionGuidance,needsReview,typeLabel} from './marking.js';
+import {developmentSummary,feedbackNarrative,questionGuidance,conciseQuestionFeedback,needsReview,typeLabel} from './marking.js';
 import {unpack} from './response.js';
 
 const ink='#15383d',teal='#08736f',muted='#52656b',line='#d6e0e1';
@@ -121,7 +121,7 @@ export function individualResultsDocument(data,submission,{generatedAt=new Date(
   // Avoid implying that a manually inspected handwritten response was blank.
   const summaryAnswers=(submission.answers||[]).map(answer=>scanned(submission)&&answer.teacher_reviewed&&!String(answer.student_answer||'').trim()?{...answer,student_answer:'[Original scanned work reviewed; transcription unavailable]'}:answer);
   const summary=developmentSummary(questions,summaryAnswers);
-  content.push(tag('Personalised developmental feedback',{style:'heading'}),
+  content.push(tag('Feedback',{style:'heading'}),
     tag(feedbackNarrative(summary,submission.student_name,'learner')||'No confirmed developmental feedback yet.',{style:'body'}));
   if(summary.pending>0)content.push(tag(summary.pending+' answer'+(summary.pending===1?' is':'s are')+' still awaiting review. This feedback reflects confirmed marks only.',{style:'small'}));
   content.push(tag('Question-by-question results',{style:'heading'}));
@@ -133,18 +133,11 @@ export function individualResultsDocument(data,submission,{generatedAt=new Date(
     content.push(tag(scanned(submission)?'Transcribed learner response':'Learner response',{style:'label'}),tag(responseText(answer,scanned(submission)),{style:'body'}));
     // Teacher comments are explicitly separate from automated feedback, and no
     // provisional, superseded or unapproved AI judgement is presented as fact.
-    if(answer?.teacher_note)content.push(tag('Teacher comment (learner-facing)',{style:'label'}),tag(answer.teacher_note,{style:'body'}));
+    if(answer?.teacher_note&&(!mark.confirmed||mark.mark===mark.maximum))content.push(tag('Teacher comment (learner-facing)',{style:'label'}),tag(answer.teacher_note,{style:'body'}));
     if(mark.confirmed){
-      const guidance=questionGuidance(q,answer,{audience:'teacher',scanned:scanned(submission)});
-      if(guidance){
-        if(!answer?.teacher_note&&guidance.feedback&&guidance.feedback!==guidance.improvement)content.push(tag('Feedback',{style:'label'}),tag(guidance.feedback,{style:'body'}));
-        if(guidance.strength)content.push(tag('Strength',{style:'label'}),tag(guidance.strength,{style:'body'}));
-        if(guidance.lost>0){
-          const criterionMode=data.assessment?.workflow==='markit'&&data.assessment?.markit_metadata?.grade_mode==='criteria';
-          content.push(tag(criterionMode?'How to strengthen this criterion':`How to gain the remaining ${guidance.lost} mark${guidance.lost===1?'':'s'}`,{style:'label'}),tag(guidance.improvement,{style:'body'}));
-          if(guidance.next_step)content.push(tag('Next step',{style:'label'}),tag(guidance.next_step,{style:'body'}));
-        }
-      }
+      const guidance=questionGuidance(q,answer,{audience:'learner',scanned:scanned(submission)});
+      const feedback=conciseQuestionFeedback(guidance);
+      if(feedback)content.push(tag(feedback.text,{style:'body'}));
     }else content.push(tag('Feedback will be updated after review.',{style:'small'}));
   }
   if(!questions.length)content.push(tag('No question breakdown recorded.',{style:'body'}));
@@ -193,7 +186,7 @@ export function compactResultsDocument(data,submission,{generatedAt=new Date().t
   for(const q of questions){
     const answer=answers.get(q.id),m=answerResult(q,answer,true);
     const g=m.confirmed?questionGuidance(q,answer,{audience:'learner',scanned:scanned(submission)}):null;
-    const comment=m.confirmed?[g?.feedback,g?.improvement,g?.next_step].filter((v,i,l)=>v&&l.indexOf(v)===i).join(' '):'Review required';
+    const comment=m.confirmed?(conciseQuestionFeedback(g)?.text||'Marked'):'Review required';
     body.push([tag(q.question_number),tag((m.mark===null?'—':number(m.mark)+(m.confirmed?'':'*'))+' / '+number(m.maximum),{bold:true}),tag(comment)]);
   }
   if(questions.length)content.push(tag('Question marks',{style:'heading'}),{table:{headerRows:1,widths:[55,65,'*'],body},layout:tableLayout});

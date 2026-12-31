@@ -1,5 +1,5 @@
 import { PDFDocument, PageSizes } from 'pdf-lib';
-import { aiMarkDetails } from './marking.js';
+import { aiMarkDetails,questionGuidance,conciseQuestionFeedback } from './marking.js';
 import { answerResult, resultSnapshot, resultsFilename } from './resultsPdf.js';
 
 const ink='#15383d',teal='#08736f',muted='#52656b',line='#d6e0e1';
@@ -23,15 +23,9 @@ export function annotationRows(data,submission,{sourcePages=0}={}){
       Number(answer.suggested_mark)===mark.mark?aiDetails:null;
     const comments=[];
     if(teacherNote)comments.push({label:'Teacher comment',value:teacherNote});
-    if(evidence){
-      const fields=[['AI feedback',evidence.feedback],['AI-identified strength',evidence.strength],
-        ['AI-suggested improvement',evidence.improvement],['AI-suggested next step',evidence.next_step]];
-      const seen=new Set();
-      for(const [label,value] of fields){
-        if(typeof value!=='string'||!value.trim()||seen.has(value.trim()))continue;
-        seen.add(value.trim());
-        comments.push({label,value:value.trim()});
-      }
+    if(mark.confirmed&&!teacherNote){
+      const feedback=conciseQuestionFeedback(questionGuidance(q,answer,{audience:'learner',scanned:true}));
+      if(feedback)comments.push({label:'Feedback',value:feedback.text});
     }
     return {label:String(q.question_number||''),mark,comments,verifiedPage,teacherReviewed:answer?.teacher_reviewed===true,aiReviewed:Boolean(evidence&&answer?.teacher_reviewed)};
   });
@@ -67,7 +61,7 @@ export function annotatedWorkDocument(data,submission,{sourcePages=1,sourcePage=
     tag(sourcePage!==null?'Source page '+sourcePage+' – independently matched question or criterion notes. Source numbering refers to the original scan; exact handwriting positions are not verified.':sourcePages===1?'This commentary follows the single original source page. Notes are linked to question or criterion labels, not exact handwriting positions.':
       'The '+sourcePages+' original source pages are preserved in order. The location of these individual responses has not been verified; notes are linked to question or criterion labels, not exact lines or pages.',{style:'note'}));
   if(criterionMode){
-    const outcome=complete&&allRows.every(row=>row.teacherReviewed)&&typeof submission.grade==='string'&&submission.grade.trim()?submission.grade:'Pending teacher decision';
+    const outcome=complete&&typeof submission.grade==='string'&&submission.grade.trim()?submission.grade:'Pending teacher decision';
     content.push(field('Teacher-confirmed outcome',outcome),tag('Criterion-based assessment: numerical percentage grades are not inferred. Refer to the applicable qualification rules.',{style:'note'}));
   } else if(a.type!=='assignment'){
     const marksOnly=a.workflow==='markit'&&complete&&!result.final&&submission.total_mark!=null&&submission.percentage!=null;

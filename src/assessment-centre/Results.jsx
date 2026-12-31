@@ -69,10 +69,11 @@ function AnswerReview({ question, answer, onSaved, scanned=false, criterionMode=
       </summary>
       {question.prompt && <p className="acc-stem">{question.prompt}</p>}
       <div className="acc-review-cols">
-        <div><small className="acc-eyebrow">{scanned?'AI-transcribed response':'Learner’s answer'}</small><blockquote>{[text,...items.filter(a=>!a.s).map(a=>'Page '+a.p+': '+(a.d?'Drawing':a.t))].filter(Boolean).filter((t,i,l)=>l.indexOf(t)===i).join('\n') || (!items.some(a=>a.s)&&<i className="acc-muted">{scanned?'No transcription available; check original scan.':'No answer'}</i>)}</blockquote><SketchImage items={items}/></div>
-        <div><small className="acc-eyebrow">Mark scheme</small><blockquote className="acc-scheme">{question.expected_answer || <i className="acc-muted">No expected answer entered</i>}</blockquote></div>
+        <div><small className="acc-eyebrow">{scanned?'Transcribed response':'Learner’s answer'}</small><blockquote>{[text,...items.filter(a=>!a.s).map(a=>'Page '+a.p+': '+(a.d?'Drawing':a.t))].filter(Boolean).filter((t,i,l)=>l.indexOf(t)===i).join('\n') || (!items.some(a=>a.s)&&<i className="acc-muted">{scanned?'No transcription available; check original scan.':'No answer'}</i>)}</blockquote><SketchImage items={items}/></div>
+        {awaiting&&<div><small className="acc-eyebrow">Mark scheme</small><blockquote className="acc-scheme">{question.expected_answer || <i className="acc-muted">No expected answer entered</i>}</blockquote></div>}
       </div>
       {ai ? <details className="acc-ai-evidence"><summary>Marking details</summary>
+        {!awaiting&&question.expected_answer&&<p><b>Mark scheme:</b> {question.expected_answer}</p>}
         <b>AI marking · {ai.confidence} confidence{answer.teacher_reviewed&&Number(answer.final_mark)!==Number(answer.suggested_mark)?' (superseded mark suggestion)':''}</b>
         {ai.reason && <p>{teacherPerspective(ai.reason)}</p>}
         <p>{ai.evidence}</p>
@@ -81,7 +82,7 @@ function AnswerReview({ question, answer, onSaved, scanned=false, criterionMode=
         {ai.strength&&<p><b>Suggested strength:</b> {teacherPerspective(ai.strength)}</p>}
         {ai.improvement&&<p><b>Suggested missing criterion:</b> {teacherPerspective(ai.improvement,{action:true})}</p>}
         {ai.next_step&&<p><b>Suggested next step:</b> {teacherPerspective(ai.next_step,{action:true})}</p>}</>}
-      </details> : answer.ai_reasoning && <details><summary>Marking details</summary><p className="acc-reason">{answer.ai_reasoning}</p></details>}
+      </details> : answer.ai_reasoning && <details><summary>Marking details</summary>{!awaiting&&question.expected_answer&&<p><b>Mark scheme:</b> {question.expected_answer}</p>}<p className="acc-reason">{answer.ai_reasoning}</p></details>}
       {awaiting&&ai?.reason&&<p className="acc-muted">{ai.reason.length<120?ai.reason:"Check the original response."}</p>}
       <QuestionFeedback guidance={guidance} criterionMode={criterionMode}/>
       <div className="acc-review-actions no-print">

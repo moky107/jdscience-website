@@ -340,10 +340,27 @@ export function questionGuidance(question,answer,{audience='learner',scanned=fal
   const aiComment=typeof ai?.feedback==='string'?ai.feedback.trim().slice(0,2000):'';
   const feedback=(lost>0&&note)?fallback:note||aiComment||fallback;
   const strength=feedbackText(ai?.strength)||null;
-  return {mark,maximum,lost,feedback:project(feedback),
+  const outcome=lost===0?'Correct':mark===0?'Incorrect':'Partly correct';
+  const expected=String(question.expected_answer||'').trim().replace(/^correct answer\s*:\s*/i,'');
+  const criteria=expected? (question.question_type==='mcq'&&mcqLetters(expected)?'Option '+mcqLetters(expected).split('').join(', '):expected):null;
+  // The actual criterion belongs to this question only, and this projection
+  // is returned to learners only after their results have been released.
+  // For partial credit retain the specific missing evidence where available.
+  const correction=lost===0?null:note||(mark===0&&criteria?criteria:feedbackText(ai?.improvement)||criteria||feedbackText(ai?.next_step)||null);
+  return {mark,maximum,lost,outcome,correction:correction?project(correction):null,feedback:project(feedback),
     strength:strength&&strength!==feedback?project(strength):null,
     improvement:improvement?(teacher?teacherPerspective(improvement,{action:true}):improvement):null,
     next_step:next_step&&next_step!==improvement?(teacher?teacherPerspective(next_step,{action:true}):next_step):null};
+}
+
+// Compact, identical feedback for the on-screen report and both PDF formats.
+// Older saved guidance can still be rendered without an additional AI call.
+export function conciseQuestionFeedback(guidance){
+  if(!guidance)return null;
+  const outcome=guidance.outcome||(Number(guidance.lost)===0?'Correct':Number(guidance.mark)===0?'Incorrect':'Partly correct');
+  const correction=outcome==='Correct'?null:Object.hasOwn(guidance,'correction')?guidance.correction:guidance.improvement??null;
+  const label=outcome==='Incorrect'?'Correct answer':`To gain ${guidance.lost} more mark${Number(guidance.lost)===1?'':'s'}`;
+  return {outcome,correction,label,text:outcome+(correction?'. '+label+': '+String(correction).replace(/^(?:Correct answer|Marking points)\s*:\s*/i,''):'.')};
 }
 
 // Build a live, question-linked summary from the current marking decision. No class comparison,
@@ -364,7 +381,8 @@ export function developmentSummary(questions, answers) {
     confirmed++; earned+=mark; available+=maximum;
     const ai=currentAiFeedback(a);
     if(ai)aiCount++;
-    const topic=typeof ai?.topic==='string'?ai.topic.trim().replace(/\s+/g,' ').slice(0,100):'';
+    const topicValue=ai?.topic||aiMarkDetails(a)?.topic||q.area;
+    const topic=typeof topicValue==='string'?topicValue.trim().replace(/\s+/g,' ').slice(0,100):'';
     if(topic){const key=topic.toLowerCase(),entry=topics.get(key)||{topic,total:0,correct:0};entry.total++;if(mark===maximum)entry.correct++;topics.set(key,entry);}
     const question=String(q.question_number), attempted=hasWork(a.student_answer||'');
     const base={question,mark,maximum,...(topic?{topic}:{})};
@@ -374,9 +392,11 @@ export function developmentSummary(questions, answers) {
     }
     if(mark<maximum){
       const lost=maximum-mark;
-      const missing=attempted?`You earned ${mark} of ${maximum} marks. Revisit the criteria for this question.`:'No answer was recorded for this question.';
-      improvements.push({...base,text:feedbackText(ai?.improvement)||missing,priority:lost});
-      actions.push({...base,text:feedbackText(ai?.next_step)||(attempted?questionAction(q):'Attempt this question and check that all required parts are answered before submitting.'),priority:lost});
+      const exact=questionGuidance(q,a)?.correction;
+      const missing=attempted?(exact&&String(exact).split(/\s+/).length<=20?'Review the marking point: '+exact:`You earned ${mark} of ${maximum} marks. Revisit the criteria for this question.`):'No answer was recorded for this question.';
+      improvements.push({...base,text:feedbackText(a.teacher_note)||feedbackText(ai?.improvement)||missing,priority:lost});
+      const specificAction=feedbackText(ai?.next_step);
+      actions.push({...base,text:specificAction||(attempted?questionAction(q):'Attempt this question and check that all required parts are answered before submitting.'),generic:!specificAction,priority:lost});
     }
   }
   const top=rows=>rows.sort((a,b)=>b.priority-a.priority).slice(0,3).map(({priority,...item})=>item);
@@ -391,47 +411,39 @@ export function developmentSummary(questions, answers) {
 export function feedbackNarrative(summary,studentName='',audience='learner'){
   if(!summary)return '';
   const {strengths=[],improvements=[],next_steps=[],topic_strengths=[],confirmed=0,pending=0,earned=0,available=0}=summary;
-  const teacher=audience==='teacher';
-  const first=teacher?'':String(studentName).trim().split(/\s+/)[0];
-  const address=first?first+', ':'';
+  const teacher=audience==='teacher',first=teacher?'':String(studentName).trim().split(/\s+/)[0];
+  const name=first&&!/^\d+$/.test(first)?first+', ':'';
+  const subject=teacher?'The learner':'You';
   const clean=value=>String(value||'').trim().replace(/\s+/g,' ').replace(/[.!?]+$/,'');
-  const end=value=>{const t=String(value||'').trim().replace(/\s+/g,' ');return t?(/[.!?]$/.test(t)?t:t+'.'):'';};
-  const lowerYou=t=>t.replace(/^(You|Your)\b/,m=>m.toLowerCase());
-  const atQuestion=item=>{
-    const t=clean(teacher?teacherPerspective(item.text):item.text);
-    if(teacher)return end('In question '+item.question+', '+(/^[A-Z][a-z]/.test(t)?lowerInitial(t):t));
-    return /^(You|Your)\b/i.test(t)?end('In question '+item.question+', '+lowerYou(t)):end(t+' (question '+item.question+')');
-  };
-  if(!confirmed&&teacher)return 'The learner’s work is still being marked. Specific feedback will be available after review.';
-  if(!confirmed)return address+(first?'your':'Your')+' work is still being marked. I will be able to give you specific feedback once your answers have been reviewed.';
-  const parts=[];
+  const sentence=value=>{const t=clean(value);return t?t+'.':'';};
+  const one=value=>clean(String(value||'').trim().split(/(?<=[.!?])\s+(?=[A-Z])/)[0]);
+  const concise=(value,fallback)=>{const t=one(value);return t&&t.split(/\s+/).length<=25?t:fallback;};
+  const project=(value,action=false)=>teacher?teacherPerspective(value,{action}):value;
+  const lower=t=>t&&/^[A-Z][a-z]/.test(t)?lowerInitial(t):t;
+  if(!confirmed)return teacher?'The learner’s work is still being marked.':name+(name?'your':'Your')+' work is still being marked.';
   const ratio=available>0?earned/available:0;
-  const scope=pending?' in the answers marked so far':' in this assessment';
-  let opening=ratio>=.8?'you have done very well':ratio>=.6?'you have generally done well':ratio>=.4?'you have shown some understanding of the material':'there are several areas you can strengthen';
-  if(teacher)opening=ratio>=.8?'The learner has done very well':ratio>=.6?'The learner has generally done well':ratio>=.4?'The learner has shown some understanding of the material':'The learner has several areas to strengthen';
-  else if(!first)opening=opening[0].toUpperCase()+opening.slice(1);
-  parts.push(end(address+opening+scope));
-  topic_strengths.forEach(t=>parts.push(end((teacher?'The learner answered ':'You answered ')+t.correct+' of the '+t.total+' marked questions on '+t.topic+' correctly')));
-  const grouped=new Set(topic_strengths.map(t=>t.topic.toLowerCase()));
-  const varied=strengths.filter(s=>!grouped.has(String(s.topic||'').toLowerCase()));
-  const positive=grouped.size?(varied.length?varied.slice(0,2):strengths.slice(0,1)):strengths.slice(0,2);
-  for(const item of positive)parts.push(atQuestion(item));
-  if(improvements.length){
-    for(const [i,item] of improvements.slice(0,2).entries()){
-      const sentence=atQuestion(item);
-      parts.push(i===0?'However, '+sentence[0].toLowerCase()+sentence.slice(1):sentence);
-    }
-    const actions=next_steps.filter(a=>improvements.slice(0,2).some(i=>i.question===a.question)).slice(0,2);
-    if(actions.length){
-      const firstAction=clean(teacher?teacherPerspective(actions[0].text,{action:true}):actions[0].text);
-      if(firstAction)parts.push(end('To improve further, '+(firstAction.match(/^[A-Z][a-z]/)?firstAction[0].toLowerCase()+firstAction.slice(1):firstAction)));
-      if(actions[1])parts.push(end(teacher?teacherPerspective(actions[1].text,{action:true}):actions[1].text));
-    }
-  }else if(!pending){
-    parts.push(teacher?'The learner should keep building on this progress by applying what they have learnt to new practice questions.':'Keep building on your progress by applying what you have learnt to new practice questions.');
+  const verdict=ratio>=.8?'have done very well':ratio>=.6?'have generally done well':ratio>=.4?'have shown some understanding':'need to strengthen your understanding';
+  const teacherVerdict=ratio>=.8?'has done very well':ratio>=.6?'has generally done well':ratio>=.4?'has shown some understanding':'needs to strengthen their understanding';
+  const parts=[sentence(name+(teacher?subject+' '+teacherVerdict:(name?'you':'You')+' '+verdict)+(pending?' in the answers marked so far':''))];
+  const topic=topic_strengths[0],strong=strengths[0];
+  if(topic)parts.push(sentence(subject+' answered '+topic.correct+' of '+topic.total+' marked questions on '+topic.topic+' correctly'));
+  else if(strong){
+    const detail=concise(project(strong.text),subject+(teacher?' showed':' showed')+' understanding in Q'+strong.question);
+    parts.push(sentence(detail+(strong.topic&&!detail.toLowerCase().includes(strong.topic.toLowerCase())?' ('+strong.topic+')':' (Q'+strong.question+')')));
   }
-  if(pending)parts.push(teacher?'Further feedback will be available once the remaining answers have been reviewed.':'I will update this feedback once the remaining answers have been reviewed.');
-  return parts.join(' ');
+  const gap=improvements[0];
+  if(gap){
+    const action=next_steps.find(x=>x.question===gap.question);
+    const focus=gap.topic?' on '+gap.topic+' (Q'+gap.question+')':' on Q'+gap.question;
+    const weak=concise(project(gap.text),subject+' lost marks'+focus);
+    const anchor=gap.topic&&!weak.toLowerCase().includes(gap.topic.toLowerCase())?' ('+gap.topic+', Q'+gap.question+')':!weak.includes('Q'+gap.question)&&!weak.includes('question '+gap.question)?' (Q'+gap.question+')':'';
+    const step=action?concise(project(action.text,true),''):''; 
+    // One concrete improvement sentence, plus a short action only when it
+    // adds information. A grade or an uncertain answer is never invented.
+    parts.push(sentence('However, '+lower(weak)+anchor));
+    if(step&&(!action.generic||!gap.text||/^You earned|^No answer was recorded/i.test(gap.text))&&clean(step).toLowerCase()!==clean(weak).toLowerCase())parts.push(sentence(teacher?step:'To improve, '+lower(step)));
+  }else if(!pending&&!strong&&!topic)parts.push(teacher?'All recorded marks were earned.':'You earned all the recorded marks.');
+  return parts.filter(Boolean).join(' ');
 }
 
 export function summarise(questions, answers, boundaries) {

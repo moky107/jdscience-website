@@ -53,7 +53,7 @@ async function inspectPdf(buffer){
 const normal=s=>s.replace(/μ/g,'µ');
 test('annotation comments use current saved marks, retain teacher notes, withhold uncertain/superseded judgement and raw credentials',()=>{
   const rows=annotationRows(data,submission);
-  assert.equal(rows[0].comments[0].label,'AI feedback');
+  assert.deepEqual(rows[0].comments,[{label:'Feedback',value:'Correct.'}]);
   assert.equal(rows[1].comments.map(c=>c.value).join(' '),reviewed.teacher_note);
   assert.equal(rows[2].mark.confirmed,false);
   assert.equal(rows[2].comments.length,0);
@@ -74,7 +74,7 @@ test('annotated PDF preserves original dimensions/order and raster appearance; n
     assert.equal(pages[i].text,source[i].text);assert.deepEqual(pages[i].image,source[i].image,'original page visual preserved');
   }
   const notes=normal(pages.slice(2).map(p=>p.text).join(' '));
-  for(const label of ['Chloë Müller','Question 1(a)','Question 2(b)','Question 3','Pending / 1','Discuss the social factors','Good explanation using the context','µmol dm⁻³','Teacher confirmed','Pending moderation'])assert.ok(notes.includes(label),label);
+  for(const label of ['Chloë Müller','Question 1(a)','Question 2(b)','Question 3','Pending / 1','Discuss the social factors','Correct','µmol dm⁻³','Teacher confirmed','Pending moderation'])assert.ok(notes.includes(label),label);
   assert.ok(!notes.includes('Grade: 9'));
   for(const page of pages.slice(2)){
     assert.ok(Math.abs(page.width-595.28)<1&&Math.abs(page.height-841.89)<1,'A4 note');
