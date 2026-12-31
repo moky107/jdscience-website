@@ -204,6 +204,33 @@ export function gradeFor(percentage, boundaries) {
 export const markOf = a => (a?.final_mark ?? a?.suggested_mark ?? 0);
 export const needsReview = a => a?.flag_status === 'amber' && !a?.teacher_reviewed;
 
+// Teacher-only running totals include valid AI suggestions, not invented zeros
+// for missing responses. A teacher override always supersedes the suggestion.
+export function validRecordedMark(question, answer) {
+  const value=answer?.teacher_reviewed?answer.final_mark:answer?.suggested_mark;
+  const maximum=Number(question?.marks_available);
+  return value!==null&&value!==undefined&&value!==''&&Number.isFinite(Number(value))&&
+    Number.isFinite(maximum)&&Number(value)>=0&&Number(value)<=maximum?Number(value):null;
+}
+export function provisionalMarks(questions,answers) {
+  const byQuestion=new Map((answers||[]).map(a=>[a.question_id,a]));
+  const rows=(questions||[]).map(q=>({question:q,answer:byQuestion.get(q.id)}));
+  const available=rows.reduce((n,r)=>n+(Number(r.question.marks_available)||0),0);
+  const rated=rows.map(r=>({...r,mark:validRecordedMark(r.question,r.answer)})).filter(r=>r.mark!==null);
+  const missing=rows.length-rated.length;
+  const reviewed=rows.filter(r=>validRecordedMark(r.question,r.answer)===null||needsReview(r.answer)).length;
+  const total=rated.length?Math.round(rated.reduce((n,r)=>n+r.mark,0)*100)/100:null;
+  return {total,available,percentage:total!==null&&available>0?Math.round(total/available*1000)/10:null,
+    marked_questions:rated.length,total_questions:rows.length,missing,reviewed,
+    marked_available:rated.reduce((n,r)=>n+Number(r.question.marks_available),0),
+    complete:rows.length>0&&missing===0};
+}
+export function reviewableSuggestions(questions,answers) {
+  const byQuestion=new Map((questions||[]).map(q=>[q.id,q]));
+  return (answers||[]).filter(a=>needsReview(a)&&validRecordedMark(byQuestion.get(a.question_id),a)!==null);
+}
+
+
 // Store structured AI evidence in the existing reasoning field, without changing the database schema.
 const AI_PREFIX = 'AI_MARK_V1:';
 export function aiMarkDetails(answer) {

@@ -49,12 +49,14 @@ test('result snapshot does not conflate pending or provisional with final zero o
   assert.equal(answerResult(q2,{...mark2,teacher_reviewed:true,final_mark:0}).mark,0);
   assert.equal(resultSnapshot(data,final).grade,'9');
   assert.equal(resultSnapshot(data,pending).grade,'Pending');
-  assert.equal(resultSnapshot(data,pending).marks,'Pending / 5');
+  assert.equal(resultSnapshot(data,pending).marks,'2 / 5 (provisional)');
+  assert.equal(resultSnapshot(data,pending).percentage,'40% (provisional)');
   assert.equal(resultSnapshot(data,provisional).provisional,true);
   assert.equal(resultSnapshot(data,provisional).grade,'Pending');
   assert.equal(resultSnapshot(data,inProgress).submitted,false);
   assert.equal(resultSnapshot(data,{...final,auto_mark_status:'failed'}).grade,'Pending');
-  assert.equal(resultSnapshot(data,{...pending,total_mark:2,percentage:40,grade:'4'}).marks,'Pending / 5','Old provisional scan totals are withheld');
+  assert.equal(resultSnapshot(data,{...pending,total_mark:3,percentage:60,grade:'4'}).marks,'2 / 5 (provisional)','Recompute from actual marked responses rather than stale totals');
+  assert.equal(resultSnapshot(data,{...pending,total_mark:3,percentage:60,grade:'4'}).grade,'Pending');
 });
 test('individual PDF renders Unicode, real responses, per-question status, confirmed feedback and comments without private credentials or key',async()=>{
   const doc=individualResultsDocument(data,final,{generatedAt:'2026-12-30T10:00:00Z'});
@@ -67,7 +69,7 @@ test('individual PDF renders Unicode, real responses, per-question status, confi
 });
 test('pending individual PDF identifies the absent transcript and withholds grade, no provisional conclusions',async()=>{
   const pdf=await render(individualResultsDocument(data,pending));
-  assert.ok(pdf.text.includes('Pending / 5'));
+  assert.ok(pdf.text.includes('2 / 5 (provisional)'));
   assert.ok(pdf.text.includes('Teacher review required'));
   assert.ok(pdf.text.includes('No transcription available.'));
   assert.ok(pdf.text.includes('not a reproduction of the original scanned paper'));

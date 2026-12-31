@@ -265,3 +265,70 @@ test('paper scan: correct prose MCQ and legible wrong answer are marked, genuine
   r=await result(t,id);assert.equal(r.submissions[0].grade,'9');assert.equal(r.submissions[0].total_mark,4);
  }finally{if(oldKey===undefined)delete process.env.OPENAI_API_KEY;else process.env.OPENAI_API_KEY=oldKey;globalThis.fetch=env.fetch}
 });
+
+test('provisional Markit total includes every evidence-backed suggested mark and teacher can confirm all in one action',async()=>{
+ const user=await teacher('provisional-review'),other=await teacher('provisional-other'),t=user.token;
+ const oldKey=process.env.OPENAI_API_KEY;process.env.OPENAI_API_KEY='synthetic-test-only';
+ const questions=[
+  {...q,question_number:'1',marks_available:2},
+  {...q,question_number:'2(a)',question_type:'mcq',prompt:'Identify the process in mitochondria.',marks_available:1,expected_answer:'Award one mark for aerobic respiration.'},
+  {...q,question_number:'2(b)',marks_available:3},
+  {...q,question_number:'2(c)',marks_available:2},
+  {...q,question_number:'3',marks_available:21},
+  {...q,question_number:'4',marks_available:1},
+ ];
+ try{
+  const job=await make(t,{questions}),id=job.assessment.id,sid=job.submission_id;
+  globalThis.fetch=async(_url,options)=>{
+   const p=JSON.parse(options.body),validator=p.model.includes('mini'),c=JSON.parse(p.input[0].content.at(-1).text);
+   return aiResponse({results:c.questions.map(row=>{
+    const label=row.label;
+    let mark=2,transcription='Legible response',scan_page=1,confidence='high';
+    if(label==='2(a)'){mark=1;transcription=validator?'A. aerobic respiration':'A aerobic respiration (cross in box)';}
+    if(label==='2(b)'){mark=validator?1:2;transcription='Partially correct explanation';}
+    if(label==='2(c)'){mark=validator?1:null;transcription=validator?'One legible marking point':'[unclear]';scan_page=validator?1:null;}
+    if(label==='3'){mark=null;transcription='[missing page]';scan_page=null;}
+    if(label==='4'){mark=0;transcription=validator?'Incorrect response, alternative wording':'Incorrect response';confidence='medium';}
+    return {label,mark,transcription,scan_page,confidence,evidence:'Visible evidence',feedback:mark===1?'Correct.':'Check criteria.',review_reason:'',strength:null,improvement:null,next_step:null,topic:'Biology'};
+   })});
+  };
+  await good('suggest-marks',t,{id,submission_id:sid,consent:true});
+  let r=await result(t,id),s=r.submissions[0],by=Object.fromEntries(r.questions.map(q=>[q.question_number,s.answers.find(a=>a.question_id===q.id)]));
+  assert.equal(by['2(a)'].flag_status,'green','Both high-confidence models agreed on the same explicit selected answer and mark.');
+  assert.equal(by['2(b)'].suggested_mark,2);assert.equal(by['2(b)'].flag_status,'amber');
+  assert.equal(by['2(c)'].suggested_mark,1);assert.equal(by['2(c)'].student_answer,'One legible marking point');
+  assert.equal(by['3'].suggested_mark,null);assert.equal(by['4'].suggested_mark,0);
+  assert.equal(s.total_mark,null);assert.equal(s.grade,null);assert.equal(s.markit_draft.status,'partial');
+  assert.equal(s.markit_draft.total,6);assert.equal(s.markit_draft.percentage,20);assert.equal(s.markit_draft.marked_questions,5);assert.equal(s.markit_draft.grade,null);
+  const candidates=['2(b)','2(c)','4'].map(n=>by[n]);
+  const payload={id,submission_id:sid,confirm:true,answers:candidates.map(a=>({id:a.id,mark:a.suggested_mark,updated_at:a.updated_at}))};
+  assert.equal((await post('approve-suggestions',other.token,payload)).status,404);
+  assert.equal((await post('approve-suggestions',t,{...payload,confirm:false})).status,400);
+  assert.equal((await post('approve-suggestions',t,{...payload,answers:[...payload.answers,{id:by['3'].id,mark:0,updated_at:by['3'].updated_at}]})).status,409);
+  assert.equal((await post('approve-suggestions',t,{...payload,answers:payload.answers.map((a,i)=>i? a:{...a,mark:0})})).status,409);
+  const approval=await good('approve-suggestions',t,payload);assert.equal(approval.approved,3);assert.equal(approval.remaining,1);
+  r=await result(t,id);s=r.submissions[0];assert.equal(s.markit_draft.total,6);assert.equal(s.total_mark,null);assert.equal(s.grade,null);
+  assert.equal((await post('approve-suggestions',t,payload)).status,409);
+  await good('mark',t,{answer_id:by['3'].id,decision:'set',mark:15});
+  r=await result(t,id);s=r.submissions[0];assert.equal(s.total_mark,21);assert.equal(s.percentage,70);assert.equal(s.grade,'High');assert.equal(s.flagged_count,0);
+  await good('mark',t,{answer_id:by['2(b)'].id,decision:'set',mark:1});
+  r=await result(t,id);s=r.submissions[0];assert.equal(s.total_mark,20);assert.equal(s.percentage,66.7);assert.equal(s.grade,'Developing');
+ }finally{if(oldKey===undefined)delete process.env.OPENAI_API_KEY;else process.env.OPENAI_API_KEY=oldKey;globalThis.fetch=env.fetch}
+});
+
+test('bulk suggestion confirmation also works in an online assessment without releasing results',async()=>{
+ const u=await teacher('online-provisional'),t=u.token,store=await getStore();
+ const now=Date.now(),job=await good('create',t,{type:'homework',title:'Synthetic homework',subject:'English',qualification:'GCSE',start_time:new Date(now-1000).toISOString(),end_time:new Date(now+3600000).toISOString(),results_release:'teacher',questions:[{...q,question_number:'1'},{...q,question_number:'2'}]});
+ const a=job.assessment,j=await good('join',null,{code:a.access_code,name:'Synthetic Student',agreed:true});
+ await good('submit',null,{s:j.submission_id,t:j.token,answers:Object.fromEntries(job.questions.map(q=>[q.id,'Synthetic response']))});
+ const answers=await store.db.select('submission_answers',{submission_id:j.submission_id});
+ await store.db.update('submission_answers',{id:answers[0].id},{suggested_mark:1,flag_status:'amber'});
+ await store.db.update('submission_answers',{id:answers[1].id},{suggested_mark:2,flag_status:'green'});
+ const r=await result(t,a.id),s=r.submissions[0],pending=s.answers.find(a=>a.flag_status==='amber');
+ const payload={id:a.id,submission_id:s.id,confirm:true,answers:[{id:pending.id,mark:pending.suggested_mark,updated_at:pending.updated_at}]};
+ const approved=await good('approve-suggestions',t,payload);
+ assert.equal(approved.approved,1);assert.equal(approved.remaining,0);
+ const after=await result(t,a.id);
+ assert.equal(after.submissions[0].total_mark,3);assert.equal(after.assessment.results_released,false);
+ assert.equal(after.submissions[0].answers.filter(a=>a.teacher_reviewed).length,1);
+});

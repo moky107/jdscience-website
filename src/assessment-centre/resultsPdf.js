@@ -1,4 +1,4 @@
-import {developmentSummary,feedbackNarrative,questionGuidance,conciseQuestionFeedback,needsReview,typeLabel} from './marking.js';
+import {developmentSummary,feedbackNarrative,questionGuidance,conciseQuestionFeedback,needsReview,typeLabel,provisionalMarks} from './marking.js';
 import {unpack} from './response.js';
 
 const ink='#15383d',teal='#08736f',muted='#52656b',line='#d6e0e1';
@@ -36,34 +36,22 @@ export function resultSnapshot(data,submission){
     return {assignment:true,submitted,status,final:false,reviewCount:0,marks:'Not applicable',percentage:'Not applicable',grade:'Not applicable'};
   }
   const answers=byQuestion(submission);
+  const preview=provisionalMarks(questions,submission.answers);
   const pendingQuestions=submitted?questions.filter(q=>!answerResult(q,answers.get(q.id),true).confirmed).length:0;
   const reviewCount=submitted?Math.max(Number(submission.flagged_count)||0,pendingQuestions):0;
-  if(a.workflow==='markit'){
-    const criterion=a.markit_metadata?.grade_mode==='criteria';
-    const ready=submitted&&!pendingAi(submission)&&reviewCount===0&&finite(submission.total_mark)&&(criterion||finite(submission.percentage));
-    const final=Boolean(ready&&typeof submission.grade==='string'&&submission.grade.trim());
-    const draft=!ready&&submission.markit_draft?.status==='provisional'&&finite(submission.markit_draft.total)?submission.markit_draft:null;
-    const confirmedSubtotal=questions.reduce((sum,q)=>{const r=answerResult(q,answers.get(q.id),true);return sum+(r.confirmed?r.mark:0);},0);
-    const total=ready?number(submission.total_mark):draft?number(draft.total)+' (draft)':submitted?number(confirmedSubtotal)+' (subtotal)':'Pending';
-    const available=finite(a.total_marks)?Number(a.total_marks):questions.reduce((sum,q)=>sum+(Number(q.marks_available)||0),0);
-    const status=!submitted?'Not submitted':final?(criterion?'Teacher-confirmed result':'Result complete'):ready?'Marks reviewed; teacher outcome pending':reviewCount?reviewCount+' answer'+(reviewCount===1?'':'s')+' awaiting review':'Marking pending';
-    return {assignment:false,markit:true,criterion,submitted,final,provisional:!!draft,reviewCount,status,marks:total+' / '+number(available),
-      percentage:criterion?'Not applicable':ready?number(submission.percentage)+'%':draft&&finite(draft.percentage)?number(draft.percentage)+'% (draft)':'Pending',
-      grade:final?submission.grade:'Pending',draftGrade:draft?.grade||null,numericPercentage:final&&!criterion?Number(submission.percentage):null};
-  }
-  const resolvable=submitted&&!pendingAi(submission)&&reviewCount===0&&finite(submission.total_mark)&&finite(submission.percentage)&&typeof submission.grade==='string'&&submission.grade.trim();
-  const final=Boolean(resolvable);
-  const provisional=submitted&&!final&&finite(submission.total_mark)&&finite(submission.percentage);
-  // A scanned script's aggregate must never imply a grade when any answer
-  // remains unreviewed, even if an older record contains tentative totals.
-  const displayTotals=submitted&&(final||(provisional&&!scanned(submission)));
-  const status=!submitted?'Not submitted':final?'Final result':reviewCount?(reviewCount+' answer'+(reviewCount===1?'':'s')+' awaiting review'):pendingAi(submission)?'Marking incomplete':'Grade pending';
-  const available=finite(a.total_marks)?Number(a.total_marks):questions.reduce((sum,q)=>sum+(Number(q.marks_available)||0),0);
-  return {assignment:false,submitted,final,provisional:displayTotals&&!final,reviewCount,status,
-    marks:(displayTotals?number(submission.total_mark):'Pending')+' / '+number(available),
-    percentage:displayTotals?number(submission.percentage)+'%':'Pending',
-    grade:final?submission.grade:'Pending',
-    numericPercentage:final?Number(submission.percentage):null};
+  const markit=a.workflow==='markit',criterion=markit&&a.markit_metadata?.grade_mode==='criteria';
+  const ready=submitted&&!pendingAi(submission)&&reviewCount===0&&preview.complete&&finite(submission.total_mark)&&(criterion||finite(submission.percentage));
+  const final=Boolean(ready&&typeof submission.grade==='string'&&submission.grade.trim());
+  const provisional=submitted&&!ready&&preview.total!==null;
+  const draftGrade=markit&&provisional&&preview.complete&&submission.markit_draft?.status==='provisional'?submission.markit_draft.grade||null:null;
+  const total=ready?number(submission.total_mark):provisional?number(preview.total):'Pending';
+  const available=finite(a.total_marks)?Number(a.total_marks):preview.available;
+  const status=!submitted?'Not submitted':final?(criterion?'Teacher-confirmed result':'Final result'):ready?'Marks reviewed; teacher outcome pending':
+    reviewCount?reviewCount+' answer'+(reviewCount===1?'':'s')+' awaiting review'+(preview.missing?' · '+preview.missing+' without marks':''):pendingAi(submission)?'Marking incomplete':'Grade pending';
+  return {assignment:false,markit,criterion,submitted,final,provisional,reviewCount,missing:preview.missing,status,
+    marks:total+' / '+number(available)+(provisional?' (provisional)':''),
+    percentage:criterion?'Not applicable':ready?number(submission.percentage)+'%':provisional&&finite(preview.percentage)?number(preview.percentage)+'% (provisional)':'Pending',
+    grade:final?submission.grade:'Pending',draftGrade,numericPercentage:final&&!criterion?Number(submission.percentage):null};
 }
 
 function baseDocument(title,generatedAt){
@@ -85,7 +73,7 @@ const tableLayout={hLineWidth:()=>.5,vLineWidth:()=>0,hLineColor:()=>line,paddin
   fillColor:(rowIndex)=>rowIndex>0&&rowIndex%2===0?'#f1f7f7':null};
 const summaryTable=r=>({table:{headerRows:1,widths:['*','*','*'],body:[headings([r.criterion?'Criterion points':'Marks','Percentage',r.criterion?'Teacher outcome':'Grade']),
   [tag(r.marks,{bold:true,fontSize:14}),tag(r.percentage,{bold:true,fontSize:14}),tag(r.grade,{bold:true,fontSize:14})]]},layout:tableLayout,margin:[0,8,0,5]});
-const reportNotice=r=>r.markit?(r.final?(r.criterion?'Teacher-confirmed assessment outcome, not an official qualification award.':'Assessment result, not an official qualification award.'):r.provisional?'AI draft estimate only; all required teacher review must be completed before a grade is final.'+(r.draftGrade?' Estimated grade: '+r.draftGrade+' (not final).':''):'The final assessment outcome is pending. No unconfirmed suggestion is a final grade.') : !r.submitted?'This assessment has not been submitted. No result or learner feedback has been finalised.':r.final?'All recorded marks are confirmed. The grade uses this assessment’s configured boundaries; it is not an official qualification award.':r.provisional?'Marks and percentage shown are provisional. The final grade is withheld until marking and review are complete.':'The final result is pending. Unconfirmed marks have not been counted as a final grade.';
+const reportNotice=r=>r.markit?(r.final?(r.criterion?'Teacher-confirmed assessment outcome, not an official qualification award.':'Assessment result, not an official qualification award.'):r.provisional?'AI draft estimate only; provisional totals include all available suggested marks.'+(r.missing?' '+r.missing+' questions have no mark yet.':'')+' All required teacher review must be completed before a grade is final.'+(r.draftGrade?' Estimated grade: '+r.draftGrade+' (not final).':''):'The final assessment outcome is pending. No unconfirmed suggestion is a final grade.') : !r.submitted?'This assessment has not been submitted. No result or learner feedback has been finalised.':r.final?'All recorded marks are confirmed. The grade uses this assessment’s configured boundaries; it is not an official qualification award.':r.provisional?'Marks and percentage shown are provisional, including all available suggestions. '+(r.missing?r.missing+' questions have no mark yet. ':'')+'The final grade is withheld until marking and review are complete.':'The final result is pending. Unconfirmed marks have not been counted as a final grade.';
 
 function responseText(answer,isScanned){
   const {text,items}=unpack(String(answer?.student_answer??''));
@@ -177,7 +165,7 @@ export function compactResultsDocument(data,submission,{generatedAt=new Date().t
   const a=data.assessment||{},questions=data.questions||[],r=resultSnapshot(data,submission);
   if(r.assignment)return individualResultsDocument(data,submission,{generatedAt});
   const doc=baseDocument((a.title||'Assessment')+' – results',generatedAt),content=doc.content;
-  content.push(tag(submission.student_name||'Learner',{style:'title'}),tag(a.title||'Assessment',{style:'assessment'}),summaryTable(r),tag(r.status+(r.draftGrade?' · Estimated grade '+r.draftGrade:''),{style:'small'}));
+  content.push(tag(submission.student_name||'Learner',{style:'title'}),tag(a.title||'Assessment',{style:'assessment'}),summaryTable(r),tag(r.status+(r.draftGrade?' · Estimated grade '+r.draftGrade:''),{style:'small'}),tag(reportNotice(r),{style:'small'}));
   if(data.markitGradeBasis?.label)content.push(tag(data.markitGradeBasis.label,{style:'small'}));
   if(!r.submitted)return doc;
   const answers=byQuestion(submission);
