@@ -17,7 +17,8 @@ test('public landing and teacher workspace no longer display duplicate administr
   assert.match(markit,/<MarkitUsage entitlement=\{entitlement\}\/>/);
   assert.match(markit,/disabled=\{!canCreate\}/);
   assert.match(markit,/permission to upload and process/);
-  assert.match(markit,/all marks need teacher approval/);
+  assert.match(markit,/Check the paper total and marking criteria/);
+  assert.doesNotMatch(markit,/all marks need teacher approval/);
   assert.doesNotMatch(centre,/Mark external completed work without setting/);
   assert.match(centre,/to="\/assessment-centre\/markit"/);
   assert.match(centre,/View my results/);
@@ -44,8 +45,9 @@ test('learner access and privacy/release terms are retained; teacher marking con
   assert.match(learner,/awaiting_marking/);assert.match(learner,/awaiting_release/);
   assert.match(learner,/Refresh status/);assert.match(learner,/not on a shared college device/);
   assert.match(report,/MarkitUsage entitlement/);
-  assert.match(report,/AI draft estimate \(not final\)/);
-  assert.match(report,/Final grade pending mark review/);assert.match(report,/Accept/);
+  assert.match(report,/Provisional grade/);
+  assert.match(report,/Recheck flagged/);
+  assert.match(report,/Final grade pending mark review/);assert.match(report,/Approve/);
   assert.match(batch,/Do not share it with learners/);
   assert.match(batch,/I checked that the selected scripts belong to the correct learners/);
 });

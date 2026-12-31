@@ -245,7 +245,7 @@ export async function markitGrade({store,teacher,body,owned,questionsOf}){
   const [submission]=await store.db.select('submissions',{id:body.submission_id,assessment_id:assessment.id});
   if(!submission)fail('Markit submission not found.',404);
   const [questions,answers]=await Promise.all([questionsOf(store,assessment.id),store.db.select('submission_answers',{submission_id:submission.id})]);
-  if(submission.total_mark==null||submission.flagged_count!==0||!questions.every(q=>answers.some(a=>a.question_id===q.id&&a.teacher_reviewed&&a.final_mark!=null)))fail('Review all question or criterion marks before recording a final outcome.',409);
+  if(submission.total_mark==null||submission.flagged_count!==0||!questions.every(q=>answers.some(a=>a.question_id===q.id&&(a.teacher_reviewed?a.final_mark!=null:a.suggested_mark!=null&&a.flag_status!=='amber'))))fail('Review all question or criterion marks before recording a final outcome.',409);
   const grade=trim(body.grade,60,'teacher outcome',true);
   const [saved]=await store.db.update('submissions',{id:submission.id,assessment_id:assessment.id,flagged_count:0,total_mark:submission.total_mark},{grade});
   if(!saved)fail('The marking changed. Refresh and confirm the outcome again.',409);

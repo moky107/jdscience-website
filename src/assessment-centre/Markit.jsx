@@ -224,7 +224,7 @@ export default function Markit(){
       </section>}
       {step==='review'&&<section className="acc-card">
         <div className="acc-card-head"><i><ClipboardCheck size={22}/></i><div><h2>2. Ready to mark</h2><span>{form.title} · {scripts.length} completed {scripts.length===1?'script':'scripts'}</span></div></div>
-        <p className="acc-muted">Check the paper maximum and criteria; all marks need teacher approval before final results.</p>
+        <p className="acc-muted">Check the paper total and marking criteria.</p>
         <div className="acc-line"><b>{questions.length} questions / criteria · {available} available {form.grade_mode==='criteria'?'points':'marks'}</b><span>{scripts.length} {scripts.length===1?'script uploaded':'scripts uploaded'}</span></div>
         <div className="acc-card"><h3>Check learner references</h3>{scripts.map((r,i)=><label key={i}>Learner reference {i+1}<input value={r.student_name} maxLength={120} onChange={e=>{editScript(i,e.target.value);setReviewed(false)}} disabled={busy} placeholder="Candidate name or ID"/></label>)}{missingReferences&&<small>Enter a unique reference for each learner before marking.</small>}</div>
         {paperTotal!==null&&<p>Printed paper maximum: <b>{paperTotal} marks</b></p>}

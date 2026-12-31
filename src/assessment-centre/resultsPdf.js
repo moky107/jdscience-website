@@ -43,9 +43,10 @@ export function resultSnapshot(data,submission){
     const ready=submitted&&!pendingAi(submission)&&reviewCount===0&&finite(submission.total_mark)&&(criterion||finite(submission.percentage));
     const final=Boolean(ready&&typeof submission.grade==='string'&&submission.grade.trim());
     const draft=!ready&&submission.markit_draft?.status==='provisional'&&finite(submission.markit_draft.total)?submission.markit_draft:null;
-    const total=ready?number(submission.total_mark):draft?number(draft.total)+' (draft)':'Pending';
+    const confirmedSubtotal=questions.reduce((sum,q)=>{const r=answerResult(q,answers.get(q.id),true);return sum+(r.confirmed?r.mark:0);},0);
+    const total=ready?number(submission.total_mark):draft?number(draft.total)+' (draft)':submitted?number(confirmedSubtotal)+' (subtotal)':'Pending';
     const available=finite(a.total_marks)?Number(a.total_marks):questions.reduce((sum,q)=>sum+(Number(q.marks_available)||0),0);
-    const status=!submitted?'Not submitted':final?'Teacher-confirmed result':ready?'Marks reviewed; teacher outcome pending':reviewCount?reviewCount+' answer'+(reviewCount===1?'':'s')+' awaiting review':'Marking pending';
+    const status=!submitted?'Not submitted':final?(criterion?'Teacher-confirmed result':'Result complete'):ready?'Marks reviewed; teacher outcome pending':reviewCount?reviewCount+' answer'+(reviewCount===1?'':'s')+' awaiting review':'Marking pending';
     return {assignment:false,markit:true,criterion,submitted,final,provisional:!!draft,reviewCount,status,marks:total+' / '+number(available),
       percentage:criterion?'Not applicable':ready?number(submission.percentage)+'%':draft&&finite(draft.percentage)?number(draft.percentage)+'% (draft)':'Pending',
       grade:final?submission.grade:'Pending',draftGrade:draft?.grade||null,numericPercentage:final&&!criterion?Number(submission.percentage):null};
@@ -84,7 +85,7 @@ const tableLayout={hLineWidth:()=>.5,vLineWidth:()=>0,hLineColor:()=>line,paddin
   fillColor:(rowIndex)=>rowIndex>0&&rowIndex%2===0?'#f1f7f7':null};
 const summaryTable=r=>({table:{headerRows:1,widths:['*','*','*'],body:[headings([r.criterion?'Criterion points':'Marks','Percentage',r.criterion?'Teacher outcome':'Grade']),
   [tag(r.marks,{bold:true,fontSize:14}),tag(r.percentage,{bold:true,fontSize:14}),tag(r.grade,{bold:true,fontSize:14})]]},layout:tableLayout,margin:[0,8,0,5]});
-const reportNotice=r=>r.markit?(r.final?'Teacher-confirmed assessment outcome, not an official qualification award.':r.provisional?'AI draft estimate only; all required teacher review must be completed before a grade is final.'+(r.draftGrade?' Estimated grade: '+r.draftGrade+' (not final).':''):'The final assessment outcome is pending. No unconfirmed suggestion is a final grade.') : !r.submitted?'This assessment has not been submitted. No result or learner feedback has been finalised.':r.final?'All recorded marks are confirmed. The grade uses this assessment’s configured boundaries; it is not an official qualification award.':r.provisional?'Marks and percentage shown are provisional. The final grade is withheld until marking and review are complete.':'The final result is pending. Unconfirmed marks have not been counted as a final grade.';
+const reportNotice=r=>r.markit?(r.final?(r.criterion?'Teacher-confirmed assessment outcome, not an official qualification award.':'Assessment result, not an official qualification award.'):r.provisional?'AI draft estimate only; all required teacher review must be completed before a grade is final.'+(r.draftGrade?' Estimated grade: '+r.draftGrade+' (not final).':''):'The final assessment outcome is pending. No unconfirmed suggestion is a final grade.') : !r.submitted?'This assessment has not been submitted. No result or learner feedback has been finalised.':r.final?'All recorded marks are confirmed. The grade uses this assessment’s configured boundaries; it is not an official qualification award.':r.provisional?'Marks and percentage shown are provisional. The final grade is withheld until marking and review are complete.':'The final result is pending. Unconfirmed marks have not been counted as a final grade.';
 
 function responseText(answer,isScanned){
   const {text,items}=unpack(String(answer?.student_answer??''));
@@ -121,7 +122,7 @@ export function individualResultsDocument(data,submission,{generatedAt=new Date(
   const summaryAnswers=(submission.answers||[]).map(answer=>scanned(submission)&&answer.teacher_reviewed&&!String(answer.student_answer||'').trim()?{...answer,student_answer:'[Original scanned work reviewed; transcription unavailable]'}:answer);
   const summary=developmentSummary(questions,summaryAnswers);
   content.push(tag('Personalised developmental feedback',{style:'heading'}),
-    tag(feedbackNarrative(summary,submission.student_name,a.workflow==='markit'?'learner':'teacher')||'No confirmed developmental feedback yet.',{style:'body'}));
+    tag(feedbackNarrative(summary,submission.student_name,'learner')||'No confirmed developmental feedback yet.',{style:'body'}));
   if(summary.pending>0)content.push(tag(summary.pending+' answer'+(summary.pending===1?' is':'s are')+' still awaiting review. This feedback reflects confirmed marks only.',{style:'small'}));
   content.push(tag('Question-by-question results',{style:'heading'}));
   for(const q of questions){
@@ -178,12 +179,36 @@ const safeFile=value=>String(value||'').normalize('NFKD').replace(/\p{M}/gu,'').
 export function resultsFilename(data,submission){
   return [safeFile(data.assessment?.title)||'assessment',submission?(safeFile(submission.student_name)||'learner'):'class','results'].join('_')+'.pdf';
 }
-export async function downloadTeacherResultsPdf(data,submission){
+export function compactResultsDocument(data,submission,{generatedAt=new Date().toISOString()}={}){
+  if(!submission)return classResultsDocument(data,{generatedAt});
+  const a=data.assessment||{},questions=data.questions||[],r=resultSnapshot(data,submission);
+  if(r.assignment)return individualResultsDocument(data,submission,{generatedAt});
+  const doc=baseDocument((a.title||'Assessment')+' – results',generatedAt),content=doc.content;
+  content.push(tag(submission.student_name||'Learner',{style:'title'}),tag(a.title||'Assessment',{style:'assessment'}),summaryTable(r),tag(r.status+(r.draftGrade?' · Estimated grade '+r.draftGrade:''),{style:'small'}));
+  if(data.markitGradeBasis?.label)content.push(tag(data.markitGradeBasis.label,{style:'small'}));
+  if(!r.submitted)return doc;
+  const answers=byQuestion(submission);
+  content.push(tag('Feedback',{style:'heading'}),tag(feedbackNarrative(developmentSummary(questions,submission.answers),submission.student_name,'learner'),{style:'body'}));
+  const body=[headings(['Question','Marks','Feedback'])];
+  for(const q of questions){
+    const answer=answers.get(q.id),m=answerResult(q,answer,true);
+    const g=m.confirmed?questionGuidance(q,answer,{audience:'learner',scanned:scanned(submission)}):null;
+    const comment=m.confirmed?[g?.feedback,g?.improvement,g?.next_step].filter((v,i,l)=>v&&l.indexOf(v)===i).join(' '):'Review required';
+    body.push([tag(q.question_number),tag((m.mark===null?'—':number(m.mark)+(m.confirmed?'':'*'))+' / '+number(m.maximum),{bold:true}),tag(comment)]);
+  }
+  if(questions.length)content.push(tag('Question marks',{style:'heading'}),{table:{headerRows:1,widths:[55,65,'*'],body},layout:tableLayout});
+  if(r.reviewCount)content.push(tag('* Suggested, not final.',{style:'small'}));
+  return doc;
+}
+
+export async function createTeacherResultsPdf(data,submission,compact=false){
   const {default:pdfMake}=await import('pdfmake/build/pdfmake');
-  // Use the site's own existing Unicode font assets; the document and student
-  // data stay on the teacher's device, without any external report service.
   const base=window.location.origin+'/fonts/worksheet/DejaVuSans';
   pdfMake.addFonts({Results:{normal:base+'.ttf',bold:base+'-Bold.ttf',italics:base+'.ttf',bolditalics:base+'-Bold.ttf'}});
-  const doc=submission?individualResultsDocument(data,submission):classResultsDocument(data);
-  await pdfMake.createPdf(doc).download(resultsFilename(data,submission));
+  const doc=compact?compactResultsDocument(data,submission):submission?individualResultsDocument(data,submission):classResultsDocument(data);
+  return pdfMake.createPdf(doc);
+}
+export async function downloadTeacherResultsPdf(data,submission){
+  const pdf=await createTeacherResultsPdf(data,submission);
+  await pdf.download(resultsFilename(data,submission));
 }

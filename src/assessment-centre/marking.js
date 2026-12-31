@@ -210,19 +210,19 @@ export function aiMarkDetails(answer) {
   if (typeof raw !== 'string' || !raw.startsWith(AI_PREFIX)) return null;
   try { return JSON.parse(raw.slice(AI_PREFIX.length)); } catch { return null; }
 }
-export function aiMarkPatch(question, answer, suggestion) {
+export function aiMarkPatch(question, answer, suggestion, {scanned=false}={}) {
   let confidence = suggestion.confidence;
   let reason = suggestion.review_reason || '';
   if (suggestion.mark === null || !['high','medium','low'].includes(confidence)) confidence = 'low';
   // Objective rule and AI disagreements must be checked, not silently resolved.
   const rule = markAnswer(question, answer.student_answer);
-  if (['mcq','numerical'].includes(question.question_type) && rule.flag_status !== 'amber' && rule.suggested_mark !== suggestion.mark) {
+  if (!scanned && ['mcq','numerical'].includes(question.question_type) && rule.flag_status !== 'amber' && rule.suggested_mark !== suggestion.mark) {
     confidence = 'low';
     reason = [reason, 'AI and automatic answer checks disagree.'].filter(Boolean).join(' ');
   }
   const flag_status = confidence !== 'high' ? 'amber' : suggestion.mark === 0 ? 'red' : 'green';
   return { suggested_mark: suggestion.mark, flag_status,
-    ai_reasoning: AI_PREFIX + JSON.stringify({confidence, reason, evidence:suggestion.evidence, feedback:suggestion.feedback,strength:suggestion.strength||null,improvement:suggestion.improvement||null,next_step:suggestion.next_step||null,topic:suggestion.topic||null,sources:suggestion.sources||[],...(suggestion.scan_page_verified===true&&Number.isSafeInteger(suggestion.scan_page)&&suggestion.scan_page>0?{scan_page:suggestion.scan_page,scan_page_verified:true}:{})}),
+    ai_reasoning: AI_PREFIX + JSON.stringify({confidence, reason, evidence:suggestion.evidence, feedback:suggestion.feedback,strength:suggestion.strength||null,improvement:suggestion.improvement||null,next_step:suggestion.next_step||null,topic:suggestion.topic||null,sources:suggestion.sources||[],...(suggestion.review_version?{review_version:suggestion.review_version}:{}),...(suggestion.scan_page_verified===true&&Number.isSafeInteger(suggestion.scan_page)&&suggestion.scan_page>0?{scan_page:suggestion.scan_page,scan_page_verified:true}:{})}),
     updated_at: new Date().toISOString() };
 }
 // Do not repeat outdated AI judgement after a teacher changes the mark.

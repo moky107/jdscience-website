@@ -1,3 +1,4 @@
+import GradeBoundarySelector,{gradePolicyForSubmit,restoredGradePolicy} from './GradeBoundarySelector.jsx';
 import {markingSource,markingInProgress,markLearnerBatch} from './bulkMarking.js';
 import MarkitUsage from './MarkitUsage.jsx';
 import DevelopmentFeedback from './DevelopmentFeedback.jsx';
@@ -23,14 +24,14 @@ import {markitEntitlement} from './markitUi.js';
 const BatchScannedScripts=lazy(()=>import('./BatchScannedScripts.jsx'));
 const FLAG_LABEL = { green: 'Marked', amber: 'Needs review', red: 'No marks' };
 export const Flag = ({ value, reviewed }) => (
-  <span className={`acc-flag acc-flag-${value || 'none'}`} title={FLAG_LABEL[value] || 'Not marked'}>
-    <i aria-hidden="true" />{reviewed && value === 'amber' ? 'Checked' : FLAG_LABEL[value] || 'Not marked'}
+  <span className={`acc-flag acc-flag-${reviewed?'green':value || 'none'}`} title={reviewed?'Checked':FLAG_LABEL[value] || 'Not marked'}>
+    <i aria-hidden="true" />{reviewed ? 'Checked' : FLAG_LABEL[value] || 'Not marked'}
   </span>
 );
 const STATUS = { in_progress: 'In progress', submitted: 'Submitted', auto_submitted: 'Submitted (time up)' };
 const fmt = n => (n == null ? '–' : Number.isInteger(Number(n)) ? String(n) : Number(n).toFixed(1));
 
-function AnswerReview({ question, answer, onSaved, scanned=false, criterionMode=false }) {
+function AnswerReview({ question, answer, onSaved, scanned=false, criterionMode=false, disabled=false }) {
   const [unlocked, setUnlocked] = useState(false);
   const [draft,setDraft]=useState(()=>newReviewDraft(answer,scanned));
   const [busy, setBusy] = useState(false);
@@ -47,7 +48,7 @@ function AnswerReview({ question, answer, onSaved, scanned=false, criterionMode=
   const guidance = questionGuidance(question,answer,{audience:'teacher',scanned});
   async function send(decision) {
     const payload=reviewSavePayload(draft,decision,unlocked);
-    if(busyRef.current||!payload)return;
+    if(disabled||busyRef.current||!payload)return;
     busyRef.current=true;setBusy(true);setError('');
     try {
       const result=await call('mark',{method:'POST',teacher:true,body:{answer_id:answer.id,...payload}});
@@ -60,18 +61,18 @@ function AnswerReview({ question, answer, onSaved, scanned=false, criterionMode=
     finally{busyRef.current=false;setBusy(false);}
   }
   return (
-    <div className={`acc-review acc-review-${answer.flag_status}${awaiting ? ' acc-awaiting' : ''}`} aria-busy={busy}>
-      <div className="acc-review-head">
+    <details className={`acc-review acc-review-${answer.flag_status}${awaiting ? ' acc-awaiting' : ''}`} aria-busy={busy}>
+      <summary className="acc-review-head">
         <b>Question {question.question_number}</b>
         <Flag value={answer.flag_status} reviewed={answer.teacher_reviewed} />
-        <span className="acc-score">{answer.suggested_mark == null && !answer.teacher_reviewed ? 'Pending' : fmt(markOf(answer))} / {fmt(question.marks_available)}</span>
-      </div>
+        <span className="acc-score">{answer.suggested_mark == null && !answer.teacher_reviewed ? '—' : fmt(markOf(answer))} / {fmt(question.marks_available)}{awaiting&&answer.suggested_mark!=null?' (suggested)':''}</span>
+      </summary>
       {question.prompt && <p className="acc-stem">{question.prompt}</p>}
       <div className="acc-review-cols">
         <div><small className="acc-eyebrow">{scanned?'AI-transcribed response':'Learner’s answer'}</small><blockquote>{[text,...items.filter(a=>!a.s).map(a=>'Page '+a.p+': '+(a.d?'Drawing':a.t))].filter(Boolean).filter((t,i,l)=>l.indexOf(t)===i).join('\n') || (!items.some(a=>a.s)&&<i className="acc-muted">{scanned?'No transcription available; check original scan.':'No answer'}</i>)}</blockquote><SketchImage items={items}/></div>
         <div><small className="acc-eyebrow">Mark scheme</small><blockquote className="acc-scheme">{question.expected_answer || <i className="acc-muted">No expected answer entered</i>}</blockquote></div>
       </div>
-      {ai ? <div className="acc-card acc-ai-evidence">
+      {ai ? <details className="acc-ai-evidence"><summary>Marking details</summary>
         <b>AI marking · {ai.confidence} confidence{answer.teacher_reviewed&&Number(answer.final_mark)!==Number(answer.suggested_mark)?' (superseded mark suggestion)':''}</b>
         {ai.reason && <p>{teacherPerspective(ai.reason)}</p>}
         <p>{ai.evidence}</p>
@@ -80,36 +81,37 @@ function AnswerReview({ question, answer, onSaved, scanned=false, criterionMode=
         {ai.strength&&<p><b>Suggested strength:</b> {teacherPerspective(ai.strength)}</p>}
         {ai.improvement&&<p><b>Suggested missing criterion:</b> {teacherPerspective(ai.improvement,{action:true})}</p>}
         {ai.next_step&&<p><b>Suggested next step:</b> {teacherPerspective(ai.next_step,{action:true})}</p>}</>}
-      </div> : answer.ai_reasoning && <p className="acc-reason">{answer.ai_reasoning}</p>}
+      </details> : answer.ai_reasoning && <details><summary>Marking details</summary><p className="acc-reason">{answer.ai_reasoning}</p></details>}
+      {awaiting&&ai?.reason&&<p className="acc-muted">{ai.reason.length<120?ai.reason:"Check the original response."}</p>}
       <QuestionFeedback guidance={guidance} criterionMode={criterionMode}/>
       <div className="acc-review-actions no-print">
         {locked ? (
           <>
             <span className="acc-muted"><Lock size={14} /> Marked automatically: {fmt(answer.suggested_mark)} / {fmt(question.marks_available)}</span>
-            <button type="button" disabled={busy} onClick={() => setUnlocked(true)}><LockOpen size={15} />Unlock to change</button>
+            <button type="button" disabled={disabled||busy} onClick={() => setUnlocked(true)}><LockOpen size={15} />Change mark</button>
           </>
         ) : (
           <>
-            {awaiting && answer.suggested_mark != null && <button type="button" className="primary" disabled={busy} onClick={()=>send('accept')}>Accept suggested mark ({fmt(answer.suggested_mark)})</button>}
+            {awaiting && answer.suggested_mark != null && <button type="button" className="primary" disabled={disabled||busy} onClick={()=>send('accept')}>Approve {fmt(answer.suggested_mark)}</button>}
             <label className="acc-inline-label">Mark
-              <input type="number" min={0} max={question.marks_available} step="0.5" value={mark} disabled={busy} onChange={e=>{const value=e.target.value;setDraft(previous=>editReviewDraft(previous,'mark',value));}} />
+              <input type="number" min={0} max={question.marks_available} step="0.5" value={mark} disabled={disabled||busy} onChange={e=>{const value=e.target.value;setDraft(previous=>editReviewDraft(previous,'mark',value));}} />
               <span>/ {fmt(question.marks_available)}</span>
             </label>
-            <button type="button" disabled={busy || mark === ''} onClick={()=>send('set')}>Save mark</button>
-            {answer.teacher_reviewed && <button type="button" className="acc-link-btn" disabled={busy} onClick={()=>send('reset')}>Reset to suggested</button>}
+            <button type="button" disabled={disabled||busy || mark === ''} onClick={()=>send('set')}>Save</button>
+            {answer.teacher_reviewed && <button type="button" className="acc-link-btn" disabled={disabled||busy} onClick={()=>send('reset')}>Reset to suggested</button>}
           </>
         )}
       </div>
-      <label className="acc-note no-print">Learner-facing feedback for this answer <span className="acc-muted">(optional; this is what the learner receives)</span>
-        <textarea rows={1} value={note} disabled={busy} onChange={e=>{const value=e.target.value;setDraft(previous=>editReviewDraft(previous,'note',value));}} maxLength={2000} />
+      <details className="acc-extra-actions no-print"><summary>Comment</summary><label className="acc-note">Feedback (optional)
+        <textarea rows={1} value={note} disabled={disabled||busy} onChange={e=>{const value=e.target.value;setDraft(previous=>editReviewDraft(previous,'note',value));}} maxLength={2000} />
       </label>
       <div className="acc-review-actions no-print">
-        <button type="button" disabled={busy||!noteDirty} onClick={()=>send('feedback')}>Save feedback</button>
-        {(noteDirty||markDirty)&&<span className="acc-muted" role="status">{noteDirty?'Unsaved feedback. Save feedback separately or save/accept the mark to save both.':'Unsaved mark. Select Save mark to apply it.'}</span>}
-      </div>
+        <button type="button" disabled={disabled||busy||!noteDirty} onClick={()=>send('feedback')}>Save feedback</button>
+        {(noteDirty||markDirty)&&<span className="acc-muted" role="status">{noteDirty?'Unsaved feedback.':'Unsaved mark.'}</span>}
+      </div></details>
       {answer.teacher_note && <p className="acc-print-note">Saved learner-facing comment: {teacherPerspective(answer.teacher_note)}</p>}
       <Notice tone="error">{error}</Notice>
-    </div>
+    </details>
   );
 }
 
@@ -125,10 +127,17 @@ function MarkitCriteria({assessment}){
 }
 function MarkitGrade({data,submission,refresh}){
   const m=data.assessment.markit_metadata||{};
-  const confirmed=data.questions.every(q=>submission.answers.some(a=>a.question_id===q.id&&a.teacher_reviewed&&a.final_mark!=null));
+  const confirmed=data.questions.every(q=>submission.answers.some(a=>a.question_id===q.id&&(a.teacher_reviewed?a.final_mark!=null:a.suggested_mark!=null&&!needsReview(a))));
   const gradeBasis=data.markitGradeBasis;
   const automatic=m.grade_mode==='marks'&&((['verified','teacher'].includes(gradeBasis?.status)&&gradeBasis.thresholds?.length)||(Array.isArray(data.assessment.grade_boundaries)&&data.assessment.grade_boundaries.length>0));
   const [grade,setGrade]=useState(submission.grade||''),[saving,setSaving]=useState(false),[error,setError]=useState('');
+  const [policy,setPolicy]=useState(()=>restoredGradePolicy(m.grade_policy,data.assessment));
+  const [editingPolicy,setEditingPolicy]=useState(false);
+  async function savePolicy(){
+    setSaving(true);setError('');
+    try{const grade_policy=gradePolicyForSubmit(policy,data.assessment);if(grade_policy.mode==='none')throw Error('Select a grade scale.');await call('markit-grade-policy',{method:'POST',teacher:true,body:{id:data.assessment.id,grade_policy}});await refresh();setEditingPolicy(false);}
+    catch(e){setError(e.message)}finally{setSaving(false)}
+  }
   useEffect(()=>setGrade(submission.grade||''),[submission.id,submission.grade]);
   async function save(){
     if(!confirmed||!grade.trim())return;
@@ -137,12 +146,15 @@ function MarkitGrade({data,submission,refresh}){
     try{await call('markit-grade',{method:'POST',teacher:true,body:{id:data.assessment.id,submission_id:submission.id,grade:grade.trim(),confirm:true}});await refresh();}
     catch(e){setError(e.message)}finally{setSaving(false)}
   }
-  return <section className="acc-card no-print"><h3>Teacher-approved grade</h3>
+  return <details className="acc-extra-actions no-print"><summary>Grade settings</summary>
     {!confirmed?<p className="acc-muted">Final grade pending mark review.</p>:automatic?<p>Grade calculated from approved boundaries. {gradeBasis?.label&&<>{gradeBasis.label}. {gradeBasis.source_url&&<a href={gradeBasis.source_url} target="_blank" rel="noreferrer">{gradeBasis.source_label||'Grade boundary source'}</a>}</>}</p>:<>
       <label>Final grade or outcome<input maxLength={30} value={grade} onChange={e=>setGrade(e.target.value)} placeholder="e.g. Merit, Pass, Grade 6" disabled={saving}/></label>
       <button type="button" className="primary" disabled={saving||!grade.trim()} onClick={save}>{saving?'Saving…':'Record teacher-approved grade'}</button>
-    </>}<Notice tone="error">{error}</Notice>
-  </section>;
+    </>}
+    {m.grade_mode==='marks'&&<><button type="button" disabled={saving} onClick={()=>setEditingPolicy(!editingPolicy)}>{editingPolicy?'Close boundaries':automatic?'Change grade boundaries':'Set grade boundaries'}</button>
+      {editingPolicy&&<><GradeBoundarySelector value={policy} onChange={setPolicy} assessment={data.assessment}/><button type="button" className="primary" disabled={saving} onClick={savePolicy}>Apply to all learners</button></>}</>}
+    <Notice tone="error">{error}</Notice>
+  </details>;
 }
 function markitAllowance(data){return markitEntitlement(data?.markitEntitlement||data?.markit_entitlement||data?.entitlement);}
 function canMarkitAi(data,submission){
@@ -167,8 +179,8 @@ function LearnerReport({ data, submission, onSaved, onClose, onStep, refresh }) 
   const aiAllowed=!markit||canMarkitAi(data,submission);
   const source=markingSource(data.assessment,data.questions,{gateway:data.markingGateway,scanned});
   const agreed=markit?submission.answers.filter(a=>!a.teacher_reviewed&&a.suggested_mark!=null&&aiMarkDetails(a)?.confidence==='medium'&&aiMarkDetails(a)?.scan_page_verified===true):[];
-  const uncertain=markit?submission.answers.filter(a=>!a.teacher_reviewed&&(a.suggested_mark==null||!agreed.includes(a))):[];
-  const draftAnswers=markit?submission.answers.map(a=>agreed.includes(a)?{...a,teacher_reviewed:true,final_mark:a.suggested_mark}:a):submission.answers;
+  const uncertain=submission.answers.filter(needsReview);
+  const oldReview=markit&&uncertain.some(a=>aiMarkDetails(a)&&aiMarkDetails(a)?.review_version!==2);
   async function approveAgreed(){
     if(!agreed.length||!confirm('Confirm '+agreed.length+' independently agreed AI marks for this learner after checking the script and suggestions? Uncertain answers will remain for individual review.'))return;
     setWorking(true);setError('');
@@ -180,15 +192,15 @@ function LearnerReport({ data, submission, onSaved, onClose, onStep, refresh }) 
     try{const {url}=await call('file',{teacher:true,query:{id,kind}});if(tab)tab.location=url;else location.assign(url);}
     catch(e){tab?.close();setError(e.message)}
   }
-  async function suggest(){
+  async function suggest(retryReview=false){
     const online=source==='online';
-    const markitConsent='Send this completed work and your reviewed criteria to the AI marking provider? Confirm permission to process the work. Every proposed Markit mark requires teacher confirmation.';
+    const markitConsent='Allow AI to process this script and marking criteria?';
     if(!window.confirm(markit?markitConsent:online?'No official scheme is uploaded. Allow the AI to research the teacher-entered question text online, then mark this learner against the cited draft criteria? All marks require teacher review. Student answers are not sent to the web search step.':(scanned?'Send the scanned script, original paper and scheme to OpenAI':'Send the paper, scheme and this learner’s answers to OpenAI') + (data.markingGateway ? ' via Vercel AI Gateway' : '') + ' for marking? Confirm that you have permission. Remove unnecessary identifying information from scanned scripts where possible. Clear marks will be saved automatically; uncertain marks will be flagged amber for review.'+(scanned?' Two independent models will check the marks. Multiple-choice and zero-mark suggestions always require teacher review.':'')+''))return;
     setWorking(true); setError('');setInitialInterrupted(false);
     try {
       // One request per batch. Earlier successful marks remain saved even if a later batch fails.
       for(let batch=0;batch<40;batch++){
-        const out=await call('suggest-marks',{method:'POST',teacher:true,body:{id,submission_id:submission.id,consent:true,online_reference:!markit&&online}});
+        const out=await call('suggest-marks',{method:'POST',teacher:true,body:{id,submission_id:submission.id,consent:true,online_reference:!markit&&online,retry_review:retryReview}});
         await refresh();
         if(!out.remaining)break;
         if(batch===39)throw Error('Marking is not complete. Select Mark with AI to continue.');
@@ -198,48 +210,47 @@ function LearnerReport({ data, submission, onSaved, onClose, onStep, refresh }) 
   }
   const byQuestion = new Map(submission.answers.map(a => [a.question_id, a]));
   const flagged = submission.answers.filter(needsReview).length;
+  const draft=submission.markit_draft;
+  const running=['pending','processing','failed'].includes(submission.auto_mark_status);
+  const confirmedTotal=submission.answers.filter(a=>!needsReview(a)&& (a.teacher_reviewed?a.final_mark!=null:a.suggested_mark!=null)).reduce((sum,a)=>sum+Number(markOf(a)),0);
+  const shownTotal=submission.total_mark??(draft?.status==='provisional'?draft.total:confirmedTotal);
+  const shownGrade=submission.grade??draft?.grade;
+  const sorted=[...data.questions].sort((a,b)=>Number(needsReview(byQuestion.get(b.id)))-Number(needsReview(byQuestion.get(a.id))));
   return (
     <div className="acc-card acc-report">
+      <div className="acc-actions no-print acc-report-nav">
+        <button onClick={onClose}><ArrowLeft size={16}/>Results</button>
+        <button onClick={() => onStep(-1)} aria-label="Previous learner"><ChevronLeft size={16}/></button>
+        <button onClick={() => onStep(1)} aria-label="Next learner"><ChevronRight size={16}/></button>
+      </div>
       <div className="acc-report-head">
-        <div>
-          <small className="acc-eyebrow">{markit?'Markit · Learner report':'Learner report'}</small>
-          <h2>{submission.student_name}</h2>
-          {!!submission.tab_exits && <p>Page hidden {submission.tab_exits} time(s). This browser signal alone does not establish misconduct.</p>}
-          <p className="acc-muted">{data.assessment.title}{scanned?' · Handwritten script':''} · {STATUS[submission.status]}{submission.submitted_at ? ` ${formatDateTime(submission.submitted_at)}` : ''}</p>
-        </div>
+        <div><h2>{submission.student_name}</h2><p className="acc-muted">{data.assessment.title}</p></div>
         <div className="acc-summary">
-          <div><b>{fmt(submission.total_mark)} / {fmt(data.assessment.total_marks)}</b><span>{criterionMode?'Criterion points':'Marks'}</span></div>
-          {!criterionMode&&<div><b>{submission.percentage == null ? '–' : `${fmt(submission.percentage)}%`}</b><span>Score</span></div>}
-          <div><b>{['pending','processing'].includes(submission.auto_mark_status)?'Pending':submission.grade || '–'}</b><span>{flagged||['pending','processing','failed'].includes(submission.auto_mark_status)?'Provisional grade':'Grade'}</span></div>
+          <div><b>{submission.status==='in_progress'?'—':fmt(shownTotal)} / {fmt(data.assessment.total_marks)}</b><span>{flagged||running?(draft?.status==='provisional'||!scanned?'Provisional marks':'Confirmed subtotal'):criterionMode?'Criterion points':'Marks'}</span></div>
+          {!criterionMode&&<div><b>{submission.percentage!=null?fmt(submission.percentage)+'%':draft?.percentage!=null?fmt(draft.percentage)+'%':'—'}</b><span>Score</span></div>}
+          <div><b>{shownGrade||'—'}</b><span>{flagged||running?'Provisional grade':'Grade'}</span></div>
         </div>
       </div>
       <div className="acc-actions no-print">
-        <button onClick={() => onStep(-1)}><ChevronLeft size={16} />Previous</button>
-        <button onClick={() => onStep(1)}>Next<ChevronRight size={16} /></button>
-        <button onClick={() => window.print()}><Printer size={16} />Print report</button>
-        <ResultsPdfButton data={data} submission={submission} disabled={working}/>
-        {scanned&&<AnnotatedWorkButton data={data} submission={submission} disabled={working}/>}
-        <button onClick={onClose}><ArrowLeft size={16}/>{markit?'Back to Markit job':'Back to student results'}</button>
+        <ResultsPdfButton data={data} submission={submission} disabled={working} compact exports/>
+        {scanned&&<button onClick={viewScan}>{scan?'Hide script':'View script'}</button>}
+        {data.markingKeyConfigured&&source&&submission.status!=='in_progress'&&(running||submission.answers.some(a=>!a.teacher_reviewed&&!aiMarkDetails(a)))&&<button className="primary" disabled={working||!aiAllowed||markingInProgress(submission)} onClick={()=>suggest(false)}>{working?'Marking…':'Mark / resume'}</button>}
+        {oldReview&&data.markingKeyConfigured&&source&&<button disabled={working||!aiAllowed||markingInProgress(submission)} onClick={()=>suggest(true)}>{working?'Marking…':'Recheck flagged'}</button>}
       </div>
-      <div className="acc-actions no-print">
-        {scanned&&<button onClick={viewScan}>{scan?'Hide scanned script':'View scanned script'}</button>}
-        {markit&&data.assessment.paper_url&&<button onClick={()=>viewMarkitSource('paper')}>Original question paper</button>}
-        {markit&&data.assessment.mark_scheme_url&&<button onClick={()=>viewMarkitSource('mark_scheme')}>Uploaded marking scheme</button>}
-        {!scanned&&/\.pdf$/i.test(data.assessment.paper_name) && <button onClick={async()=>{
-          if(paper)return setPaper('');
-          try {setPaper((await call('file',{teacher:true,query:{id}})).url)} catch(e){setError(e.message)}
-        }}>{paper?'Hide':'View'} annotated paper</button>}
-        {submission.status!=='in_progress' &&
-          (data.markingKeyConfigured && source ?
-          <button className={markit?'primary':undefined} disabled={working||!aiAllowed||markingInProgress(submission)} onClick={suggest}>{working?'Checking against scheme…':markit?'Mark / resume':source==='scheme'?'Mark with AI using uploaded scheme':source==='teacher'?'Mark with AI using teacher criteria':'Mark using online references (review required)'}</button> :
-          <Notice tone="warn">{markit?'AI marking is unavailable. You can still review and mark manually.':'AI marking unavailable. Check the mark scheme or mark manually.'}</Notice>)}
-      </div>
-      {markit&&submission.markit_draft?.status==='provisional'&&<Notice tone="warn"><b>AI draft estimate (not final):</b> {fmt(submission.markit_draft.total)} / {fmt(data.assessment.total_marks)} {criterionMode?'criterion points':'marks'}{submission.markit_draft.percentage!=null&&!criterionMode?' · '+fmt(submission.markit_draft.percentage)+'%':''}{submission.markit_draft.grade?' · estimated grade '+submission.markit_draft.grade:''}. Confirm the proposed marks after checking the original.</Notice>}
-      {markit&&submission.markit_draft?.status==='partial'&&<Notice tone="warn">Suggested subtotal: {fmt(submission.markit_draft.total)} / {fmt(submission.markit_draft.marked_available)} marks across {submission.markit_draft.marked_questions} of {submission.markit_draft.total_questions} questions. The full paper is out of {fmt(data.assessment.total_marks)}; final grade awaits unresolved marks.</Notice>}
-      {markit&&agreed.length>0&&<div className="acc-card no-print"><h3>Review and confirm</h3><p>{agreed.length} independently agreed marks · {uncertain.length} requiring separate review.</p><button className="primary" type="button" disabled={working||submission.auto_mark_status==='processing'} onClick={approveAgreed}>Confirm {agreed.length} agreed marks</button></div>}
-      {markit&&agreed.length>0&&<section className="acc-card"><h3>Draft learner feedback</h3><p>{feedbackNarrative(developmentSummary(data.questions,draftAnswers),submission.student_name,'learner')}</p><small>Provisional feedback based on the agreed suggestions; confirm marks before sharing.</small></section>}
-      {!markit&&<IssueResultsAccess assessmentId={id} submission={submission}/>}
-      {markit&&<><MarkitUsage entitlement={markitAllowance(data)}/><MarkitCriteria assessment={data.assessment}/>{!aiAllowed&&<Notice tone="warn">{markitAllowance(data)?'Your free AI marking allowance is exhausted. Review existing suggestions or record manual marks.':'Your marking allowance could not be verified. Refresh to check it; manual review remains available.'}</Notice>}<MarkitGrade data={data} submission={submission} refresh={refresh}/></>}
+      {agreed.length>0&&<div className="acc-actions no-print"><button className="primary" disabled={working||submission.auto_mark_status==='processing'} onClick={approveAgreed}>Confirm {agreed.length} agreed marks</button></div>}
+      {!!flagged&&<p className="acc-flag-note"><TriangleAlert size={15}/> {flagged} to review</p>}
+      <details className="acc-extra-actions no-print"><summary>More options</summary>
+        <div className="acc-actions">
+          <ResultsPdfButton data={data} submission={submission} disabled={working} full/>
+          {scanned&&<AnnotatedWorkButton data={data} submission={submission} disabled={working}/>}
+          {markit&&data.assessment.paper_url&&<button onClick={()=>viewMarkitSource('paper')}>Question paper</button>}
+          {markit&&data.assessment.mark_scheme_url&&<button onClick={()=>viewMarkitSource('mark_scheme')}>Mark scheme</button>}
+          {!scanned&&/\.pdf$/i.test(data.assessment.paper_name)&&<button onClick={async()=>{if(paper)return setPaper('');try{setPaper((await call('file',{teacher:true,query:{id}})).url)}catch(e){setError(e.message)}}}>{paper?'Hide paper':'View paper'}</button>}
+        </div>
+        {!markit&&<IssueResultsAccess assessmentId={id} submission={submission}/>}
+        {markit&&<><MarkitUsage entitlement={markitAllowance(data)}/><MarkitCriteria assessment={data.assessment}/><MarkitGrade data={data} submission={submission} refresh={refresh}/></>}
+      </details>
+      {markit&&submission.total_mark!=null&&!shownGrade&&<p className="acc-muted">Grade needed · More options → Grade settings</p>}
       <Notice tone="error">{error}</Notice>
       {(submission.auto_mark_status==='failed'||(markit&&initialInterrupted))&&<Notice tone="warn">Your work is saved. Marking was interrupted; select Mark / resume to continue from the saved marks.</Notice>}
       {scan&&<section className="acc-card">
@@ -250,12 +261,12 @@ function LearnerReport({ data, submission, onSaved, onClose, onStep, refresh }) 
       </section>}
       {paper && <div className="acc-paper" style={{height:'75vh'}}><Paper url={paper} questions={data.questions}
         answers={Object.fromEntries(submission.answers.map(a=>[a.question_id,a.student_answer]))} canDownload={submission.status!=='in_progress'}/></div>}
-      {flagged > 0 && <Notice tone="warn"><TriangleAlert size={15} /> {flagged} answer{flagged === 1 ? '' : 's'} flagged amber need{flagged === 1 ? 's' : ''} your decision. {scanned?'The final grade and class analysis exclude this paper until all uncertain marks are reviewed.':'The total includes the suggested marks until you decide.'}</Notice>}
       {submission.status === 'in_progress' && <Notice>This learner has not submitted yet.</Notice>}
-      {submission.status!=='in_progress'&&<DevelopmentFeedback summary={developmentSummary(data.questions,submission.answers)} studentName={submission.student_name} teacher={!markit}/>}
-      {submission.status!=='in_progress' && (markit?[...data.questions].sort((a,b)=>Number(uncertain.some(x=>x.question_id===b.id))-Number(uncertain.some(x=>x.question_id===a.id))):data.questions).map(q => (
-        <AnswerReview key={q.id} question={q} answer={byQuestion.get(q.id)} onSaved={onSaved} scanned={scanned} criterionMode={criterionMode}/>
+      <h3>Question marks</h3>
+      {submission.status!=='in_progress' && sorted.map(q => (
+        <AnswerReview key={q.id} question={q} answer={byQuestion.get(q.id)} onSaved={onSaved} scanned={scanned} criterionMode={criterionMode} disabled={working}/>
       ))}
+      {submission.status!=='in_progress'&&<DevelopmentFeedback summary={developmentSummary(data.questions,submission.answers)} studentName={submission.student_name} teacher={false}/>}
     </div>
   );
 }
@@ -286,16 +297,18 @@ export default function Results({ id, markitRoute=false, initialSubmissionId=nul
   const needsAi=(data?.submissions||[]).filter(s=>s.status!=='in_progress'&&s.answers.some(a=>!a.teacher_reviewed&&!aiMarkDetails(a)));
   const sourceFor=s=>markingSource(data?.assessment,data?.questions,{gateway:data?.markingGateway,scanned:s.work_key?.startsWith('assessments/scans/')});
   const unmarked=needsAi.filter(s=>sourceFor(s)&&!markingInProgress(s)&&(!markit||canMarkitAi(data,s)));
+  const oldFlagged=markit?(data.submissions||[]).filter(s=>!markingInProgress(s)&&canMarkitAi(data,s)&&s.answers.some(a=>needsReview(a)&&aiMarkDetails(a)&&aiMarkDetails(a)?.review_version!==2)):[];
   const [bulkOutcome,setBulkOutcome]=useState(null),bulkLock=useRef(false);
-  async function markClass(){
-    if(bulkLock.current||!unmarked.length)return;
-    const containsScans=unmarked.some(s=>s.work_key?.startsWith('assessments/scans/')),online=unmarked.some(s=>sourceFor(s)==='online');
-    if(!window.confirm('Mark all '+unmarked.length+' submitted learner scripts using the available marking criteria? Confirm permission to process these responses.'+(online?' Some papers require online reference research based only on teacher-entered question text; all such suggestions need teacher review.':'')+(containsScans?' Scanned papers may contain identifying information; remove unnecessary details where possible.':' Learner names are not sent separately.')))return;
+  async function markClass(recheck=false){
+    const selected=recheck?oldFlagged:unmarked;
+    if(bulkLock.current||!selected.length)return;
+    const containsScans=selected.some(s=>s.work_key?.startsWith('assessments/scans/')),online=selected.some(s=>sourceFor(s)==='online');
+    if(!window.confirm((recheck?'Recheck flags for ':'Mark all ')+selected.length+' submitted learner scripts using the available marking criteria? Confirm permission to process these responses.'+(online?' Some papers require online reference research based only on teacher-entered question text; all such suggestions need teacher review.':'')+(containsScans?' Scanned papers may contain identifying information; remove unnecessary details where possible.':' Learner names are not sent separately.')))return;
     bulkLock.current=true;setError('');setInterrupted(false);setBulkOutcome(null);
     try{
       const result=await markLearnerBatch({
-        submissions:unmarked.map(s=>({id:s.id,name:s.student_name,source:sourceFor(s)})),
-        mark:s=>call('suggest-marks',{method:'POST',teacher:true,body:{id,submission_id:s.id,consent:true,online_reference:s.source==='online'}}),
+        submissions:selected.map(s=>({id:s.id,name:s.student_name,source:sourceFor(s)})),
+        mark:s=>call('suggest-marks',{method:'POST',teacher:true,body:{id,submission_id:s.id,consent:true,online_reference:s.source==='online',retry_review:recheck}}),
         onProgress:p=>setBulkMarking('Marking '+p.index+' of '+p.total+' · question batch '+p.batch+'…'),
         onPaper:load,
       });
@@ -359,8 +372,9 @@ export default function Results({ id, markitRoute=false, initialSubmissionId=nul
         {markit&&<small className="acc-eyebrow">Markit · Private marking job</small>}<h1>{a.title}</h1>
         <p className="acc-muted">{stats.submitted} submitted · {data.submissions.length} students · {fmt(a.total_marks)} marks{stats.pending_scans>0?' · '+stats.pending_scans+' scanned paper(s) awaiting final marks':''}</p>
         <div className="acc-actions"><button onClick={load} disabled={!!bulkMarking}><RefreshCw size={15}/>Refresh</button><button onClick={download} disabled={!data.submissions.length||!!bulkMarking}><Download size={15}/>Download results</button>
-          <ResultsPdfButton data={data} disabled={!data.submissions.length||!!bulkMarking||batchBusy}/>
-          {data.markingKeyConfigured&&(unmarked.length>0||bulkMarking)&&<button className="primary" disabled={!!bulkMarking||batchBusy} onClick={markClass}>{bulkMarking||'Mark all submitted work ('+unmarked.length+')'}</button>}
+          <ResultsPdfButton data={data} disabled={!data.submissions.length||!!bulkMarking||batchBusy} compact exports/>
+          {data.markingKeyConfigured&&(unmarked.length>0||bulkMarking)&&<button className="primary" disabled={!!bulkMarking||batchBusy} onClick={()=>markClass(false)}>{bulkMarking||'Mark all submitted work ('+unmarked.length+')'}</button>}
+          {data.markingKeyConfigured&&oldFlagged.length>0&&<button disabled={!!bulkMarking||batchBusy} onClick={()=>markClass(true)}>Recheck flagged ({oldFlagged.length})</button>}
           {!markit&&(releasedNow?<button disabled={!!bulkMarking} onClick={()=>release(false)}>Withdraw results</button>:<button className="primary" disabled={!!bulkMarking} onClick={()=>release(true)}><Send size={15}/>Release results</button>)}
         </div>
         {markit&&interrupted&&<Notice tone="warn">Your scripts are saved. Some marking was interrupted; select Mark with AI to resume.</Notice>}{!markit&&releasedNow&&<section className="acc-card">
@@ -380,18 +394,20 @@ export default function Results({ id, markitRoute=false, initialSubmissionId=nul
       {!bulkMarking&&bulkOutcome&&<Notice tone={bulkOutcome.failed.length?'warn':'info'}>{bulkOutcome.complete.length} learner script(s) marked. {bulkOutcome.failed.length?bulkOutcome.failed.length+' need retry: '+bulkOutcome.failed.map(s=>s.name).filter(Boolean).join(', '):'Review flagged answers before finalising results.'}</Notice>}
       {bulkMarking&&<Notice>Keep this page open while marking. Each completed script is saved separately, and interrupted scripts can resume.</Notice>}
       {!bulkMarking&&data.markingKeyConfigured&&needsAi.some(s=>!sourceFor(s))&&<Notice tone="warn">Some submitted work has no usable marking scheme or complete teacher criteria. Configure the criteria before bulk AI marking.</Notice>}
-      {markit?<MarkitCriteria assessment={a}/>:<>
+      {!markit&&<details className="acc-card no-print"><summary>Import paper scripts</summary>
         <ScannedScriptUpload assessment={a} refresh={load} disabled={!!bulkMarking||batchBusy} markingAvailable={data.markingKeyConfigured} onSelect={setSelected}/>
         <Suspense fallback={<p className="acc-muted">Loading QR paper batch tools…</p>}><BatchScannedScripts assessment={a} submissions={data.submissions} refresh={load} disabled={!!bulkMarking} markingAvailable={data.markingKeyConfigured} onBusyChange={setBatchBusy}/></Suspense>
-      </>}
+      </details>}
       {markit&&markitAllowance(data)?.remaining===0&&<Notice tone="warn">Free marking allowance used. Manual review remains available.</Notice>}
       <div className="acc-card">
         <div className="acc-line"><h2>Student results</h2><label className="acc-check"><input type="checkbox" checked={onlyFlagged} onChange={e=>setOnlyFlagged(e.target.checked)}/>Needs review only</label></div>
         {!submissions.length?<p className="acc-muted">{onlyFlagged?'No students awaiting review.':'No students have joined yet.'}</p>:
           <div className="acc-student-list">{submissions.map(s=><div className="acc-student-row" key={s.id}>
             <div><strong>{s.student_name}</strong>{s.work_key?.startsWith('assessments/scans/')&&<small>Scanned paper</small>}{s.status==='in_progress'?<small>In progress</small>:s.flagged_count>0?<small className="acc-flag-note"><TriangleAlert size={13}/>{s.flagged_count} to review · provisional</small>:null}</div>
-            <div className="acc-student-score"><strong>{s.status==='in_progress'?'—':`${fmt(s.total_mark)} / ${fmt(a.total_marks)}`}</strong>{markit&&s.markit_draft?.status==='provisional'&&<small>Draft: {fmt(s.markit_draft.total)} / {fmt(a.total_marks)}{s.markit_draft.grade?' · estimated '+s.markit_draft.grade:''} (not final)</small>}{s.status!=='in_progress'&&<small>{criterionMode?'Criterion-based':s.percentage==null?'Score pending':fmt(s.percentage)+'%'} · {['pending','processing'].includes(s.auto_mark_status)?'Marking in progress':(s.grade?'Grade '+s.grade+(s.flagged_count||s.auto_mark_status==='failed'?' (provisional)':''):'Grade pending')}</small>}</div>
-            <button disabled={!!bulkMarking||batchBusy} onClick={()=>{setSelected(s.id);scrollTo(0,0)}}>Detailed results</button>
+            <div className="acc-student-score"><strong>{s.status==='in_progress'?'—':`${fmt(s.total_mark??(s.markit_draft?.status==='provisional'?s.markit_draft.total:s.answers.filter(a=>!needsReview(a)&&(a.teacher_reviewed?a.final_mark!=null:a.suggested_mark!=null)).reduce((sum,a)=>sum+Number(markOf(a)),0)))} / ${fmt(a.total_marks)}`}</strong>
+              {s.status!=='in_progress'&&<small>{['pending','processing'].includes(s.auto_mark_status)?'Marking…':s.total_mark==null&&s.markit_draft?.status!=='provisional'?'Confirmed subtotal':[!criterionMode&&(s.percentage??s.markit_draft?.percentage)!=null?fmt(s.percentage??s.markit_draft?.percentage)+'%':null,s.grade||s.markit_draft?.grade?'Grade '+(s.grade||s.markit_draft?.grade):'No grade',s.flagged_count?'Provisional':null].filter(Boolean).join(' · ')}</small>}
+            </div>
+            <button disabled={!!bulkMarking||batchBusy} onClick={()=>{setSelected(s.id);scrollTo(0,0)}}>View results</button>
           </div>)}</div>}
       </div>
       {!markit&&sharing&&<div className="acc-modal" onClick={e=>e.target===e.currentTarget&&setSharing(false)}><div className="acc-modal-body"><h2>{a.title}</h2><SharePanel assessment={a} onClose={()=>setSharing(false)}/></div></div>}

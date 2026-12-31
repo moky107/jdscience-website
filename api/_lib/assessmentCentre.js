@@ -1,3 +1,4 @@
+import {normaliseGradePolicy} from '../../src/assessment-centre/gradeBoundaries.js';
 import {markingProvider} from './markingProvider.js';
 import {markingSource,markingInProgress} from '../../src/assessment-centre/bulkMarking.js';
 import {isMarkit,markitPrepare,markitResearch,markitCreate,markitList,markitConfig,markitGrade,markitIdentify,calculateMarkitGrade,hasMarkitGradeScale,markitGradeBasis} from './markitWorkflow.js';
@@ -111,7 +112,7 @@ async function recompute(store, assessment, questions, submission) {
   const s = summarise(questions, answers, boundariesOf(assessment));
   const patch = submission.status === 'in_progress' ? { flagged_count: s.flagged } : { total_mark: s.total, percentage: s.percentage, grade: s.grade, flagged_count: s.flagged };
   if(isMarkit(assessment)){
-    const unresolved=questions.filter(q=>!answers.some(a=>a.question_id===q.id&&a.teacher_reviewed&&a.final_mark!=null)).length;
+    const unresolved=questions.filter(q=>!answers.some(a=>a.question_id===q.id&&(a.teacher_reviewed?a.final_mark!=null:a.suggested_mark!=null&&!needsReview(a)))).length;
     const ready=unresolved===0;
     const criterion=assessment.markit_metadata?.grade_mode==='criteria';
     const grade=ready?(hasMarkitGradeScale(assessment)&&!criterion?calculateMarkitGrade(assessment,s.total):submission.grade||null):null;
@@ -609,7 +610,7 @@ async function suggestMarks({store,teacher,body,req}) {
       const prior=await store.db.select('submission_answers',{submission_id:submission.id});
       if(prior.some(a=>!a.teacher_reviewed&&!aiMarkDetails(a)))await reserveMarkitUse(store,teacher,submission.id);
     }
-    const result=await gradeQuestionSubmission({store,assessment,submission,questions,provider,read,timeout:40000,source});
+    const result=await gradeQuestionSubmission({store,assessment,submission,questions,provider,read,timeout:40000,source,retryReview:body.retry_review===true&&isMarkit(assessment)});
     if(isMarkit(assessment))await settleMarkitUse(store,teacher,submission.id);
     await store.db.update('submissions',{id:submission.id,auto_mark_status:'processing',auto_mark_started_at:started},{auto_mark_status:result.remaining?'pending':'done'});
     return result;
@@ -623,12 +624,13 @@ async function suggestMarks({store,teacher,body,req}) {
 // Limit each AI request and persist each batch before taking the next one. Every
 // question remains in the official paper; scores accumulate across successful batches.
 const MARK_BATCH = 8;
-async function gradeQuestionSubmission({store,assessment,submission,questions,provider,read,timeout,source=markingSource(assessment,questions,{gateway:provider?.gateway,scanned:isScanned(submission)})}){
+async function gradeQuestionSubmission({store,assessment,submission,questions,provider,read,timeout,retryReview=false,source=markingSource(assessment,questions,{gateway:provider?.gateway,scanned:isScanned(submission)})}){
   const answers=await store.db.select('submission_answers',{submission_id:submission.id});
   const byAnswer=new Map(answers.map(a=>[a.question_id,a]));
+  const eligible=a=>a&&!a.teacher_reviewed&&(!aiMarkDetails(a)||(retryReview&&needsReview(a)&&aiMarkDetails(a)?.review_version!==2));
   const waiting=questions.filter(q=>{
     const a=byAnswer.get(q.id);
-    return a && !a.teacher_reviewed && !aiMarkDetails(a);
+    return eligible(a);
   });
   if(!waiting.length){await recompute(store,assessment,questions,submission);return {suggestions:[],remaining:false};}
   const batch=waiting.slice(0,MARK_BATCH);
@@ -646,13 +648,13 @@ async function gradeQuestionSubmission({store,assessment,submission,questions,pr
     const answer=byAnswer.get(suggestion.id);
     if(!answer||answer.teacher_reviewed)continue;
     const observed=scan?{...answer,student_answer:suggestion.transcription}:answer;
-    const patch=aiMarkPatch(byQuestion.get(suggestion.id),observed,suggestion);
+    const patch=aiMarkPatch(byQuestion.get(suggestion.id),observed,suggestion,{scanned:markit&&!!scan});
     if(scan)patch.student_answer=suggestion.transcription;
     changes.push({match:{id:answer.id,teacher_reviewed:false,updated_at:answer.updated_at},patch});
   }
   if(changes.length)await store.db.updateMany('submission_answers',changes);
   const updated=await recompute(store,assessment,questions,submission);
-  const remaining=updated.answers.some(a=>!a.teacher_reviewed&&!aiMarkDetails(a));
+  const remaining=updated.answers.some(eligible);
   return {suggestions,remaining};
 }
 
@@ -772,6 +774,21 @@ async function mark({ store, teacher, body }) {
   const { submission: updated, summary } = await recompute(store, assessment, questions, isMarkit(assessment)&&body.decision?{...submission,grade:null}:submission);
   const { access_token_hash, candidate_secret_hash, ...safe } = updated;
   return { answer: saved, submission: safe, summary };
+}
+
+async function setMarkitGradePolicy({store,teacher,body}){
+  const assessment=await owned(store,teacher,body.id);
+  if(!isMarkit(assessment)||assessment.markit_metadata?.grade_mode!=='marks')fail('Choose a marks-based Markit job.',409);
+  if(!['published','teacher'].includes(body.grade_policy?.mode))fail('Select a verified or teacher-defined grade scale.');
+  let policy;
+  try{policy=normaliseGradePolicy(body.grade_policy,assessment);}catch(e){fail(e.message);}
+  const submissions=await store.db.select('submissions',{assessment_id:assessment.id});
+  if(submissions.some(s=>markingInProgress(s)))fail('Wait for marking to finish before changing boundaries.',409);
+  const [saved]=await store.db.update('assessments',{id:assessment.id,teacher_id:teacher.id},{markit_metadata:{...assessment.markit_metadata,grade_policy:policy},grade_boundaries:null,updated_at:new Date().toISOString()});
+  if(!saved)fail('Marking job not found.',404);
+  const questions=await questionsOf(store,saved.id);
+  for(const sub of submissions)await recompute(store,saved,questions,sub);
+  return {gradeBasis:markitGradeBasis(saved)};
 }
 
 async function approveMarkitAgreed({store,teacher,body}){
@@ -1102,6 +1119,7 @@ const ACTIONS = {
   'markit-research':{method:'POST',teacher:true,run:ctx=>markitResearch({...ctx,questionRows,provider:markingProvider(process.env,ctx.req)})},
   'markit-create':{method:'POST',teacher:true,run:ctx=>markitCreate({...ctx,questionRows})},
   'markit-approve-agreed':{method:'POST',teacher:true,run:approveMarkitAgreed},
+  'markit-grade-policy':{method:'POST',teacher:true,run:setMarkitGradePolicy},
   'markit-grade':{method:'POST',teacher:true,run:ctx=>markitGrade({...ctx,owned,questionsOf})},
   'create-scanned-submission':{method:'POST',teacher:true,run:createScannedSubmission},
   'scanned-file':{method:'GET',teacher:true,run:scannedFile},
