@@ -1,4 +1,5 @@
 import {PDFDocument,degrees} from 'pdf-lib';
+import {candidateIdentity} from './candidateIdentity.js';
 
 // Camera pages never leave the device until the teacher explicitly saves the script.
 export const MAX_SCRIPT_BYTES=30*1024*1024;
@@ -75,14 +76,29 @@ export async function scanPdf(pages){
 // no unknown/illegible candidate is silently assigned as a new identity.
 export function suggestedPageStarts(pages,observations){
   const rows=new Map((observations||[]).map(row=>[row.page,row]));
-  let prior='';
-  return pages.map((p,i)=>{
-    const observation=rows.get(i+1),ref=String(observation?.candidate_ref||'').trim().slice(0,120);
-    const changed=!!ref&&!!prior&&ref.toLowerCase()!==prior.toLowerCase();
+  const result=[];
+  let prior=null,startIndex=0;
+  const same=(a,b)=>a&&b&&a.toLowerCase()===b.toLowerCase();
+  for(let i=0;i<pages.length;i++){
+    const observation=rows.get(i+1),identity=candidateIdentity(observation||{});
+    const ref=identity.candidate_reference||'';
+    const sameId=same(prior?.candidate_id,identity.candidate_id),sameName=same(prior?.candidate_name,identity.candidate_name);
+    const changedId=!!prior?.candidate_id&&!!identity.candidate_id&&!sameId;
+    const changedName=!!prior?.candidate_name&&!!identity.candidate_name&&!sameName;
+    const legacyChanged=!!ref&&!!prior?.candidate_reference&&!identity.candidate_name&&!identity.candidate_id&&!prior.candidate_name&&!prior.candidate_id&&!same(ref,prior.candidate_reference);
+    // An ID-only continuation of the same learner is NOT a new script. A
+    // conflicting explicit identity always requires a teacher to check it.
+    const changed=changedId||changedName||legacyChanged;
     const start=i===0||observation?.starts_script===true||changed;
-    if(ref)prior=ref;
-    return {...p,start,ref:start?ref:'',observation:observation?.note||'',uncertain:!observation||observation.starts_script==null||(start&&!ref)};
-  });
+    const uncertain=!observation||observation.starts_script==null||(start&&!ref)||(sameId&&changedName);
+    if(start){prior=identity;startIndex=i;}
+    else if(prior&&!changed&&(sameId||sameName)){
+      prior=candidateIdentity({candidate_name:prior.candidate_name||identity.candidate_name,candidate_id:prior.candidate_id||identity.candidate_id,candidate_reference:prior.candidate_reference});
+      result[startIndex].ref=prior.candidate_reference||result[startIndex].ref;
+    }
+    result.push({...pages[i],start,ref:start?ref:'',observation:observation?.note||'',uncertain});
+  }
+  return result;
 }
 export function splitConfirmedPages(pages,maxScripts){
   const groups=[],refs=new Set();
