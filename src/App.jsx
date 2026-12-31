@@ -977,6 +977,14 @@ function Hero({ onScroll, onBrowse, onShop }) {
           >
             Book a Tutor
           </a>
+          <a
+            href="/assessment-centre"
+            style={ctaBaseStyle}
+            onMouseEnter={(e) => applyCtaHover(e.currentTarget)}
+            onMouseLeave={(e) => resetCtaHover(e.currentTarget)}
+          >
+            Assessment Centre
+          </a>
         </div>
       </div>
 
@@ -1019,32 +1027,49 @@ function Hero({ onScroll, onBrowse, onShop }) {
 
 function BoardStrip() {
   const isMobile = useIsMobile();
+  const boards = ["AQA", "Edexcel", "OCR", "Eduqas", "WJEC", "Pearson", "NCFE"];
   return (
-    <div style={{ background: "#fff", borderBottom: "1px solid #eee", padding: isMobile ? "14px 16px" : "16px 16px" }}>
-      <div style={{ maxWidth: 1100, margin: "0 auto", display: "flex", gap: 10, justifyContent: "center", alignItems: "center", flexWrap: "wrap", color: "#475569", fontWeight: 700 }}>
-        <span style={{ color: "#94a3b8", fontSize: 13, letterSpacing: ".02em", textTransform: "uppercase" }}>Covering:</span>
-        {["AQA", "Edexcel", "OCR", "Eduqas", "WJEC", "Pearson", "NCFE"].map((b) => (
-          <span
-            key={b}
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              justifyContent: "center",
-              padding: isMobile ? "10px 14px" : "8px 13px",
-              borderRadius: 999,
-              border: "1px solid rgba(0, 150, 136, .18)",
-              background: "#ecfeff",
-              color: TEAL_DARK,
-              fontSize: isMobile ? 14 : 13,
-              lineHeight: 1.1,
-              whiteSpace: "nowrap",
-            }}
-          >
-            {b}
-          </span>
-        ))}
+    <section aria-label="Exam boards covered" style={{ background: "#fff", borderBottom: "1px solid #eee", padding: isMobile ? "16px 12px" : "16px" }}>
+      <div style={{ maxWidth: 1100, margin: "0 auto", display: "flex", flexDirection: isMobile ? "column" : "row", gap: 10, justifyContent: "center", alignItems: "center", color: "#475569", fontWeight: 700 }}>
+        <span style={{ color: "#475569", fontSize: 13, letterSpacing: ".02em", textTransform: "uppercase" }}>Covering:</span>
+        <div style={{
+          display: isMobile ? "grid" : "flex",
+          gridTemplateColumns: isMobile ? "repeat(3, minmax(0, 1fr))" : undefined,
+          width: isMobile ? "100%" : "auto",
+          maxWidth: isMobile ? 420 : "100%",
+          gap: isMobile ? 8 : 10,
+          flexWrap: "wrap",
+          justifyContent: "center",
+          alignItems: "center",
+        }}>
+          {boards.map((b, index) => (
+            <span
+              key={b}
+              style={{
+                display: "flex",
+                boxSizing: "border-box",
+                alignItems: "center",
+                justifyContent: "center",
+                gridColumn: isMobile && index === boards.length - 1 ? "2" : undefined,
+                minWidth: 0,
+                minHeight: isMobile ? 36 : undefined,
+                padding: isMobile ? "8px 4px" : "8px 13px",
+                borderRadius: 999,
+                border: "1px solid rgba(0, 150, 136, .18)",
+                background: "#ecfeff",
+                color: TEAL_DARK,
+                fontSize: 13,
+                lineHeight: 1.15,
+                textAlign: "center",
+                overflowWrap: "anywhere",
+              }}
+            >
+              {b}
+            </span>
+          ))}
+        </div>
       </div>
-    </div>
+    </section>
   );
 }
 
