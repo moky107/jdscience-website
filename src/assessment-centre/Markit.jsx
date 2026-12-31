@@ -1,6 +1,8 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {ArrowLeft,ArrowRight,ClipboardCheck,FileText,Plus,RefreshCw,Trash2,Upload} from 'lucide-react';
 import MarkitUsage from './MarkitUsage.jsx';
+import MarkitScriptIntake from './MarkitScriptIntake.jsx';
+import {appendScriptFiles} from './markitCapture.js';
 import {Link,Notice,TopBar,useCentre} from './AssessmentCentre.jsx';
 import {call,uploadFile,formatDateTime} from './api.js';
 import {QUALIFICATIONS,EXAM_BOARDS,QUESTION_TYPES} from './marking.js';
@@ -8,7 +10,6 @@ import {blankMarkitQuestion,markitEntitlement,parseMarkitBoundaries,reviewedMark
 
 const POST=(action,body)=>call(action,{method:'POST',teacher:true,body});
 const FILE_TYPES='.pdf,.docx,.png,.jpg,.jpeg,.webp';
-const SCAN_TYPES='.pdf,.png,.jpg,.jpeg,.webp';
 const blankForm={title:'',subject:'',qualification:'',exam_board:'',task_context:'',source_mode:'uploaded',grade_mode:'marks',boundaries:''};
 function fileDescription(file){return file?file.name+' · '+Math.max(1,Math.round(file.size/1024))+' KB':'No file selected';}
 export default function Markit(){
@@ -18,7 +19,7 @@ export default function Markit(){
   const [paper,setPaper]=useState(null),[scheme,setScheme]=useState(null),[consent,setConsent]=useState(false);
   const [questions,setQuestions]=useState([]),[criteria,setCriteria]=useState(''),[sources,setSources]=useState([]),[reference,setReference]=useState(null),[confirmedText,setConfirmedText]=useState(false),[reviewed,setReviewed]=useState(false);
   const [busy,setBusy]=useState(false),[progress,setProgress]=useState(''),[formError,setFormError]=useState('');
-  const [uncertainCreate,setUncertainCreate]=useState(false);
+  const [uncertainCreate,setUncertainCreate]=useState(false),[intakePending,setIntakePending]=useState(false);
   const uploads=useRef(new Map()),busyRef=useRef(false);
   async function refresh(){
     setError('');
@@ -31,13 +32,13 @@ export default function Markit(){
   }
   useEffect(()=>{refresh()},[]);
   const resetDraft=()=>{setQuestions([]);setCriteria('');setSources([]);setReference(null);setConfirmedText(false);setReviewed(false);};
-  function begin(){setForm({...blankForm});setScripts([]);setPaper(null);setScheme(null);setConsent(false);resetDraft();uploads.current=new Map();setStep('files');setFormError('');setUncertainCreate(false);setCreating(true);}
+  function begin(){setIntakePending(false);setForm({...blankForm});setScripts([]);setPaper(null);setScheme(null);setConsent(false);resetDraft();uploads.current=new Map();setStep('files');setFormError('');setUncertainCreate(false);setCreating(true);}
   function update(key,value){setForm(previous=>({...previous,[key]:value}));setReviewed(false);}
-  function chooseFiles(list){
-    if(busy)return;
-    const files=[...list];setFormError('');
-    if(files.length>(entitlement?.maxScripts||0)){setFormError('Your plan allows '+(entitlement?.maxScripts||0)+' script(s) in this job.');return;}
-    setScripts(files.map(file=>({file,student_name:''})));
+  function addFiles(files){
+    if(busy)return false;
+    setFormError('');
+    try{setScripts(appendScriptFiles(scripts,files,entitlement?.maxScripts||0));return true;}
+    catch(e){setFormError(e.message);return false;}
   }
   function editScript(i,value){setScripts(rows=>rows.map((r,j)=>i===j?{...r,student_name:value}:r))}
   function invalidateReference(){setReference(null);setSources([]);setConfirmedText(false);setReviewed(false);}
@@ -130,14 +131,14 @@ export default function Markit(){
     <TopBar><Link to="/assessment-centre">My Assessments</Link></TopBar>
     <Link to="/assessment-centre" className="acc-back"><ArrowLeft size={16}/>My Assessments</Link>
     <div className="acc-head"><h1>Markit</h1><div className="acc-actions">
-      {!creating&&<button type="button" className="primary acc-big" onClick={begin} disabled={!canCreate}><Plus size={18}/>Upload script</button>}
+      {!creating&&<button type="button" className="primary acc-big" onClick={begin} disabled={!canCreate}><Plus size={18}/>Add scripts</button>}
       <MarkitUsage entitlement={entitlement}/></div>
     </div>
     <Notice tone="error">{error}</Notice>
     {entitlement?.plan==='basic'&&!canCreate&&<Notice tone="warn">Free marking allowance used. Saved results remain available.</Notice>}
     {openForm&&<div className="acc-form">
       {step==='files'&&<section className="acc-card">
-        <div className="acc-card-head"><i><Upload size={22}/></i><div><h2>1. Upload script</h2><span>Use learner references rather than personal details where possible.</span></div></div>
+        <div className="acc-card-head"><i><Upload size={22}/></i><div><h2>1. Add completed work</h2><span>Use learner references rather than personal details where possible.</span></div></div>
         <div className="acc-grid2">
           <label>Task or assessment title<input required value={form.title} maxLength={200} onChange={e=>update('title',e.target.value)} placeholder="e.g. GCSE Chemistry revision work" disabled={busy}/></label>
           <label>Subject<input required value={form.subject} maxLength={120} onChange={e=>update('subject',e.target.value)} placeholder="e.g. English, Chemistry, Health and Social Care" disabled={busy}/></label>
@@ -145,8 +146,8 @@ export default function Markit(){
           <label>Exam board (optional)<select value={form.exam_board} onChange={e=>update('exam_board',e.target.value)} disabled={busy}><option value="">Select if known</option>{EXAM_BOARDS.map(q=><option key={q}>{q}</option>)}</select></label>
         </div>
         <label>Task description or topic (optional)<textarea rows={3} maxLength={3000} value={form.task_context} onChange={e=>update('task_context',e.target.value)} disabled={busy} placeholder="Optional task description"/></label>
-        <label>{entitlement.batchEnabled?'Completed scripts (PDF or photos – up to '+entitlement.maxScripts+')':'Completed script (PDF or photo)'}<input type="file" accept={SCAN_TYPES} multiple={entitlement.batchEnabled} onChange={e=>chooseFiles(e.target.files)} disabled={busy}/></label>
-        {scripts.map((r,i)=><div className="acc-student-row" key={i}><div><FileText size={15}/> {fileDescription(r.file)}</div><label>Learner reference {i+1}<input required value={r.student_name} maxLength={120} onChange={e=>editScript(i,e.target.value)} disabled={busy} placeholder="e.g. Candidate 001"/></label><button type="button" aria-label={'Remove script '+(i+1)} disabled={busy} onClick={()=>setScripts(rows=>rows.filter((_,j)=>j!==i))}><Trash2 size={15}/></button></div>)}
+        <MarkitScriptIntake remaining={Math.max(0,entitlement.maxScripts-scripts.length)} disabled={busy} batch={entitlement.batchEnabled} onAdd={addFiles} onPending={setIntakePending}/>
+        {scripts.map((r,i)=><div className="acc-student-row" key={i}><div><FileText size={15}/> {fileDescription(r.file)}</div><label>Learner reference {i+1}<input required value={r.student_name} maxLength={120} onChange={e=>editScript(i,e.target.value)} disabled={busy||intakePending} placeholder="e.g. Candidate 001"/></label><button type="button" aria-label={'Remove script '+(i+1)} disabled={busy||intakePending} onClick={()=>setScripts(rows=>rows.filter((_,j)=>j!==i))}><Trash2 size={15}/></button></div>)}
         {scripts.length>1&&<Notice>Confirm each learner reference and use the same task and criteria for every script.</Notice>}
         <label>Original question paper (optional)<input type="file" accept={FILE_TYPES} disabled={busy} onChange={e=>setPaper(e.target.files[0]||null)}/>{paper&&<small>{fileDescription(paper)}</small>}</label>
         <fieldset><legend><b>How should this work be marked?</b></legend>{sourceOptions.map(([value,label])=><label className="acc-check" key={value}><input type="radio" name="markit-source" checked={form.source_mode===value} onChange={()=>{update('source_mode',value);resetDraft()}} disabled={busy}/>{label}</label>)}</fieldset>
@@ -154,9 +155,9 @@ export default function Markit(){
         {form.source_mode==='online'&&<Notice>Only task text is sent for web research. Online criteria require teacher approval.</Notice>}
         <label className="acc-check"><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)} disabled={busy}/> I have permission to upload and process this completed work. Remove identifying details where possible; AI may read the uploaded files to suggest marking criteria and marks.</label>
         <div className="acc-actions">
-          <button type="button" className="primary" disabled={busy||!consent||!scripts.length||config.markingAvailable===false} onClick={()=>prepare(true)}>Draft questions and criteria with AI <ArrowRight size={16}/></button>
-          <button type="button" disabled={busy||!consent||!scripts.length} onClick={()=>prepare(false)}>Enter questions and criteria myself</button>
-          <button type="button" disabled={busy} onClick={()=>setCreating(false)}>Cancel</button>
+          <button type="button" className="primary" disabled={busy||intakePending||!consent||!scripts.length||config.markingAvailable===false} onClick={()=>prepare(true)}>Draft questions and criteria with AI <ArrowRight size={16}/></button>
+          <button type="button" disabled={busy||intakePending||!consent||!scripts.length} onClick={()=>prepare(false)}>Enter questions and criteria myself</button>
+          <button type="button" disabled={busy||intakePending} onClick={()=>setCreating(false)}>Cancel</button>
         </div>
       </section>}
       {step==='review'&&<section className="acc-card">
