@@ -375,3 +375,56 @@ test('read actual name and ID from each owned script, correct existing private l
   assert.equal((await result(t,id)).submissions[0].student_name,draft.candidate_reference);
  }finally{if(oldKey===undefined)delete process.env.OPENAI_API_KEY;else process.env.OPENAI_API_KEY=oldKey;globalThis.fetch=env.fetch}
 });
+
+
+test('append additional scripts to a marked job without recreating criteria or touching former marks',async()=>{
+ const u=await teacher('append-existing'),other=await teacher('append-other'),t=u.token;
+ const oldKey=process.env.OPENAI_API_KEY;process.env.OPENAI_API_KEY='synthetic-test-only';
+ try{
+   const job=await make(t,{student_name:'Original learner'}),id=job.assessment.id,first=job.submission_id;
+   globalThis.fetch=fakeMark;await good('suggest-marks',t,{id,submission_id:first,consent:true});
+   const before=await result(t,id),original=before.submissions[0],newScan=await upload(t),third=await upload(t);
+   assert.equal(original.total_mark,2);assert.equal(original.grade,'High');assert.equal((await conf(t)).remaining,4);
+   const scripts=[{student_name:'New learner',scan:newScan}],payload={id,scripts,consent:true,same_assessment:true};
+   assert.equal((await post('markit-append',other.token,payload)).status,404);
+   assert.equal((await post('markit-append',t,{...payload,same_assessment:false})).status,400);
+   assert.equal((await post('markit-append',t,{...payload,scripts:[...scripts,{student_name:'Third learner',scan:third}]})).status,403);
+   assert.equal((await post('markit-append',t,{...payload,scripts:[{student_name:'Original learner',scan:newScan}]})).status,409);
+   const append=await good('markit-append',t,payload);
+   assert.equal(append.submission_ids.length,1);assert.deepEqual(append.new_submission_ids,append.submission_ids);assert.deepEqual(append.markable_submission_ids,append.submission_ids);
+   const second=append.submission_ids[0];
+   let after=await result(t,id);
+   assert.equal(after.submissions.length,2);assert.deepEqual(after.questions,before.questions);
+   assert.deepEqual(after.submissions.find(s=>s.id===first),original);
+   assert.equal(after.submissions.find(s=>s.id===second).total_mark,null);
+   assert.equal(after.submissions.find(s=>s.id===second).answers.length,before.questions.length);
+   const retry=await good('markit-append',t,payload);
+   assert.deepEqual(retry.submission_ids,[second]);assert.deepEqual(retry.new_submission_ids,[]);assert.deepEqual(retry.markable_submission_ids,[second]);
+   assert.equal((await conf(t)).remaining,4);
+   await good('suggest-marks',t,{id,submission_id:second,consent:true});
+   after=await result(t,id);
+   assert.equal(after.submissions.length,2);assert.deepEqual(after.questions,before.questions);assert.deepEqual(after.submissions.find(s=>s.id===first),original);
+   assert.equal(after.submissions.find(s=>s.id===second).total_mark,2);assert.equal(after.submissions.find(s=>s.id===second).grade,'High');
+   assert.equal((await conf(t)).remaining,3);
+   assert.deepEqual((await good('markit-append',t,payload)).markable_submission_ids,[]);
+   assert.equal((await list(t)).assessments.length,1);
+ }finally{if(oldKey===undefined)delete process.env.OPENAI_API_KEY;else process.env.OPENAI_API_KEY=oldKey;globalThis.fetch=env.fetch}
+});
+
+test('premium append validates entire batch atomically, preserves earlier marks, and keeps retries idempotent',async()=>{
+ const u=await teacher('append-batch'),t=u.token,old=process.env.MARKIT_PREMIUM_TEACHER_IDS;
+ process.env.MARKIT_PREMIUM_TEACHER_IDS=u.teacher.id;
+ try{
+   const job=await make(t,{student_name:'Existing'}),id=job.assessment.id;
+   const first=await upload(t),second=await upload(t);
+   const body={id,consent:true,same_assessment:true,scripts:[{student_name:'Additional A',scan:first},{student_name:'Additional B',scan:second}]};
+   assert.equal((await post('markit-append',t,{...body,scripts:[body.scripts[0],{student_name:'Existing',scan:second}]})).status,409);
+   assert.equal((await result(t,id)).submissions.length,1);
+   const [a,b]=await Promise.all([post('markit-append',t,body),post('markit-append',t,body)]);
+   assert.equal(a.status,200,JSON.stringify(a.data));assert.equal(b.status,200,JSON.stringify(b.data));
+   assert.deepEqual(a.data.submission_ids,b.data.submission_ids);
+   assert.equal(a.data.new_submission_ids.length+b.data.new_submission_ids.length,2);
+   const out=await result(t,id);assert.equal(out.submissions.length,3);
+   assert.ok(out.submissions.every(s=>s.answers.length===out.questions.length));
+ }finally{if(old===undefined)delete process.env.MARKIT_PREMIUM_TEACHER_IDS;else process.env.MARKIT_PREMIUM_TEACHER_IDS=old}
+});

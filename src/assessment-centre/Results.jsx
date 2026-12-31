@@ -1,4 +1,5 @@
 import {candidateIdentity} from './candidateIdentity.js';
+import MarkitAppendScripts from './MarkitAppendScripts.jsx';
 import GradeBoundarySelector,{gradePolicyForSubmit,restoredGradePolicy} from './GradeBoundarySelector.jsx';
 import {markingSource,markingInProgress,markLearnerBatch} from './bulkMarking.js';
 import MarkitUsage from './MarkitUsage.jsx';
@@ -15,7 +16,7 @@ import {unpack} from './response.js';
 import {newReviewDraft,synchroniseReviewDraft,editReviewDraft,reviewSavePayload,acknowledgeReviewSave} from './reviewDraft.js';
 import React, { useEffect, useMemo, useState, useRef, lazy, Suspense } from 'react';
 import {
-  ArrowLeft, ChevronLeft, ChevronRight, Download, ExternalLink, Lock, LockOpen, Pencil, Printer, QrCode, RefreshCw, Send, TriangleAlert, Users, X,
+  ArrowLeft, Plus, ChevronLeft, ChevronRight, Download, ExternalLink, Lock, LockOpen, Pencil, Printer, QrCode, RefreshCw, Send, TriangleAlert, Users, X,
 } from 'lucide-react';
 import { call, formatDateTime } from './api.js';
 import { Link, Notice, SharePanel, StatusBadge, TopBar, useCentre } from './AssessmentCentre.jsx';
@@ -192,7 +193,7 @@ function canMarkitAi(data,submission){
   return !!allowance&&(allowance.plan==='premium'||allowance.remaining==null||allowance.remaining>0||['used','reserved'].includes(submission.markit_usage)||submission.answers.some(aiMarkDetails));
 }
 
-function LearnerReport({ data, submission, onSaved, onClose, onStep, refresh }) {
+function LearnerReport({ data, submission, onSaved, onClose, onStep, refresh, onAddScripts }) {
   const [paper,setPaper]=useState('');
   const [scan,setScan]=useState(null);
   const scanned=typeof submission.work_key==='string'&&submission.work_key.startsWith('assessments/scans/');
@@ -251,7 +252,7 @@ function LearnerReport({ data, submission, onSaved, onClose, onStep, refresh }) 
   return (
     <div className="acc-card acc-report">
       <div className="acc-actions no-print acc-report-nav">
-        <button onClick={onClose}><ArrowLeft size={16}/>Results</button>
+        <button onClick={onClose}><ArrowLeft size={16}/>Results</button>{markit&&data.assessment.status==='active'&&<button onClick={onAddScripts} disabled={working||!markitAllowance(data)?.maxScripts}><Plus size={16}/>Add more scripts</button>}
         <button onClick={() => onStep(-1)} aria-label="Previous learner"><ChevronLeft size={16}/></button>
         <button onClick={() => onStep(1)} aria-label="Next learner"><ChevronRight size={16}/></button>
       </div>
@@ -329,6 +330,9 @@ export default function Results({ id, markitRoute=false, initialSubmissionId=nul
   const [sharing, setSharing] = useState(false);
   const [bulkMarking,setBulkMarking]=useState('');
   const [batchBusy,setBatchBusy]=useState(false);
+  const [addingScripts,setAddingScripts]=useState(false);
+  function openAppend(){setSelected(null);setOnlyFlagged(false);setAddingScripts(true);scrollTo(0,0);}
+  function closeAppend(){setAddingScripts(false);setBatchBusy(false);}
   const markit=data?.assessment.workflow==='markit';
   const criterionMode=markit&&data.assessment.markit_metadata?.grade_mode==='criteria';
   const needsAi=(data?.submissions||[]).filter(s=>s.status!=='in_progress'&&s.answers.some(a=>!a.teacher_reviewed&&!aiMarkDetails(a)));
@@ -399,7 +403,7 @@ export default function Results({ id, markitRoute=false, initialSubmissionId=nul
   const releasedNow = !!(a.results_released&&a.results_code);
 
   if(current)return <div className="assess acc acc-results acc-printing-report">
-    <TopBar/><LearnerReport key={current.id} data={data} submission={current} onSaved={saved} refresh={load} onClose={()=>{setSelected(null);scrollTo(0,0)}} onStep={step}/>
+    <TopBar/><LearnerReport key={current.id} data={data} submission={current} onSaved={saved} refresh={load} onClose={()=>{setSelected(null);scrollTo(0,0)}} onStep={step} onAddScripts={openAppend}/>
   </div>;
   return (
     <div className="assess acc acc-results">
@@ -410,8 +414,9 @@ export default function Results({ id, markitRoute=false, initialSubmissionId=nul
         <p className="acc-muted">{stats.submitted} submitted · {data.submissions.length} students · {fmt(a.total_marks)} marks{stats.pending_scans>0?' · '+stats.pending_scans+' scanned paper(s) awaiting final marks':''}</p>
         <div className="acc-actions"><button onClick={load} disabled={!!bulkMarking}><RefreshCw size={15}/>Refresh</button><button onClick={download} disabled={!data.submissions.length||!!bulkMarking}><Download size={15}/>Download results</button>
           <ResultsPdfButton data={data} disabled={!data.submissions.length||!!bulkMarking||batchBusy} compact exports/>
-          {data.markingKeyConfigured&&(unmarked.length>0||bulkMarking)&&<button className="primary" disabled={!!bulkMarking||batchBusy} onClick={()=>markClass(false)}>{bulkMarking||'Mark all submitted work ('+unmarked.length+')'}</button>}
-          {data.markingKeyConfigured&&oldFlagged.length>0&&<button disabled={!!bulkMarking||batchBusy} onClick={()=>markClass(true)}>Recheck flagged ({oldFlagged.length})</button>}
+          {markit&&a.status==='active'&&<button className="primary" disabled={!!bulkMarking||batchBusy||addingScripts||!markitAllowance(data)?.maxScripts} onClick={openAppend}><Plus size={16}/>Add more scripts</button>}
+          {data.markingKeyConfigured&&(unmarked.length>0||bulkMarking)&&<button className="primary" disabled={!!bulkMarking||batchBusy||addingScripts} onClick={()=>markClass(false)}>{bulkMarking||'Mark all submitted work ('+unmarked.length+')'}</button>}
+          {data.markingKeyConfigured&&oldFlagged.length>0&&<button disabled={!!bulkMarking||batchBusy||addingScripts} onClick={()=>markClass(true)}>Recheck flagged ({oldFlagged.length})</button>}
           {!markit&&(releasedNow?<button disabled={!!bulkMarking} onClick={()=>release(false)}>Withdraw results</button>:<button className="primary" disabled={!!bulkMarking} onClick={()=>release(true)}><Send size={15}/>Release results</button>)}
         </div>
         {markit&&interrupted&&<Notice tone="warn">Your scripts are saved. Some marking was interrupted; select Mark with AI to resume.</Notice>}{!markit&&releasedNow&&<section className="acc-card">
@@ -431,6 +436,7 @@ export default function Results({ id, markitRoute=false, initialSubmissionId=nul
       {!bulkMarking&&bulkOutcome&&<Notice tone={bulkOutcome.failed.length?'warn':'info'}>{bulkOutcome.complete.length} learner script(s) marked. {bulkOutcome.failed.length?bulkOutcome.failed.length+' need retry: '+bulkOutcome.failed.map(s=>s.name).filter(Boolean).join(', '):'Review flagged answers before finalising results.'}</Notice>}
       {bulkMarking&&<Notice>Keep this page open while marking. Each completed script is saved separately, and interrupted scripts can resume.</Notice>}
       {!bulkMarking&&data.markingKeyConfigured&&needsAi.some(s=>!sourceFor(s))&&<Notice tone="warn">Some submitted work has no usable marking scheme or complete teacher criteria. Configure the criteria before bulk AI marking.</Notice>}
+      {markit&&addingScripts&&<MarkitAppendScripts key={a.id} data={data} refresh={load} onClose={closeAppend} onBusy={setBatchBusy} onOutcome={setBulkOutcome}/>}
       {!markit&&<details className="acc-card no-print"><summary>Import paper scripts</summary>
         <ScannedScriptUpload assessment={a} refresh={load} disabled={!!bulkMarking||batchBusy} markingAvailable={data.markingKeyConfigured} onSelect={setSelected}/>
         <Suspense fallback={<p className="acc-muted">Loading QR paper batch tools…</p>}><BatchScannedScripts assessment={a} submissions={data.submissions} refresh={load} disabled={!!bulkMarking} markingAvailable={data.markingKeyConfigured} onBusyChange={setBatchBusy}/></Suspense>
@@ -447,7 +453,7 @@ export default function Results({ id, markitRoute=false, initialSubmissionId=nul
             <div className="acc-student-score"><strong>{s.status==='in_progress'?'—':`${fmt(total)} / ${fmt(a.total_marks)}`}</strong>
               {s.status!=='in_progress'&&<small>{[!criterionMode&&score!=null?fmt(score)+'%':null,grade?'Grade '+grade:preview.missing?'Grade pending':'No grade',pending?'Provisional':null].filter(Boolean).join(' · ')}</small>}
             </div>
-            <button disabled={!!bulkMarking||batchBusy} onClick={()=>{setSelected(s.id);scrollTo(0,0)}}>View results</button>
+            <button disabled={!!bulkMarking||batchBusy||addingScripts} onClick={()=>{setSelected(s.id);scrollTo(0,0)}}>View results</button>
           </div>})}</div>}
       </div>
       {!markit&&sharing&&<div className="acc-modal" onClick={e=>e.target===e.currentTarget&&setSharing(false)}><div className="acc-modal-body"><h2>{a.title}</h2><SharePanel assessment={a} onClose={()=>setSharing(false)}/></div></div>}

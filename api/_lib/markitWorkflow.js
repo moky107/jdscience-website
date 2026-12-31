@@ -1,4 +1,4 @@
-import {createHash,createHmac,randomBytes,timingSafeEqual} from 'node:crypto';
+import {createHash,createHmac,randomBytes,randomUUID,timingSafeEqual} from 'node:crypto';
 import {StoreError,uuidPattern} from './assessmentCentreStore.js';
 import {accessCode,gradeFor} from '../../src/assessment-centre/marking.js';
 import {normaliseGradePolicy,gradeBasis} from '../../src/assessment-centre/gradeBoundaries.js';
@@ -256,6 +256,36 @@ export async function markitCreate(ctx){
     if(e.code==='duplicate')fail('A scan is already linked to another job. No duplicate job was saved.',409);
     throw e;
   }
+}
+// Reuse this job's exact saved questions, rubric and grade policy. No new
+// assessment or source objects are created and previously marked rows stay intact.
+export async function markitAppend(ctx){
+  const {store,teacher,body}=ctx;
+  if(body.consent!==true||body.same_assessment!==true||!uuidPattern.test(String(body.id||'')))fail('Confirm the scripts belong to the same assessment and permission to process them.');
+  const [assessment]=await store.db.select('assessments',{id:body.id,teacher_id:teacher.id});
+  if(!isMarkit(assessment))fail('Markit job not found.',404);
+  if(assessment.status!=='active')fail('Restore the marking job before adding scripts.',409);
+  const entitlement=await markitEntitlement(store,teacher),input=body.scripts;
+  if(!Array.isArray(input)||!input.length||input.length>entitlement.maxScripts)fail('Your account allowance does not cover this number of additional scripts.',403);
+  const questions=await store.db.select('assessment_questions',{assessment_id:assessment.id});
+  if(!questions.length||questions.length!==Number(assessment.question_count))fail('The saved assessment criteria are incomplete.',409);
+  if(!store.blobs)fail('Private file storage is unavailable.',503);
+  let sourceSize=0;
+  for(const ref of [assessment.paper_url,assessment.mark_scheme_url].filter(Boolean)){
+    const size=await store.blobs.size(String(ref).replace(/^(r2|local):/,''));
+    if(!size)fail('A saved source document is unavailable. Check this assessment before adding scripts.',409);
+    sourceSize+=size;
+  }
+  const prepared=[],names=new Set(),keys=new Set(),stamp=new Date().toISOString();
+  for(const row of input){
+    const name=trim(row?.student_name,120,'learner name or ID',true),scan=await checkedFile(ctx,row?.scan,true);
+    if(names.has(name.toLowerCase())||keys.has(scan.key))fail('Each additional script needs a unique learner reference and upload.');
+    if(scan.size+sourceSize>32_000_000)fail('A script plus its saved sources exceeds 32 MB. Compress it before importing.',413);
+    names.add(name.toLowerCase());keys.add(scan.key);
+    prepared.push({id:randomUUID(),student_name:name,work_key:scan.key,status:'submitted',submitted_at:stamp,started_at:stamp,agreed_terms:false,agreed_at:stamp,
+      access_token_hash:createHash('sha256').update(randomBytes(32)).digest('hex'),auto_mark_status:'pending',total_mark:null,percentage:null,grade:null,flagged_count:questions.length});
+  }
+  return store.db.appendMarkitRows(assessment.id,teacher.id,prepared);
 }
 export async function markitList({store,teacher}){
   const jobs=(await store.db.select('assessments',{teacher_id:teacher.id},{order:['created_at','desc']})).filter(isMarkit);

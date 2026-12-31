@@ -1,7 +1,7 @@
 import {normaliseGradePolicy} from '../../src/assessment-centre/gradeBoundaries.js';
 import {markingProvider} from './markingProvider.js';
 import {markingSource,markingInProgress} from '../../src/assessment-centre/bulkMarking.js';
-import {isMarkit,markitPrepare,markitResearch,markitCreate,markitList,markitConfig,markitGrade,markitIdentify,markitReadIdentity,markitRenameLearner,calculateMarkitGrade,hasMarkitGradeScale,markitGradeBasis} from './markitWorkflow.js';
+import {isMarkit,markitPrepare,markitResearch,markitCreate,markitAppend,markitList,markitConfig,markitGrade,markitIdentify,markitReadIdentity,markitRenameLearner,calculateMarkitGrade,hasMarkitGradeScale,markitGradeBasis} from './markitWorkflow.js';
 import {markitEntitlement,reserveMarkitUse,settleMarkitUse} from './markitQuota.js';
 import {gradeMarkit} from './markitGrader.js';
 import { pipeline } from 'node:stream/promises';
@@ -1139,6 +1139,7 @@ const ACTIONS = {
   'markit-rename-learner':{method:'POST',teacher:true,run:markitRenameLearner},
   'markit-research':{method:'POST',teacher:true,run:ctx=>markitResearch({...ctx,questionRows,provider:markingProvider(process.env,ctx.req)})},
   'markit-create':{method:'POST',teacher:true,run:ctx=>markitCreate({...ctx,questionRows})},
+  'markit-append':{method:'POST',teacher:true,run:markitAppend},
   'markit-approve-agreed':{method:'POST',teacher:true,run:approveMarkitAgreed},
   'approve-suggestions':{method:'POST',teacher:true,run:approveSuggestions},
   'markit-grade-policy':{method:'POST',teacher:true,run:setMarkitGradePolicy},
