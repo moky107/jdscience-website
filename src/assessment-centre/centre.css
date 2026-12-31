@@ -466,3 +466,27 @@ h1 .acc-badge { font-size:13px; margin-left:6px; letter-spacing:0 }
 .markit-group-field input:not([type=checkbox]) {width:100%;min-width:0}
 .markit-documents .acc-grid2>div {min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:5px}
 .markit-documents small {overflow-wrap:anywhere}
+
+/* Results: dense question list, expandable evidence and optional comments. */
+.acc-report .acc-review {padding:10px 12px;margin:7px 0;box-shadow:none}
+.acc-report .acc-review>summary {cursor:pointer;list-style:none;min-height:30px}
+.acc-report .acc-review>summary::before {content:'›';font-size:21px;font-weight:bold;line-height:1;color:var(--acc-muted)}
+.acc-report .acc-review[open]>summary::before {transform:rotate(90deg)}
+.acc-report .acc-review>summary::-webkit-details-marker {display:none}
+.acc-report .acc-ai-evidence {margin:8px 0;padding:8px 0}
+.acc-report .acc-report-nav {margin-top:0}
+.acc-report .acc-extra-actions {margin:8px 0}
+.acc-report .acc-development {margin:10px 0;padding:12px 14px}
+.acc-report .acc-development h2 {font-size:18px;margin:0 0 6px}
+.acc-report .acc-development p {margin:6px 0}
+.acc-export-buttons{display:inline-flex;flex-wrap:wrap;gap:8px;align-items:center}
+
+@media(max-width:600px){
+  .acc-report .acc-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%;gap:6px}
+  .acc-report .acc-summary div{min-width:0;padding:10px 5px;border-radius:10px}
+  .acc-report .acc-summary b{font-size:clamp(16px,5vw,22px);white-space:normal}
+  .acc-report .acc-summary span{font-size:11px}
+  .acc-report .acc-export-buttons{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%;gap:5px}
+  .acc-report .acc-export-buttons button{justify-content:center;padding-inline:5px;font-size:12px;white-space:nowrap}
+  .acc-report .acc-export-buttons .acc-small{grid-column:1/-1}
+}

@@ -42,7 +42,7 @@ function fakeMark(_url,options){
  return aiResponse({results:context.questions.map(q=>({label:q.label,mark:q.maximum,transcription:'Legible response with evidence',scan_page:1,confidence:'high',evidence:'A clear claim supported by relevant evidence.',feedback:'You linked the claim and evidence clearly.',review_reason:'',strength:'You used clear evidence.',improvement:null,next_step:null,topic:'Subject evidence'}))});
 }
 
-test('scan-first Markit jobs stay private; prepare is draft-only, dual suggestions provisional until teacher review; failed first batch releases quota and deletion never refunds consumed use',async()=>{
+test('scan-first Markit jobs stay private; prepare is draft-only, high-confidence dual suggestions automatically marked; failed first batch releases quota and deletion never refunds consumed use',async()=>{
  const user=await teacher('markit-basic'),other=await teacher('markit-other'),t=user.token,otherT=other.token;
  process.env.OPENAI_API_KEY='synthetic-test-only';
  try{
@@ -81,9 +81,9 @@ test('scan-first Markit jobs stay private; prepare is draft-only, dual suggestio
   globalThis.fetch=fakeMark;
   await good('suggest-marks',t,{id,submission_id:sid,consent:true});
   r=await result(t,id);const s=r.submissions[0];
-  assert.equal(s.markit_usage,'used');assert.equal(s.total_mark,null);assert.equal(s.grade,null);
-  assert.deepEqual(s.markit_draft,{status:'provisional',total:2,percentage:100,grade:'High'});
-  assert.equal(s.answers[0].flag_status,'amber');assert.equal(s.answers[0].suggested_mark,2);
+  assert.equal(s.markit_usage,'used');assert.equal(s.total_mark,2);assert.equal(s.grade,'High');
+  assert.equal(s.markit_draft,null);
+  assert.equal(s.answers[0].flag_status,'green');assert.equal(s.answers[0].suggested_mark,2);
   assert.match(s.answers[0].ai_reasoning,/"scan_page_verified":true/);
   assert.equal((await conf(t)).remaining,4);
   await good('suggest-marks',t,{id,submission_id:sid,consent:true});
@@ -124,8 +124,8 @@ test('premium is server provisioned; partial batch invalidity rolls back; criter
   const job=await good('markit-create',t,batch),id=job.assessment.id,sid=job.submission_ids[0];assert.equal(job.submission_ids.length,2);
   globalThis.fetch=fakeMark;await good('suggest-marks',t,{id,submission_id:sid,consent:true});
   let r=await result(t,id),s=r.submissions.find(x=>x.id===sid);
-  assert.equal(s.markit_draft.grade,null);assert.equal(s.markit_draft.percentage,null);assert.equal(s.markit_usage,null);
-  assert.equal((await post('markit-grade',t,{id,submission_id:sid,grade:'Pass',confirm:true})).status,409);
+  assert.equal(s.markit_draft,null);assert.equal(s.grade,null);assert.equal(s.percentage,null);assert.equal(s.markit_usage,null);
+  assert.equal(s.total_mark,2);
   await good('mark',t,{answer_id:s.answers[0].id,decision:'accept'});
   r=await result(t,id);s=r.submissions.find(x=>x.id===sid);assert.equal(s.grade,null);assert.equal(s.percentage,null);
   await good('markit-grade',t,{id,submission_id:sid,grade:'P1 achieved',confirm:true});
@@ -185,7 +185,7 @@ test('premium page identification reads an owned temporary PDF, returns ordered 
  }finally{if(oldPremium===undefined)delete process.env.MARKIT_PREMIUM_TEACHER_IDS;else process.env.MARKIT_PREMIUM_TEACHER_IDS=oldPremium;if(oldKey===undefined)delete process.env.OPENAI_API_KEY;else process.env.OPENAI_API_KEY=oldKey;globalThis.fetch=env.fetch}
 });
 
-test('Markit raw official grade requires exact total; bulk approval confirms only the reviewed independent suggestions',async()=>{
+test('Markit raw official grade requires exact total; high-confidence automatic grade recalculates when a teacher changes a mark',async()=>{
  const user=await teacher('raw-grade'),t=user.token;
  const oldKey=process.env.OPENAI_API_KEY;process.env.OPENAI_API_KEY='synthetic-test-only';
  const grade_policy={mode:'published',confirmed:true,catalog_id:'AQA|GCSE|2018|June|8461|1H|Higher',year:2018,session:'June',specification:'8461',component:'1H',tier:'Higher'};
@@ -196,10 +196,10 @@ test('Markit raw official grade requires exact total; bulk approval confirms onl
    const job=await good('markit-create',t,{...data,scan});
    globalThis.fetch=async(_url,options)=>{const payload=JSON.parse(options.body);const context=JSON.parse(payload.input[0].content.at(-1).text);return aiResponse({results:context.questions.map(q=>({label:q.label,mark:56,transcription:'Evidence',scan_page:1,confidence:'high',evidence:'Observed',feedback:'You gained 56 marks.',review_reason:'',strength:'You provided evidence.',improvement:'Explain further.',next_step:'Practise the topic.',topic:'Biology'}))});};
    await good('suggest-marks',t,{id:job.assessment.id,submission_id:job.submission_id,consent:true});
-   let r=await result(t,job.assessment.id);assert.equal(r.markitGradeBasis.status,'verified');assert.equal(r.submissions[0].markit_draft.grade,'8');assert.equal(r.submissions[0].grade,null);
+   let r=await result(t,job.assessment.id);assert.equal(r.markitGradeBasis.status,'verified');assert.equal(r.submissions[0].markit_draft,null);assert.equal(r.submissions[0].grade,'8');
    const ans=r.submissions[0].answers[0],payload={id:job.assessment.id,submission_id:job.submission_id,confirm:true,answers:[{id:ans.id,mark:ans.suggested_mark,updated_at:ans.updated_at}]};
    assert.equal((await post('markit-approve-agreed',t,{...payload,answers:[{...payload.answers[0],mark:55}]})).status,409);
-   await good('markit-approve-agreed',t,payload);r=await result(t,job.assessment.id);
+   assert.equal((await post('markit-approve-agreed',t,payload)).status,409);r=await result(t,job.assessment.id);
    assert.equal(r.submissions[0].total_mark,56);assert.equal(r.submissions[0].grade,'8');
    assert.equal((await post('markit-grade',t,{id:job.assessment.id,submission_id:job.submission_id,grade:'9',confirm:true})).status,409);
    await good('mark',t,{answer_id:ans.id,decision:'set',mark:55,unlocked:true});r=await result(t,job.assessment.id);assert.equal(r.submissions[0].grade,'7');
@@ -215,5 +215,53 @@ test('a single script draft suggests only a visibly identified candidate and rej
    const out=await good('markit-prepare',t,{...base,scan});assert.equal(out.candidate_reference,'C001');
    globalThis.fetch=async()=>aiResponse({...draft,candidate_conflict:true});
    assert.equal((await post('markit-prepare',t,{...base,scan})).status,422);
+ }finally{if(oldKey===undefined)delete process.env.OPENAI_API_KEY;else process.env.OPENAI_API_KEY=oldKey;globalThis.fetch=env.fetch}
+});
+
+
+test('paper scan: correct prose MCQ and legible wrong answer are marked, genuine disagreement retains suggestion and only old flagged answers can be rechecked',async()=>{
+ const user=await teacher('markit-review'),t=user.token,store=await getStore();
+ const oldKey=process.env.OPENAI_API_KEY;process.env.OPENAI_API_KEY='synthetic-test-only';
+ const questions=[
+ {question_number:'1',prompt:'Identify the process in mitochondria.',question_type:'mcq',marks_available:1,expected_answer:'Correct answer: aerobic respiration.'},
+ {question_number:'2',prompt:'State a cause of COPD.',question_type:'short',marks_available:1,expected_answer:'Smoking or pollutants.'},
+ {question_number:'3',prompt:'Describe two cellular structures.',question_type:'extended',marks_available:2,expected_answer:'One mark each for two correct structures.'},
+ {question_number:'4',prompt:'Identify a structure.',question_type:'short',marks_available:1,expected_answer:'Nucleoid.'}
+ ];
+ try{
+  const job=await make(t,{questions});const id=job.assessment.id,sid=job.submission_id;
+  let calls=0,labels=[];
+  globalThis.fetch=async(_url,options)=>{
+    const p=JSON.parse(options.body),v=p.model.includes('mini'),ctx=JSON.parse(p.input[0].content.at(-1).text);calls++;labels.push(ctx.questions.map(q=>q.label));
+    return aiResponse({results:ctx.questions.map(q=>{
+      const n=Number(q.label),mark=n===1?1:n===2?0:n===3?(v?2:1):0;
+      const transcription=n===1?(v?'aerobic respiration.':'aerobic respiration'):n===2?'Weak blood cells':n===3?'Two structures': '';
+      return {label:q.label,mark,transcription,scan_page:1,confidence:'high',evidence:'Observed answer',feedback:n===2?'Smoking is a common cause of COPD.':'You identified evidence.',review_reason:'',strength:null,improvement:n===2?'State smoking or long-term exposure to pollutants.':null,next_step:null,topic:'Biology'};
+    })});
+  };
+  await good('suggest-marks',t,{id,submission_id:sid,consent:true});
+  let r=await result(t,id),sub=r.submissions[0],by=Object.fromEntries(r.questions.map(q=>[q.question_number,sub.answers.find(a=>a.question_id===q.id)]));
+  assert.equal(by['1'].flag_status,'green');assert.equal(by['1'].suggested_mark,1);
+  assert.equal(by['2'].flag_status,'red');assert.equal(by['2'].suggested_mark,0);
+  assert.equal(by['3'].flag_status,'amber');assert.equal(by['3'].suggested_mark,1);
+  assert.equal(by['4'].flag_status,'amber');assert.equal(by['4'].suggested_mark,0);
+  assert.equal(sub.flagged_count,2);assert.equal(sub.total_mark,null);assert.equal(sub.grade,null);
+  // Simulate a legacy flagged answer. New flagged output is never automatically retried.
+  const old=JSON.parse(by['3'].ai_reasoning.slice('AI_MARK_V1:'.length));delete old.review_version;
+  await store.db.update('submission_answers',{id:by['3'].id},{ai_reasoning:'AI_MARK_V1:'+JSON.stringify(old),suggested_mark:null});
+  await good('suggest-marks',t,{id,submission_id:sid,consent:true,retry_review:true});
+  assert.deepEqual(labels.slice(-2),[['3'],['3']]);assert.equal(calls,4);
+  await good('suggest-marks',t,{id,submission_id:sid,consent:true,retry_review:true});assert.equal(calls,4);
+  r=await result(t,id);sub=r.submissions[0];by=Object.fromEntries(r.questions.map(q=>[q.question_number,sub.answers.find(a=>a.question_id===q.id)]));
+  await good('mark',t,{answer_id:by['3'].id,decision:'accept'});
+  await good('mark',t,{answer_id:by['4'].id,decision:'set',mark:1});
+  r=await result(t,id);assert.equal(r.submissions[0].total_mark,3);assert.equal(r.submissions[0].flagged_count,0);assert.equal(r.submissions[0].percentage,60);assert.equal(r.submissions[0].grade,'Developing');
+  await good('mark',t,{answer_id:by['3'].id,decision:'set',mark:2});
+  r=await result(t,id);assert.equal(r.submissions[0].total_mark,4);assert.equal(r.submissions[0].grade,'High');
+  assert.equal((await conf(t)).remaining,4);
+  let changed=await post('markit-grade-policy',t,{id,grade_policy:{mode:'teacher',confirmed:true,maximum:6,thresholds:[{grade:'9',min:4},{grade:'U',min:0}],source_label:'Teacher mock',scope:'teacher'}});
+  assert.equal(changed.status,400);
+  await good('markit-grade-policy',t,{id,grade_policy:{mode:'teacher',confirmed:true,maximum:5,thresholds:[{grade:'9',min:4},{grade:'U',min:0}],source_label:'Teacher mock',scope:'teacher'}});
+  r=await result(t,id);assert.equal(r.submissions[0].grade,'9');assert.equal(r.submissions[0].total_mark,4);
  }finally{if(oldKey===undefined)delete process.env.OPENAI_API_KEY;else process.env.OPENAI_API_KEY=oldKey;globalThis.fetch=env.fetch}
 });
