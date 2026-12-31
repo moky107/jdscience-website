@@ -78,7 +78,7 @@ export default function Markit(){
   async function upload(file,purpose,label){
     if(!file)return undefined;
     const cached=uploads.current.get(file);
-    if(cached?.purpose===purpose)return cached.value;
+    if(cached&&cached.purpose===purpose)return cached.value;
     setProgress('Uploading '+label+'…');
     const value=await uploadFile(file,p=>setProgress('Uploading '+label+' · '+Math.round(p*100)+'%'),purpose);
     uploads.current.set(file,{purpose,value});return value;
