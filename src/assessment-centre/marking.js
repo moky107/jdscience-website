@@ -1,4 +1,5 @@
 import {unpack,hasWork} from './response.js';
+import {choiceOptions} from './questionParts.js';
 // Shared by the browser and the serverless API. No DOM or Node-only APIs here.
 
 export const ASSESSMENT_TYPES = [
@@ -342,7 +343,9 @@ export function questionGuidance(question,answer,{audience='learner',scanned=fal
   const strength=feedbackText(ai?.strength)||null;
   const outcome=lost===0?'Correct':mark===0?'Incorrect':'Partly correct';
   const expected=String(question.expected_answer||'').trim().replace(/^correct answer\s*:\s*/i,'');
-  const criteria=expected? (question.question_type==='mcq'&&mcqLetters(expected)?'Option '+mcqLetters(expected).split('').join(', '):expected):null;
+  const letters=question.question_type==='mcq'?mcqLetters(expected):null;
+  const selected=letters?choiceOptions(question.prompt).filter(c=>letters.includes(c.letter)):[];
+  const criteria=expected?(letters?(selected.length===letters.length?selected.map(c=>c.letter+'. '+c.text).join('; '):'Option '+letters.split('').join(', ')):expected):null;
   // The actual criterion belongs to this question only, and this projection
   // is returned to learners only after their results have been released.
   // For partial credit retain the specific missing evidence where available.

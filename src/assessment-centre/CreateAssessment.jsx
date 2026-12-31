@@ -15,6 +15,24 @@ import {
 
 const pad = n => String(n).padStart(2, '0');
 const toLocalInput = ms => { const d = new Date(ms); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+const AI_TYPES=new Set(['homework','end_of_topic','afl','plenary']);
+const TOPIC_SUGGESTIONS={
+  biology:['Cell biology','Biological molecules','Organisation','Infection and response','Photosynthesis','Respiration','Genetics','Ecology'],
+  chemistry:['Atomic structure','Bonding','Quantitative chemistry','Acids and bases','Electrolysis','Energy changes','Rates of reaction','Organic chemistry','Chemical analysis'],
+  physics:['Energy','Electricity','Particle model','Atomic structure','Forces','Waves','Magnetism and electromagnetism','Space physics'],
+  mathematics:['Number','Fractions and percentages','Algebra','Geometry and measures','Ratio and proportion','Probability','Statistics'],
+  maths:['Number','Fractions and percentages','Algebra','Geometry and measures','Ratio and proportion','Probability','Statistics'],
+  'combined science':['Cell biology','Atomic structure','Bonding','Energy','Electricity','Forces','Waves','Ecology'],
+  'applied science':['Structure and function of cells','Chemical bonding','Laboratory techniques','Practical scientific procedures','Waves','Data analysis'],
+  'english language':['Reading comprehension','Language analysis','Structure','Evaluation','Creative writing','Transactional writing','Grammar'],
+  'english literature':['Poetry','Drama','Prose','Character and theme','Textual evidence','Comparison'],
+  'health and social care':['Human lifespan development','Communication','Person-centred care','Safeguarding','Health and wellbeing','Equality and diversity'],
+  history:['Chronology','Historical evidence','Cause and consequence','Change and continuity','Historical interpretation'],
+  geography:['Physical landscapes','Weather and climate','Ecosystems','Urbanisation','Resources','Geographical skills'],
+  'computer science':['Algorithms','Programming','Data representation','Computer systems','Networks','Cyber security'],
+  business:['Enterprise','Marketing','Finance','Operations','Human resources']
+};
+
 const blankQuestion = i => ({ question_number: String(i + 1), question_type: 'short', marks_available: 1, expected_answer: '', tolerance: 0 });
 
 function DropZone({ label, required, value, onChange, onBusy }) {
@@ -65,6 +83,9 @@ export default function CreateAssessment({ id }) {
   const [mapping, setMapping] = useState(false);
   const [sourceFile, setSourceFile] = useState(null);
   const [sourceMode,setSourceMode]=useState('upload');
+  const [topic,setTopic]=useState(''),[generationCount,setGenerationCount]=useState(10),[questionStyle,setQuestionStyle]=useState('mixed'),[difficulty,setDifficulty]=useState('standard');
+  const [generating,setGenerating]=useState(false),[generation,setGeneration]=useState(null),[generationError,setGenerationError]=useState('');
+
   const [schemeFile,setSchemeFile]=useState(null);
   const [paperUploading,setPaperUploading]=useState(false),[schemeUploading,setSchemeUploading]=useState(false);
   const [extraction,setExtraction]=useState(null),[declaredTotal,setDeclaredTotal]=useState(''),[confirmedParts,setConfirmedParts]=useState(false);
@@ -88,6 +109,12 @@ export default function CreateAssessment({ id }) {
   const [created, setCreated] = useState(null);
   const [loading, setLoading] = useState(!!id);
   const assignment=form.type==='assignment';
+  const canGenerate=!id&&AI_TYPES.has(form.type);
+  const generationInput={assessment_type:form.type,subject:form.subject.trim(),topic:topic.trim(),qualification:form.qualification,exam_board:form.exam_board==='Other'?form.board_other.trim():form.exam_board,count:Number(generationCount),question_style:questionStyle,difficulty};
+  const generationKey=JSON.stringify(generationInput);
+  const generationCurrent=!!generation&&generation.key===generationKey;
+  const generationReady=canGenerate&&!!generationInput.subject&&!!generationInput.topic&&!!generationInput.qualification&&!!generationInput.exam_board&&Number.isInteger(generationInput.count)&&generationInput.count>=1&&generationInput.count<=20;
+
   const [instructions,setInstructions]=useState('');
   const set = key => e => setForm(f => ({ ...f, [key]: e.target.value }));
 
@@ -134,9 +161,31 @@ export default function CreateAssessment({ id }) {
     setPaste('');
   };
   function changeSourceMode(mode){
-    if(mode===sourceMode||started||id)return;
+    if(mode===sourceMode||started||id||generating||(mode==='generate'&&!canGenerate))return;
     if((paper||questions.some(q=>q.prompt||q.expected_answer))&&!window.confirm('Change how you create questions? The current question draft will be cleared.'))return;
-    setSourceMode(mode);setPaper(null);setScheme(null);setSourceFile(null);setSchemeFile(null);setPending(false);setExtraction(null);setDeclaredTotal('');setConfirmedParts(false);setMapping(false);setVisualIndex(null);setQuestions([blankQuestion(0)]);setCount(1);setForm(f=>({...f,auto_ai_marking:false}));
+    setSourceMode(mode);setPaper(null);setScheme(null);setSourceFile(null);setSchemeFile(null);setPending(false);setExtraction(null);setDeclaredTotal('');setConfirmedParts(false);setMapping(false);setVisualIndex(null);setGeneration(null);setGenerationError('');setQuestions(mode==='generate'?[]:[blankQuestion(0)]);setCount(mode==='generate'?0:1);setForm(f=>({...f,auto_ai_marking:false}));
+  }
+  function changeType(e){
+    const type=e.target.value;
+    if(generating)return;
+    if(!id&&sourceMode==='generate'&&!AI_TYPES.has(type)){
+      if(questions.length&&!window.confirm('Change assessment type and clear the generated question draft?'))return;
+      setSourceMode('upload');setQuestions([blankQuestion(0)]);setCount(1);setGeneration(null);setGenerationError('');
+      setForm(f=>({...f,type,auto_ai_marking:false}));
+    }else setForm(f=>({...f,type}));
+  }
+  async function generateQuestions(){
+    if(generating||!generationReady||sourceMode!=='generate')return;
+    if(generation&&questions.length&&!window.confirm('Replace the current question draft with newly generated questions?'))return;
+    setGenerating(true);setGenerationError('');setError('');
+    try{
+      const out=await call('generate-assessment',{method:'POST',teacher:true,body:generationInput});
+      if(!Array.isArray(out.questions)||out.questions.length!==generationInput.count)throw Error('The draft was incomplete. Generate again.');
+      setQuestions(out.questions);setCount(out.questions.length);
+      setGeneration({...out,key:generationKey});
+      setForm(f=>({...f,title:f.title.trim()?f.title:out.title||topic,auto_ai_marking:markingAvailable===true}));
+    }catch(e){setGenerationError(e.message);}
+    finally{setGenerating(false);}
   }
   const totalMarks = questions.reduce((s, q) => s + (Number(q.marks_available) || 0), 0);
 
@@ -159,7 +208,8 @@ export default function CreateAssessment({ id }) {
     if (!id && form.type === 'worksheet') return;
     setError('');
     if(assignment && (![paper,scheme].every(f=>/\.(pdf|docx)$/i.test(f?.name)) || !instructions.trim()))return setError('Enter instructions and upload both the brief and criteria as PDF or DOCX.');
-    if(paperUploading||schemeUploading)return setError('Wait for the file upload to finish.');
+    if(paperUploading||schemeUploading||generating)return setError('Wait for the current operation to finish.');
+    if(sourceMode==='generate'&&(!generationCurrent||!canGenerate||!validParts||!teacherCriteriaReady(questions)))return setError('Generate the assessment and review each question and marking criterion before publishing.');
     if (!assignment && pending) return setError('Review the question paper draft first.');
     if(!assignment&&!paperReady)return setError('Review every labelled part and mark allocation and confirm the original paper total before publishing.');
     if (!id && !paper && (assignment||sourceMode==='upload')) return setError('Please upload the question paper.');
@@ -196,15 +246,15 @@ export default function CreateAssessment({ id }) {
   }
 
   const questionEditor=(<>            <div className="acc-inline">
-              <label>Number of answer boxes<input disabled={started} type="number" min={1} max={300} value={count} onChange={e => setCount(e.target.value)} onBlur={e => resize(e.target.value)} /></label>
+              <label>{sourceMode==='generate'?'Number of questions':'Number of answer boxes'}<input disabled={started} type="number" min={1} max={300} value={count} onChange={e => setCount(e.target.value)} onBlur={e => resize(e.target.value)} /></label>
               <button type="button" disabled={started} onClick={() => resize(count)}>Update</button>
               <span className="acc-total">{questions.length} questions · {totalMarks} marks</span>
             </div>
-            <details className="acc-paste">
+            {sourceMode!=='generate'&&<details className="acc-paste">
               <summary><Wand2 size={15} /> Quick fill: paste a list of answers</summary>
               <textarea value={paste} onChange={e => setPaste(e.target.value)} rows={5} placeholder={'1 B\n2 9.8 ± 0.1\n3 chlorophyll; light/sunlight [2]\n4a mitochondria'} />
               <button type="button" onClick={fillFromList} disabled={started || !paste.trim()}>Fill questions</button>
-            </details>
+            </details>}
             {!started && /\.pdf$/i.test(paper?.name || '') && <>
               <button type="button" disabled={pending} onClick={() => setMapping(!mapping)}>{mapping ? 'Close PDF layout' : 'Place answer boxes on PDF'}</button>
               {mapping && <PaperFields source={sourceFile} id={id} questions={questions} place={(i,area) => updateQuestion(i,{area:area?{...area,...(questions[i].area?.source_pages?{source_pages:questions[i].area.source_pages}:{})}:questions[i].area?.source_pages?{source_pages:questions[i].area.source_pages}:null})} />}
@@ -270,7 +320,7 @@ export default function CreateAssessment({ id }) {
             <div className="acc-types" role="radiogroup" aria-label="Type of assessment">
               {ASSESSMENT_TYPES.map(([value, label]) => (
                 <label key={value} className={`acc-type${form.type === value ? ' acc-selected' : ''}`}>
-                  <input type="radio" name="type" disabled={!!id && (assignment || value==="assignment" || (value==="worksheet" && form.type!=="worksheet"))} value={value} checked={form.type === value} onChange={set('type')} />
+                  <input type="radio" name="type" disabled={generating||!!id && (assignment || value==="assignment" || (value==="worksheet" && form.type!=="worksheet"))} value={value} checked={form.type === value} onChange={changeType} />
                   <b>{label}</b>
                 </label>
               ))}
@@ -282,15 +332,15 @@ export default function CreateAssessment({ id }) {
             <h2>2. Details</h2>
             <label>Title <span className="acc-req">*</span><input required maxLength={200} value={form.title} onChange={set('title')} placeholder="e.g. Year 10 Bioenergetics end-of-topic test" /></label>
             <div className="acc-grid3">
-              <label>Subject<input list="acc-subjects" maxLength={120} value={form.subject} onChange={set('subject')} placeholder="e.g. Biology" /></label>
+              <label>Subject<input disabled={generating} list="acc-subjects" maxLength={120} value={form.subject} onChange={set('subject')} placeholder="e.g. Biology" /></label>
               <label>Qualification
-                <select value={form.qualification} onChange={set('qualification')}>{QUALIFICATIONS.map(q => <option key={q}>{q}</option>)}</select>
+                <select disabled={generating} value={form.qualification} onChange={set('qualification')}>{QUALIFICATIONS.map(q => <option key={q}>{q}</option>)}</select>
               </label>
               <label>Exam board
-                <select value={form.exam_board} onChange={set('exam_board')}>{EXAM_BOARDS.map(b => <option key={b}>{b}</option>)}</select>
+                <select disabled={generating} value={form.exam_board} onChange={set('exam_board')}>{EXAM_BOARDS.map(b => <option key={b}>{b}</option>)}</select>
               </label>
             </div>
-            {form.exam_board === 'Other' && <label>Exam board name<input maxLength={120} value={form.board_other} onChange={set('board_other')} /></label>}
+            {form.exam_board === 'Other' && <label>Exam board name<input disabled={generating} maxLength={120} value={form.board_other} onChange={set('board_other')} /></label>}
             <datalist id="acc-subjects">{['Biology', 'Chemistry', 'Physics', 'Combined Science', 'Applied Science', 'Mathematics', 'English Language', 'English Literature', 'History', 'Geography', 'Psychology', 'Sociology', 'Computer Science', 'Business', 'Health and Social Care', 'Religious Studies', 'Modern Foreign Languages'].map(s => <option key={s} value={s} />)}</datalist>
           </div>
 
@@ -310,9 +360,31 @@ export default function CreateAssessment({ id }) {
           <div className="acc-card">
             <h2>3. Question source</h2>
             {!id&&<div className="acc-radios" role="radiogroup" aria-label="Question source">
-              <label className={sourceMode==='upload'?'acc-selected':''}><input type="radio" disabled={paperUploading||schemeUploading} name="questionSource" checked={sourceMode==='upload'} onChange={()=>changeSourceMode('upload')}/>Upload paper</label>
-              <label className={sourceMode==='manual'?'acc-selected':''}><input type="radio" disabled={paperUploading||schemeUploading} name="questionSource" checked={sourceMode==='manual'} onChange={()=>changeSourceMode('manual')}/>Create questions manually</label>
+              {canGenerate&&<label className={sourceMode==='generate'?'acc-selected':''}><input type="radio" disabled={paperUploading||schemeUploading||generating} name="questionSource" checked={sourceMode==='generate'} onChange={()=>changeSourceMode('generate')}/>Generate from topics</label>}
+              <label className={sourceMode==='upload'?'acc-selected':''}><input type="radio" disabled={paperUploading||schemeUploading||generating} name="questionSource" checked={sourceMode==='upload'} onChange={()=>changeSourceMode('upload')}/>Upload paper</label>
+              <label className={sourceMode==='manual'?'acc-selected':''}><input type="radio" disabled={paperUploading||schemeUploading||generating} name="questionSource" checked={sourceMode==='manual'} onChange={()=>changeSourceMode('manual')}/>Create questions manually</label>
             </div>}
+            {sourceMode==='generate'&&canGenerate&&<>
+              <label>Topics<input disabled={generating} maxLength={300} value={topic} onChange={e=>setTopic(e.target.value)} placeholder="e.g. Atomic structure, bonding, electrolysis"/></label>
+              {!!TOPIC_SUGGESTIONS[form.subject.trim().toLowerCase()]?.length&&<label>Add a topic<select aria-label="Add a topic" disabled={generating} value="" onChange={e=>{const next=e.target.value;if(next&&!topic.split(/[,;]+/).some(t=>t.trim().toLowerCase()===next.toLowerCase()))setTopic(t=>[t.trim(),next].filter(Boolean).join(', ').slice(0,300));}}>
+                <option value="">Choose a topic</option>{TOPIC_SUGGESTIONS[form.subject.trim().toLowerCase()].map(t=><option key={t} value={t}>{t}</option>)}
+              </select></label>}
+              <div className="acc-grid3">
+                <label>Question type<select aria-label="Question type" disabled={generating} value={questionStyle} onChange={e=>setQuestionStyle(e.target.value)}>
+                  <option value="mixed">Mixed questions</option>{QUESTION_TYPES.map(([v,l])=><option key={v} value={v}>{l}</option>)}
+                </select></label>
+                <label>Difficulty<select aria-label="Difficulty" disabled={generating} value={difficulty} onChange={e=>setDifficulty(e.target.value)}>
+                  <option value="standard">Standard for level</option><option value="foundation">Foundation / introductory</option><option value="higher">Higher / challenging</option><option value="mixed">Mixed difficulty</option>
+                </select></label>
+                <label>Questions to generate<input aria-label="Questions to generate" disabled={generating} type="number" min={1} max={20} value={generationCount} onChange={e=>setGenerationCount(e.target.value)}/></label>
+              </div>
+              <button type="button" className="primary" disabled={generating||!generationReady} onClick={generateQuestions}><Wand2 size={16}/>{generating?'Generating questions…':generation?'Generate again':'Generate questions'}</button>
+              <Notice tone="error">{generationError}</Notice>
+              {generation&&<><p className="acc-total" role="status">{generation.questions.length} questions generated · {generation.total_marks} marks</p>
+                {!generationCurrent&&<Notice tone="warn">Settings changed. Generate again to use the new selection.</Notice>}
+                {!!generation.sources?.length&&<details><summary>Curriculum sources</summary><ul>{generation.sources.map(url=><li key={url}><a href={url} target="_blank" rel="noreferrer">{url}</a></li>)}</ul></details>}
+              </>}
+            </>}
             {sourceMode==='upload'&&<><div className="acc-grid2">
               {started ? <p>Original paper · {paper?.name}</p> : <DropZone label="Question paper" required={!id} value={paper} onBusy={setPaperUploading} onChange={(value, file) => { setPaper(value); setSourceFile(file || null); setSavedPaperUrl(null); setVisualIndex(null); setMapping(false); setExtraction(null);setDeclaredTotal('');setConfirmedParts(false);if(file&&/\.pdf$/i.test(file.name)){setQuestions([]);setCount('');setPending(true);}else setQuestions(rows => rows.map(q => ({ ...q, area: null }))); }} />}
               <DropZone label="Mark scheme" value={scheme} onBusy={setSchemeUploading} onChange={(value,file) => {setScheme(value);setSchemeFile(file||null);if(uploadedPdf&&(file||schemeFile)){setPending(true);setConfirmedParts(false);} if(!id)setForm(f=>({...f,auto_ai_marking:!!value&&markingAvailable===true}));}} />
@@ -343,7 +415,7 @@ export default function CreateAssessment({ id }) {
             <p>Results are private until you release them and share the result code with learners.</p>
           </div>
 
-          <div className="acc-card">
+          {(sourceMode!=='generate'||generation&&!generating)&&<div className="acc-card">
             {uploadedPdf?<section aria-label="Detected question parts">
               <h2 id="edit-parts">6. Question paper</h2>
               <p className="acc-total" role="status">{pending?'Reading question paper…':questions.length+' question parts · '+totalMarks+' marks'}{!pending&&confirmedParts&&totalsMatch?' · Confirmed':''}</p>
@@ -353,8 +425,8 @@ export default function CreateAssessment({ id }) {
                 {extraction&&<>{(extraction.issues||[]).map((issue,i)=><p key={i} className="acc-muted">{String(issue)}</p>)}
                 <label className="acc-check"><input type="checkbox" checked={confirmedParts} disabled={!validParts||!totalsMatch} onChange={e=>setConfirmedParts(e.target.checked)}/>I checked each question label, answer box and marks against the original paper.</label></>}
               </details>}
-            </section>:<><h2 id="edit-parts">6. Edit questions and marking criteria</h2>{questionEditor}</>}
-          </div>
+            </section>:<><h2 id="edit-parts">6. {sourceMode==='generate'?'Review generated questions':'Edit questions and marking criteria'}</h2>{sourceMode==='generate'?<><p>{questions.length} questions · {totalMarks} marks</p><details open><summary>Review or edit questions and marking criteria</summary>{questionEditor}</details></>:questionEditor}</>}
+          </div>}
 
           <details className="acc-card">
             <summary>Grade boundaries (optional)</summary>
@@ -364,7 +436,7 @@ export default function CreateAssessment({ id }) {
           </>}
           <Notice tone="error">{error}</Notice>
           <div className="acc-submit">
-            <button className="primary acc-big" disabled={busy || paperUploading || schemeUploading || (!assignment && (pending||!paperReady))}><FileText size={18} />{busy ? 'Saving…' : id ? 'Save changes' : 'Create assessment'}</button>
+            <button className="primary acc-big" disabled={busy || generating || paperUploading || schemeUploading || (sourceMode==='generate'&&(!generationCurrent||!canGenerate||!validParts||!teacherCriteriaReady(questions))) || (!assignment && (pending||!paperReady))}><FileText size={18} />{busy ? 'Saving…' : id ? 'Save changes' : 'Create assessment'}</button>
           </div>
           </>}
         </form>
