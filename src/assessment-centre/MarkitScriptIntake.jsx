@@ -80,9 +80,9 @@ export default function MarkitScriptIntake({remaining,disabled,batch,onAdd,onPen
   return <section className="markit-intake" aria-label="Add completed scripts">
     <h3>Completed {batch?'scripts':'script'}</h3>
     <div className="markit-intake-options">
-      <button type="button" disabled={!enabled||!!mode||!!camera} onClick={()=>uploadRef.current?.click()}><Upload size={22}/><strong>Upload</strong><small>PDF or photos</small></button>
-      <button type="button" disabled={!enabled||!!mode||!!camera} onClick={()=>start('photo',true)}><Camera size={22}/><strong>Take a photo</strong><small>Multiple pages</small></button>
-      <button type="button" disabled={!enabled||!!mode||!!camera} onClick={()=>start('scan')}><FileScan size={22}/><strong>Scan</strong><small>One or more pages</small></button>
+      <button type="button" disabled={!enabled||!!camera||(!!mode&&pages.length>=MAX_SCAN_PAGES)} onClick={()=>mode?pagesRef.current?.click():uploadRef.current?.click()}><Upload size={22}/><strong>Upload</strong><small>PDF or photos</small></button>
+      <button type="button" disabled={!enabled||!!camera||pages.length>=MAX_SCAN_PAGES} onClick={()=>mode?openCamera():start('photo',true)}><Camera size={22}/><strong>Take a photo</strong><small>Multiple pages</small></button>
+      <button type="button" disabled={!enabled||!!camera||pages.length>=MAX_SCAN_PAGES} onClick={()=>{if(mode){setMode('scan');openCamera()}else start('scan')}}><FileScan size={22}/><strong>Scan</strong><small>One or more pages</small></button>
     </div>
     {canGroup&&!mode&&<button type="button" className="acc-link-btn" disabled={!enabled||!!camera} onClick={()=>combinedRef.current?.click()}>Identify learners in a combined PDF</button>}
     <input hidden ref={combinedRef} aria-label="Choose combined PDF" type="file" accept=".pdf,application/pdf" disabled={!enabled} onChange={e=>{const file=e.target.files?.[0];e.target.value='';if(file)run(async()=>{const ready=await combinedPdfPages(file);if(aliveRef.current){start('gallery');setPages(ready)}})}}/>
@@ -96,7 +96,7 @@ export default function MarkitScriptIntake({remaining,disabled,batch,onAdd,onPen
     <input hidden ref={pagesRef} aria-label="Choose page photos" type="file" accept={PHOTO_ACCEPT} multiple disabled={disabled} onChange={e=>{const files=Array.from(e.target.files||[]);e.target.value='';if(files.length)run(()=>appendPhotos(files))}}/>
     {mode&&<div className="markit-scan-panel">
       <h3>{mode==='scan'?'Scan learner work':'Photos of learner work'} · {pages.length} {pages.length===1?'page':'pages'}</h3>
-      <p className="acc-muted">Add every page before uploading. Take photos in order, or reorder and rotate them here.</p>
+      <p className="acc-muted">Keep using Upload, Take a photo or Scan to add pages. Review the page order, then add the completed script for upload.</p>
       {!!pages.length&&<ol className="markit-pages">{pages.map((p,i)=><li key={p.id}>
         <ScanPreview blob={p.blob} index={i}/><strong>Page {i+1}</strong>
         <div className="markit-page-tools">
