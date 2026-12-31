@@ -529,3 +529,38 @@ test('reviewed paper total blocks incorrect configured question parts; manual pa
   const manual=await call('create',{method:'POST',token,body:{...base,title:'Teacher-created questions'}});
   assert.equal(manual.status,200);assert.equal(manual.body.assessment.total_marks,3);
 });
+
+test('paperless teacher criteria support bulk and automatic AI; concurrent requests claim a learner once',async()=>{
+ const {token}=(await call('signup',{method:'POST',body:{email:'class-bulk@example.test',name:'Synthetic Class Teacher',password:'longpassword'}})).body;
+ const oldKey=process.env.OPENAI_API_KEY,oldFetch=globalThis.fetch;process.env.OPENAI_API_KEY='synthetic-bulk-only';
+ let requests=0,release,entered;
+ const gate=new Promise(resolve=>{release=resolve}),started=new Promise(resolve=>{entered=resolve});
+ try{
+   const setup={type:'homework',title:'Paperless class assessment',qualification:'GCSE',subject:'Biology',results_release:'teacher',start_time:iso(-60000),end_time:iso(3600000),questions:[{question_number:'1',question_type:'extended',prompt:'Explain the cell membrane.',expected_answer:'Controls movement; selectively permeable',marks_available:2}]};
+   const created=await call('create',{method:'POST',token,body:setup});assert.equal(created.status,200);
+   const a=created.body.assessment;
+   async function submitOne(assessment,name){
+      const j=(await call('join',{method:'POST',body:{code:assessment.access_code,name,agreed:true}})).body;
+      const q=(await call('sit',{query:{s:j.submission_id,t:j.token}})).body.questions;
+      const s=await call('submit',{method:'POST',body:{s:j.submission_id,t:j.token,answers:{[q[0].id]:'Controls movement through the membrane'}}});
+      assert.equal(s.status,200);return {id:j.submission_id,done:s.body};
+   }
+   const learners=await Promise.all([submitOne(a,'Synthetic One'),submitOne(a,'Synthetic Two')]);
+   globalThis.fetch=async(_url,options)=>{
+     requests++;const payload=JSON.parse(options.body),rows=JSON.parse(payload.input[0].content.at(-1).text);
+     assert.equal(rows[0].teacherCriteria,'Controls movement; selectively permeable');
+     assert.ok(!options.body.includes('Synthetic One')&&!options.body.includes('Synthetic Two'));
+     if(requests===1){entered();await gate;}
+     return {ok:true,json:async()=>({status:'completed',output:[{content:[{type:'output_text',text:JSON.stringify({results:rows.map(q=>({label:q.label,mark:1,feedback:'You described movement.',evidence:'Controls movement',confidence:'high',review_reason:'',strength:'You identified movement.',improvement:'Explain selective permeability.',next_step:'Compare which particles cross.',topic:'Cell membranes'}))})}]}]})};
+   };
+   const req={method:'POST',token,body:{id:a.id,submission_id:learners[0].id,consent:true}};
+   const first=call('suggest-marks',req);await started;
+   const duplicate=await call('suggest-marks',req);assert.equal(duplicate.status,409);release();
+   assert.equal((await first).status,200);
+   assert.equal((await call('suggest-marks',{...req,body:{...req.body,submission_id:learners[1].id}})).status,200);
+   const out=(await call('results',{token,query:{id:a.id}})).body;
+   assert.equal(out.submissions.length,2);assert.ok(out.submissions.every(s=>s.total_mark===1&&s.auto_mark_status==='done'&&s.answers[0].ai_reasoning.includes('AI_MARK_V1:')));assert.equal(requests,2);
+   const auto=await call('create',{method:'POST',token,body:{...setup,title:'Automatic manual criteria',auto_ai_marking:true,ai_consent:true}});
+   assert.equal(auto.status,200);const done=await submitOne(auto.body.assessment,'Synthetic Auto');assert.equal(done.done.submission.auto_mark_status,'done');assert.equal(requests,3);
+ }finally{release();globalThis.fetch=oldFetch;if(oldKey===undefined)delete process.env.OPENAI_API_KEY;else process.env.OPENAI_API_KEY=oldKey}
+});

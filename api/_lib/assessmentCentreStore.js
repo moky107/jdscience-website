@@ -46,6 +46,7 @@ function supabaseTables(client) {
     }
     return data || [];
   };
+  const applyMatch=(q,match)=>{for(const [k,v] of Object.entries(match))q=v==null?q.is(k,null):q.eq(k,v);return q;};
   return {
     async select(table, match = {}, opts = {}) {
       if (opts.in && !opts.in[1].length) return [];
@@ -56,7 +57,7 @@ function supabaseTables(client) {
     },
     async insert(table, rows) { return check(await client.from(table).insert(rows).select()); },
     async upsert(table, rows, conflict) { return rows.length ? check(await client.from(table).upsert(rows, { onConflict: conflict }).select()) : []; },
-    async update(table, match, patch) { return check(await client.from(table).update(patch).match(match).select()); },
+    async update(table, match, patch) { return check(await applyMatch(client.from(table).update(patch),match).select()); },
     async updateMany(table, changes) {
       // Each change has an optimistic match; never overwrite a teacher's concurrent review.
       const out=[];

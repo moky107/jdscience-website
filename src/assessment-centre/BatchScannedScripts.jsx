@@ -120,7 +120,7 @@ export default function BatchScannedScripts({assessment,submissions,refresh,disa
       }
       await refresh();setConfirmed(false);
       const imported=selectedGroups.filter(g=>localSaved[g.candidate.id]).length;
-      setProgress(imported+' / '+selectedGroups.length+' selected scripts saved. '+(markingAvailable?'Use “Mark submitted papers” above, then review the flagged marks.':'Open each saved learner report for manual marking.')+(imported!==selectedGroups.length?' Retry only failed candidates.':''));
+      setProgress(imported+' / '+selectedGroups.length+' selected scripts saved. '+(markingAvailable?'Use “Mark all submitted work” above, then review the flagged marks.':'Open each saved learner report for manual marking.')+(imported!==selectedGroups.length?' Retry only failed candidates.':''));
     });
   }
   return <section className="acc-card">
@@ -170,7 +170,7 @@ export default function BatchScannedScripts({assessment,submissions,refresh,disa
         <label className="acc-check"><input type="checkbox" checked={confirmed} disabled={disabledNow||!selectedGroups.length} onChange={e=>setConfirmed(e.target.checked)}/>
           I checked that the selected scripts belong to the correct learners and their pages are complete and in order. I have permission to store these scripts; any unresolved pages are excluded.</label>
         <button type="button" className="primary" disabled={disabledNow||!confirmed||!selectedGroups.length} onClick={importSelected}><FileCheck size={16}/>Import {selectedGroups.length} selected complete scripts</button>
-        <p>{markingAvailable?'Mark submitted papers after import; review flagged marks.':'AI marking unavailable. Manual marking remains available.'}</p>
+        <p>{markingAvailable?'Mark all submitted work after import; review flagged marks.':'AI marking unavailable. Manual marking remains available.'}</p>
       </>}
       <p role="status" aria-live="polite">{progress}</p><Notice tone="error">{error}</Notice>
     </>}
