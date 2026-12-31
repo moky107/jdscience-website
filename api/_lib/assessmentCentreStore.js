@@ -56,6 +56,29 @@ function supabaseTables(client) {
       return check(await q);
     },
     async insert(table, rows) { return check(await client.from(table).insert(rows).select()); },
+    async appendMarkitRows(assessmentId,teacherId,input) {
+      const [assessment]=await this.select('assessments',{id:assessmentId,teacher_id:teacherId});
+      const questions=await this.select('assessment_questions',{assessment_id:assessmentId});
+      const own=await this.select('submissions',{assessment_id:assessmentId});
+      const linked=await this.select('submissions',{}, {in:['work_key',input.map(s=>s.work_key)]});
+      const submissions=[...new Map([...own,...linked].map(s=>[s.id,s])).values()];
+      const answers=await this.select('submission_answers',{}, {in:['submission_id',submissions.map(s=>s.id)]});
+      const plan=planMarkitAppend(assessment,teacherId,questions,submissions,answers,input);
+      if(!plan.newRows.length)return {submission_ids:plan.ids,new_submission_ids:[],markable_submission_ids:plan.markable};
+      let saved=[];
+      try{
+        saved=await this.insert('submissions',plan.newRows);
+        await this.insert('submission_answers',plan.answerRows);
+        // Check again for a concurrent name collision; remove only rows added
+        // by this request, never previously marked work.
+        const current=await this.select('submissions',{assessment_id:assessmentId});
+        if(saved.some(s=>current.some(x=>x.id!==s.id&&x.student_name.toLowerCase()===s.student_name.toLowerCase())))throw new StoreError('A learner was added concurrently. Refresh and confirm the names.',409);
+        return {submission_ids:plan.ids,new_submission_ids:saved.map(s=>s.id),markable_submission_ids:plan.markable};
+      }catch(e){
+        for(const row of saved)await this.remove('submissions',{id:row.id,assessment_id:assessmentId}).catch(()=>{});
+        throw e;
+      }
+    },
     async upsert(table, rows, conflict) { return rows.length ? check(await client.from(table).upsert(rows, { onConflict: conflict }).select()) : []; },
     async update(table, match, patch) { return check(await applyMatch(client.from(table).update(patch),match).select()); },
     async updateMany(table, changes) {
@@ -83,6 +106,25 @@ const UNIQUE = {
   submission_answers: [['submission_id', 'question_id']],
   teachers: [['email']],
 };
+// Plan append-only writes against the current job. The existing submissions and
+// answers are never modified. Replaying an already attached upload is safe.
+function planMarkitAppend(assessment,teacherId,questions,submissions,answers,input){
+  if(!assessment||assessment.teacher_id!==teacherId||assessment.workflow!=='markit'||assessment.status!=='active')throw new StoreError('Choose an active Markit job.',409);
+  if(!questions.length||questions.length!==Number(assessment.question_count))throw new StoreError('The saved assessment criteria are incomplete.',409);
+  const newRows=[],answerRows=[],ids=[],markable=[];
+  for(const item of input){
+    const existing=submissions.find(s=>s.work_key===item.work_key);
+    if(existing){
+      if(existing.assessment_id!==assessment.id||existing.student_name!==item.student_name||answers.filter(a=>a.submission_id===existing.id).length!==questions.length)throw new StoreError('This upload is already linked to a different or incomplete script. Refresh the job.',409);
+      ids.push(existing.id);if(['pending','failed'].includes(existing.auto_mark_status))markable.push(existing.id);continue;
+    }
+    if([...submissions,...newRows].some(s=>s.assessment_id===assessment.id&&s.student_name.trim().toLowerCase()===item.student_name.trim().toLowerCase()))throw new StoreError('A learner with this name or ID is already in the assessment. Use a unique confirmed reference.',409);
+    const row={...item,assessment_id:assessment.id};
+    newRows.push(row);ids.push(row.id);markable.push(row.id);
+    for(const q of questions)answerRows.push({id:randomUUID(),submission_id:row.id,question_id:q.id,student_answer:'',suggested_mark:null,final_mark:null,teacher_reviewed:false,flag_status:'amber',ai_reasoning:'External work awaiting teacher/AI marking.',updated_at:row.submitted_at});
+  }
+  return {newRows,answerRows,ids,markable};
+}
 const now = () => new Date().toISOString();
 const matches = (row, match) => Object.entries(match).every(([k, v]) => row[k] === v);
 const copy = value => JSON.parse(JSON.stringify(value));
@@ -137,6 +179,17 @@ function documentTables(backend) {
           rows.push(row);
           return row;
         });
+      });
+    },
+    appendMarkitRows(assessmentId,teacherId,input) {
+      return mutate(doc=>{
+        const assessment=tableOf(doc,'assessments').find(a=>a.id===assessmentId);
+        const questions=tableOf(doc,'assessment_questions').filter(q=>q.assessment_id===assessmentId);
+        const submissions=tableOf(doc,'submissions'),answers=tableOf(doc,'submission_answers');
+        const plan=planMarkitAppend(assessment,teacherId,questions,submissions,answers,input);
+        for(const item of plan.newRows){assertUnique(submissions,item,'submissions');submissions.push(item);}
+        for(const item of plan.answerRows){assertUnique(answers,item,'submission_answers');answers.push(item);}
+        return {submission_ids:plan.ids,new_submission_ids:plan.newRows.map(s=>s.id),markable_submission_ids:plan.markable};
       });
     },
     upsert(table, input, conflict) {
