@@ -8,7 +8,7 @@ function ScanPreview({blob,index}){
   return url?<img src={url} alt={'Photographed page '+(index+1)}/>:null;
 }
 
-export default function MarkitScriptIntake({remaining,disabled,batch,onAdd,onPending,onIdentify,consent}){
+export default function MarkitScriptIntake({remaining,disabled,batch,onAdd,onUpload,onPending,onIdentify,consent}){
   const uploadRef=useRef(null),captureRef=useRef(null),pagesRef=useRef(null),combinedRef=useRef(null),videoRef=useRef(null),streamRef=useRef(null),aliveRef=useRef(true),workingRef=useRef(false),cameraRequest=useRef(0);
   const [mode,setMode]=useState(null),[pages,setPages]=useState([]),[working,setWorking]=useState(false),[error,setError]=useState(''),[camera,setCamera]=useState(null);
   const [grouping,setGrouping]=useState(false),[groupConfirmed,setGroupConfirmed]=useState(false);
@@ -68,19 +68,21 @@ export default function MarkitScriptIntake({remaining,disabled,batch,onAdd,onPen
     })
   }
   function manualGrouping(){setPages(suggestedPageStarts(pages,[]));setGrouping(true);setGroupConfirmed(false)}
-  function addPages(){
+  function addPages(uploadNow=true){
     run(async()=>{
       if(grouping&&!groupConfirmed)throw Error('Check and confirm page grouping first.');
       const groups=grouping?splitConfirmedPages(pages,remaining):[{ref:'',pages}];
       const files=[];
       for(const group of groups)files.push(await scanPdf(group.pages));
-      if(aliveRef.current&&onAdd(files,groups.map(g=>g.ref)))finish();
+      if(!aliveRef.current)return;
+      const accepted=uploadNow?await onUpload(files,groups.map(g=>g.ref)):onAdd(files,groups.map(g=>g.ref));
+      if(aliveRef.current&&accepted)finish();
     })
   }
   return <section className="markit-intake" aria-label="Add completed scripts">
     <h3>Completed {batch?'scripts':'script'}</h3>
     <div className="markit-intake-options">
-      <button type="button" disabled={!enabled||!!camera||(!!mode&&pages.length>=MAX_SCAN_PAGES)} onClick={()=>mode?pagesRef.current?.click():uploadRef.current?.click()}><Upload size={22}/><strong>Upload</strong><small>PDF or photos</small></button>
+      <button type="button" disabled={!enabled||!!camera} onClick={()=>mode&&pages.length?addPages(true):mode?pagesRef.current?.click():uploadRef.current?.click()}><Upload size={22}/><strong>Upload</strong><small>{mode&&pages.length?pages.length+' '+(pages.length===1?'page':'pages')+' ready':'PDF or photos'}</small></button>
       <button type="button" disabled={!enabled||!!camera||pages.length>=MAX_SCAN_PAGES} onClick={()=>mode?openCamera():start('photo',true)}><Camera size={22}/><strong>Take a photo</strong><small>Multiple pages</small></button>
       <button type="button" disabled={!enabled||!!camera||pages.length>=MAX_SCAN_PAGES} onClick={()=>{if(mode){setMode('scan');openCamera()}else start('scan')}}><FileScan size={22}/><strong>Scan</strong><small>One or more pages</small></button>
     </div>
@@ -96,7 +98,7 @@ export default function MarkitScriptIntake({remaining,disabled,batch,onAdd,onPen
     <input hidden ref={pagesRef} aria-label="Choose page photos" type="file" accept={PHOTO_ACCEPT} multiple disabled={disabled} onChange={e=>{const files=Array.from(e.target.files||[]);e.target.value='';if(files.length)run(()=>appendPhotos(files))}}/>
     {mode&&<div className="markit-scan-panel">
       <h3>{mode==='scan'?'Scan learner work':'Photos of learner work'} · {pages.length} {pages.length===1?'page':'pages'}</h3>
-      <p className="acc-muted">Keep using Upload, Take a photo or Scan to add pages. Review the page order, then add the completed script for upload.</p>
+      <p className="acc-muted">Take as many photos as needed, then press Upload once. Use Choose page photos to add existing pictures.</p>
       {!!pages.length&&<ol className="markit-pages">{pages.map((p,i)=><li key={p.id}>
         <ScanPreview blob={p.blob} index={i}/><strong>Page {i+1}</strong>
         <div className="markit-page-tools">
@@ -122,7 +124,8 @@ export default function MarkitScriptIntake({remaining,disabled,batch,onAdd,onPen
         {grouping&&<label className="acc-check"><input type="checkbox" checked={groupConfirmed} onChange={e=>setGroupConfirmed(e.target.checked)} disabled={working}/> I checked every page and candidate reference. Each script contains only that learner’s work.</label>}
       </div>}
       <div className="acc-actions">
-        <button type="button" className="primary" disabled={!enabled||!!camera||!pages.length||(grouping&&!groupConfirmed)} onClick={addPages}>Add {grouping?'grouped scripts':'pages as one script'} ({pages.length} {pages.length===1?'page':'pages'})</button>
+        <button type="button" className="primary" disabled={!enabled||!!camera||!pages.length} onClick={()=>addPages(true)}>Upload {grouping?'grouped scripts':'work'} ({pages.length} {pages.length===1?'page':'pages'})</button>
+        {canGroup&&<button type="button" disabled={!enabled||!!camera||!pages.length||(grouping&&!groupConfirmed)} onClick={()=>addPages(false)}>Add to batch without uploading yet</button>}
         <button type="button" disabled={working||!!camera} onClick={finish}>Cancel</button>
       </div>
     </div>}

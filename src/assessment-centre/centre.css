@@ -464,3 +464,5 @@ h1 .acc-badge { font-size:13px; margin-left:6px; letter-spacing:0 }
 .markit-group-field {margin-top:10px;text-align:left}
 .markit-group-field label {font-size:13px;overflow-wrap:anywhere}
 .markit-group-field input:not([type=checkbox]) {width:100%;min-width:0}
+.markit-documents .acc-grid2>div {min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:5px}
+.markit-documents small {overflow-wrap:anywhere}

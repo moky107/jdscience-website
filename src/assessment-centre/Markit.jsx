@@ -23,7 +23,7 @@ export default function Markit(){
   const [busy,setBusy]=useState(false),[progress,setProgress]=useState(''),[formError,setFormError]=useState('');
   const [uncertainCreate,setUncertainCreate]=useState(false),[intakePending,setIntakePending]=useState(false);
   const [gradePolicy,setGradePolicy]=useState(blankGradePolicy),[paperTotal,setPaperTotal]=useState(null),[paperTotalOverride,setPaperTotalOverride]=useState(false),[manualDraft,setManualDraft]=useState(false);
-  const uploads=useRef(new Map()),busyRef=useRef(false);
+  const uploads=useRef(new Map()),busyRef=useRef(false),paperInput=useRef(null),schemeInput=useRef(null);
   async function refresh(){
     setError('');
     try{
@@ -37,11 +37,29 @@ export default function Markit(){
   const resetDraft=()=>{setQuestions([]);setCriteria('');setSources([]);setReference(null);setConfirmedText(false);setReviewed(false);setPaperTotal(null);setPaperTotalOverride(false);setGradePolicy(blankGradePolicy());};
   function begin(){setIntakePending(false);setForm({...blankForm});setScripts([]);setPaper(null);setScheme(null);setConsent(false);resetDraft();uploads.current=new Map();setStep('files');setFormError('');setUncertainCreate(false);setCreating(true);}
   function update(key,value){setForm(previous=>({...previous,[key]:value}));setReviewed(false);}
+  function withAddedFiles(files,refs=[]){
+    const added=appendScriptFiles(scripts,files,entitlement?.maxScripts||0);
+    return added.map((row,i)=>i<scripts.length?row:{...row,student_name:refs[i-scripts.length]||''});
+  }
   function addFiles(files,refs=[]){
     if(busy)return false;
     setFormError('');
-    try{const added=appendScriptFiles(scripts,files,entitlement?.maxScripts||0);setScripts(added.map((row,i)=>i<scripts.length?row:{...row,student_name:refs[i-scripts.length]||''}));return true;}
+    try{setScripts(withAddedFiles(files,refs));return true;}
     catch(e){setFormError(e.message);return false;}
+  }
+  async function uploadCollection(files,refs=[]){
+    // Validate the existing form before committing the collection. If anything
+    // is missing, the intake keeps every photographed page available.
+    if(busyRef.current)return false;
+    if(!form.title.trim()||!form.subject.trim()||!form.qualification)throw Error('Enter the task title, subject and level above, then press Upload again.');
+    if(!consent)throw Error('Confirm permission to upload and process the work above.');
+    if(form.source_mode==='uploaded'&&!scheme)throw Error('Choose the marking scheme below, or choose AI-drafted criteria.');
+    const next=withAddedFiles(files,refs);
+    setScripts(next);
+    await prepare(config.markingAvailable!==false,next);
+    // If AI preparation was interrupted, the script remains in the form with
+    // its files cached for retry or manual criteria; no photos are lost.
+    return true;
   }
   async function identifyPages(pdf){
     if(!consent)throw Error('Confirm permission to process candidate names or IDs.');
@@ -65,9 +83,9 @@ export default function Markit(){
     const value=await uploadFile(file,p=>setProgress('Uploading '+label+' · '+Math.round(p*100)+'%'),purpose);
     uploads.current.set(file,{purpose,value});return value;
   }
-  async function baseFiles(all=true,draft=false){
+  async function baseFiles(all=true,draft=false,sourceRows=scripts){
     if(!form.title.trim()||!form.subject.trim()||!form.qualification)throw Error('Enter the task title, subject and level.');
-    const checked=reviewedMarkitScripts(draft?scripts.map((r,i)=>({...r,student_name:r.student_name.trim()||'Temporary reference '+(i+1)})):scripts,entitlement);
+    const checked=reviewedMarkitScripts(draft?sourceRows.map((r,i)=>({...r,student_name:r.student_name.trim()||'Temporary reference '+(i+1)})):sourceRows,entitlement);
     if(!consent)throw Error('Confirm that you have permission to process the completed work.');
     if(form.source_mode==='uploaded'&&!scheme)throw Error('Upload the marking scheme, or select online sources / teacher criteria.');
     const common={title:form.title.trim(),subject:form.subject.trim(),qualification:form.qualification,exam_board:form.exam_board||undefined,task_context:form.task_context.trim(),source_mode:form.source_mode,consent:true};
@@ -84,9 +102,9 @@ export default function Markit(){
     try{await fn()}catch(e){setFormError(e.message||'This step could not be completed.');}
     finally{busyRef.current=false;setBusy(false);setProgress('')}
   }
-  function prepare(ai){
-    run(async()=>{
-      const {scripts:submitted,...common}=await baseFiles(true,true);
+  function prepare(ai,sourceRows=scripts){
+    return run(async()=>{
+      const {scripts:submitted,...common}=await baseFiles(true,true,sourceRows);
       resetDraft();setManualDraft(!ai);
       if(ai){
         setProgress('Reading the sample work and drafting question criteria…');
@@ -169,7 +187,7 @@ export default function Markit(){
   const incomplete=questions.some(q=>!q.prompt?.trim()||!(Number(q.marks_available)>0)||(form.source_mode==='teacher'&&!criteria.trim()&&!q.expected_answer?.trim()));
   const mismatch=paperTotal!==null&&available!==paperTotal;
   const references=scripts.map(r=>r.student_name.trim().toLowerCase()),missingReferences=references.some(r=>!r)||new Set(references).size!==references.length;
-  const sourceOptions=[['uploaded','I have a marking scheme'],['online','Research online sources for this task'],['teacher','AI-drafted criteria from the question paper (review before marking)']];
+  const sourceOptions=[['uploaded','Use uploaded marking scheme'],['online','Research online sources for this task'],['teacher','AI-drafted criteria from the question paper (review before marking)']];
   return <main className="assess acc">
     <TopBar><Link to="/assessment-centre">My Assessments</Link></TopBar>
     <Link to="/assessment-centre" className="acc-back"><ArrowLeft size={16}/>My Assessments</Link>
@@ -189,13 +207,22 @@ export default function Markit(){
           <label>Exam board (optional)<select value={form.exam_board} onChange={e=>update('exam_board',e.target.value)} disabled={busy}><option value="">Select if known</option>{EXAM_BOARDS.map(q=><option key={q}>{q}</option>)}</select></label>
         </div>
         <label>Task description or topic (optional)<textarea rows={3} maxLength={3000} value={form.task_context} onChange={e=>update('task_context',e.target.value)} disabled={busy} placeholder="Optional task description"/></label>
+        <section className="acc-card markit-documents">
+          <h3>Question paper and marking scheme</h3>
+          <div className="acc-grid2">
+            <div><button type="button" disabled={busy} onClick={()=>paperInput.current?.click()}><FileText size={17}/>Upload question paper</button>
+              <input hidden ref={paperInput} aria-label="Question paper file" type="file" accept={FILE_TYPES} disabled={busy} onChange={e=>{const file=e.target.files?.[0];e.target.value='';if(file){setPaper(file);resetDraft()}}}/>
+              {paper?<div className="acc-actions"><small>{fileDescription(paper)}</small><button type="button" className="acc-icon" aria-label="Remove question paper" disabled={busy} onClick={()=>{setPaper(null);resetDraft()}}><Trash2 size={15}/></button></div>:<small>Optional if all questions and marks appear on the completed work.</small>}</div>
+            <div><button type="button" className="primary" disabled={busy} onClick={()=>schemeInput.current?.click()}><Upload size={17}/>Upload marking scheme</button>
+              <input hidden ref={schemeInput} aria-label="Marking scheme file" type="file" accept={FILE_TYPES} disabled={busy} onChange={e=>{const file=e.target.files?.[0];e.target.value='';if(file){setScheme(file);update('source_mode','uploaded');resetDraft()}}}/>
+              {scheme?<div className="acc-actions"><small>{fileDescription(scheme)}</small><button type="button" className="acc-icon" aria-label="Remove marking scheme" disabled={busy} onClick={()=>{setScheme(null);update('source_mode','teacher');resetDraft()}}><Trash2 size={15}/></button></div>:<small>Recommended for precise marks and consistent feedback.</small>}</div>
+          </div>
+          <fieldset><legend><b>Marking criteria</b></legend>{sourceOptions.map(([value,label])=><label className="acc-check" key={value}><input type="radio" name="markit-source" checked={form.source_mode===value} onChange={()=>{update('source_mode',value);resetDraft()}} disabled={busy}/>{label}</label>)}</fieldset>
+        </section>
         <label className="acc-check"><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)} disabled={busy}/> I have permission to upload and process this completed work. AI may read the files to identify candidate names or IDs for grouping, suggest criteria and mark the answers. Remove unnecessary personal details.</label>
-        <MarkitScriptIntake remaining={Math.max(0,entitlement.maxScripts-scripts.length)} disabled={busy} batch={entitlement.batchEnabled} onAdd={addFiles} onPending={setIntakePending} onIdentify={identifyPages} consent={consent}/>
+        <MarkitScriptIntake remaining={Math.max(0,entitlement.maxScripts-scripts.length)} disabled={busy} batch={entitlement.batchEnabled} onAdd={addFiles} onUpload={uploadCollection} onPending={setIntakePending} onIdentify={identifyPages} consent={consent}/>
         {scripts.map((r,i)=><div className="acc-student-row" key={i}><div><FileText size={15}/> {fileDescription(r.file)}</div><label>Learner reference {i+1}<input value={r.student_name} maxLength={120} onChange={e=>editScript(i,e.target.value)} disabled={busy||intakePending} placeholder="Candidate ID, if known"/></label><button type="button" aria-label={'Remove script '+(i+1)} disabled={busy||intakePending} onClick={()=>setScripts(rows=>rows.filter((_,j)=>j!==i))}><Trash2 size={15}/></button></div>)}
         {scripts.length>1&&<Notice>Confirm each learner reference and use the same task and criteria for every script.</Notice>}
-        <label>Original question paper (optional)<input type="file" accept={FILE_TYPES} disabled={busy} onChange={e=>setPaper(e.target.files[0]||null)}/>{paper&&<small>{fileDescription(paper)}</small>}</label>
-        <fieldset><legend><b>How should this work be marked?</b></legend>{sourceOptions.map(([value,label])=><label className="acc-check" key={value}><input type="radio" name="markit-source" checked={form.source_mode===value} onChange={()=>{update('source_mode',value);resetDraft()}} disabled={busy}/>{label}</label>)}</fieldset>
-        {form.source_mode==='uploaded'&&<label>Marking scheme<input type="file" accept={FILE_TYPES} disabled={busy} onChange={e=>setScheme(e.target.files[0]||null)}/>{scheme&&<small>{fileDescription(scheme)}</small>}</label>}
         {form.source_mode==='online'&&<Notice>Only task text is sent for web research. Online criteria require teacher approval.</Notice>}
 
         <div className="acc-actions">
