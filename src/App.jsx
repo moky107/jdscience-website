@@ -1559,6 +1559,23 @@ function PastPapers({ subject, level, resType, board, isAdmin, resources, reload
           ))}
         </div>
 
+        {activeLevel === "T-Level" && activeSubject === "Science" &&
+          (!activeBoard || activeBoard === "Pearson") &&
+          ["Past Questions", "Mark Schemes"].includes(activeRes) && (
+            <section aria-label="Pearson T-Level Science specimen assessments" style={{ background: "#fff", border: "1px solid #dbe4e8", borderRadius: 12, overflow: "hidden", marginBottom: 22 }}>
+              <h3 style={{ margin: 0, padding: "12px 16px", background: TEAL_DARK, color: "#fff", fontSize: 16 }}>Pearson — Specimen assessments (first teaching September 2026)</h3>
+              <div style={{ padding: 16, display: "grid", gap: 10 }}>
+                <div style={{ color: "#334155", lineHeight: 1.6 }}>
+                  <strong>Paper 1: Core Chemistry</strong><br />
+                  <strong>Paper 2: Core Biology</strong><br />
+                  <strong>Paper 3: Core Physics</strong>
+                </div>
+                <p style={{ margin: 0, color: "#475569", fontSize: 14, lineHeight: 1.5 }}>The official Pearson Core Exam Papers pack contains the specimen materials. A centre login is required. Learners should ask their teacher for authorised access to the question papers and mark schemes.</p>
+                <a href="https://qualifications.pearson.com/en/qualifications/t-levels/science.coursematerials.html#filterQuery=category:Pearson-UK:Category/Specification-and-specimen-assessment-materials" target="_blank" rel="noreferrer" className="folder-file" style={{ ...fileLinkStyle, minHeight: 44, display: "flex", alignItems: "center", fontWeight: 700 }}>Open Pearson specimen assessment materials (centre login required)</a>
+              </div>
+            </section>
+        )}
+
         {isVideos && videoItems.length > 0 && (
           <div style={{ display: "flex", flexDirection: "column", gap: 18, marginBottom: 22 }}>
             {videoItems.map((video) => {
