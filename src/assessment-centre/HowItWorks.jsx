@@ -7,7 +7,7 @@ const ASSESSMENT = [
     ['Create an assessment', 'Choose an exam, homework, end-of-topic test, AfL, plenary or assignment. Enter the subject and level.'],
     ['Add questions', 'Upload a question paper and marking scheme, enter your own questions or generate questions from topics where available. Check the questions and marks.'],
     ['Set and share', 'Set the dates, time limit and marking options. Create the assessment and share its access code or QR code with learners.'],
-    ['Mark and release', 'Open View results. Mark submitted work, review flagged answers and adjust marks if needed. Release results and download reports. No separate result code is needed.'],
+    ['Mark and release', 'Open View results. Mark submitted work, review flagged answers and adjust marks if needed. Release results and download reports.'],
     ['Create a worksheet', 'Choose Worksheet, add a resource or choose curriculum topics, generate the worksheet and download or print it.'],
   ]],
   ['Learners', [
