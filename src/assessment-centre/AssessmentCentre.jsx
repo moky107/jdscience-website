@@ -104,7 +104,7 @@ function TeacherAuth({ onSignedIn, supabaseAuth, markitRequested=false }) {
       <div className="acc-card-head"><i><GraduationCap size={22} /></i><div><h2>{markitRequested?'Sign in to Markit':'Teachers and lecturers'}</h2></div></div>
       <div className="acc-tabs" role="tablist">
         <button type="button" role="tab" aria-selected={mode === 'signin'} onClick={() => { setMode('signin'); setMessage(null); }}>Sign in</button>
-        <button type="button" role="tab" aria-selected={mode === 'signup'} onClick={() => { setMode('signup'); setMessage(null); }}>Create an account</button>
+        <button type="button" role="tab" aria-selected={mode === 'signup'} onClick={() => { setMode('signup'); setMessage(null); }}>New teacher? Sign up</button>
       </div>
       {mode === 'signup' && <>
         <label>Full name<input required autoComplete="name" value={form.name} onChange={set('name')} /></label>

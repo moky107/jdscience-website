@@ -3,6 +3,7 @@ import { CircleHelp, X } from 'lucide-react';
 
 const ASSESSMENT = [
   ['Teachers', [
+    ['Sign up or sign in', 'First-time teachers select New teacher? Sign up to create an account. Returning teachers sign in.'],
     ['Create an assessment', 'Choose an exam, homework, end-of-topic test, AfL, plenary or assignment. Enter the subject and level.'],
     ['Add questions', 'Upload a question paper and marking scheme, enter your own questions or generate questions from topics where available. Check the questions and marks.'],
     ['Set and share', 'Set the dates, time limit and marking options. Create the assessment and share its access code or QR code with learners.'],
@@ -18,7 +19,8 @@ const ASSESSMENT = [
 
 const MARKIT = [
   ['Teachers', [
-    ['Add scripts', 'Sign in to Markit, choose Add scripts and enter the assessment details.'],
+    ['Sign up or sign in', 'First-time teachers select New teacher? Sign up to create an account. Returning teachers sign in.'],
+    ['Add scripts', 'Open Markit, choose Add scripts and enter the assessment details.'],
     ['Add the marking scheme', 'Upload the question paper and marking scheme, or supply and review marking criteria.'],
     ['Collect the completed work', 'Confirm permission to process it. Upload scans or photos, use Take a photo, or Scan. Capture all pages and check their order before uploading.'],
     ['Check and mark', 'Select Upload work. Check learner names or IDs, question marks, criteria and grade method, then select Mark.'],
