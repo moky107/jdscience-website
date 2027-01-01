@@ -376,6 +376,7 @@ test('strict exam requires red-warning consent, retains work, locks browser chan
   assert.equal((await post('save',{s:alice.submission_id,t:alice.token,answers:{[q1]:'a'}})).status,200);
   const locked=await post('lock-exam',{s:alice.submission_id,t:alice.token,reason:'tab-hidden',tab_exits:1,answers:{[q2]:'b'}});
   assert.equal(locked.status,200);assert.equal(locked.body.applied,true);assert.ok(locked.body.integrity_locked_at);
+  const repeatedLock=await post('lock-exam',{s:alice.submission_id,t:alice.token,reason:'tab-hidden',tab_exits:2,answers:{[q2]:'unauthorised change'}});assert.equal(repeatedLock.body.applied,false);assert.equal(repeatedLock.body.integrity_incidents,1);
   const blocked=await sit(alice);assert.equal(blocked.body.return_status,'integrity_locked');assert.deepEqual(blocked.body.questions,[]);assert.deepEqual(blocked.body.answers,{});
   assert.equal((await post('save',{s:alice.submission_id,t:alice.token,answers:{[q1]:'tampered'}})).body.status,'locked');
   assert.equal((await post('submit',{s:alice.submission_id,t:alice.token,answers:{[q1]:'tampered'}})).body.return_status,'integrity_locked');
@@ -403,4 +404,18 @@ test('strict exam requires red-warning consent, retains work, locks browser chan
   const report=(await call('results',{token:teacher,query:{id}})).body.submissions.find(s=>s.id===alice.submission_id);
   assert.equal(report.integrity_incidents,2);assert.equal(report.total_mark,2);
   assert.equal((await post('create',{...template,type:'homework'},teacher)).status,400);
+});
+
+test('strict locked exam automatically submits the preserved work when the examiner deadline passes',async()=>{
+  const teacher=await signup('strict-time-owner@example.test');
+  const create=await post('create',{title:'Strict timeout',type:'exam',exam_mode:true,strict_exam_mode:true,results_release:'teacher',start_time:iso(-300000),end_time:iso(600000),questions:[{question_number:'1',question_type:'short',marks_available:1,expected_answer:'a'}]},teacher);
+  assert.equal(create.status,200);
+  const {id,access_code}=create.body.assessment;
+  const joined=await post('join',{code:access_code,surname:'Time Learner',password:'Grape Mountain Pencil',agreed:true,strict_ack:true});
+  assert.equal(joined.status,200);const learner=joined.body,q=(await sit(learner)).body.questions[0].id;
+  const lock=await post('lock-exam',{s:learner.submission_id,t:learner.token,reason:'window-unfocused',answers:{[q]:'a'}});assert.equal(lock.body.applied,true);
+  const shortened=await post('update',{id,end_time:iso(-120000)},teacher);assert.equal(shortened.status,200);
+  const done=(await call('results',{token:teacher,query:{id}})).body.submissions[0];
+  assert.equal(done.status,'auto_submitted');assert.equal(done.total_mark,1);assert.equal(done.integrity_incidents,1);
+  assert.equal((await post('unlock-exam',{id,submission_id:learner.submission_id,expected_lock:lock.body.integrity_locked_at},teacher)).status,409);
 });

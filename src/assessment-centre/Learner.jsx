@@ -152,7 +152,7 @@ export function Join({ initialCode }) {
             <p className="acc-muted acc-small">At least 12 characters. Try three random words. Keep this password private and remember it for your results.</p>
             <label>Confirm password<input required minLength={12} maxLength={128} type="password" autoComplete="new-password" spellCheck="false" value={passwordConfirmation} onChange={e=>setPasswordConfirmation(e.target.value)}/></label>
             <p>Use this surname and password with your original assessment code to check your results.</p>
-            {a.strict_exam_mode ? <div className="acc-strict-warning" role="alert"><b>STRICT EXAM WARNING</b><p>Do not leave this assessment, switch tabs or browsers, or search Google, ChatGPT or other websites. Leaving the assessment or exiting full screen may lock your attempt. Your saved answers are retained for examiner review. Only the examiner can authorise you to resume.</p><label className="acc-check"><input type="checkbox" checked={strictAck} onChange={e=>setStrictAck(e.target.checked)}/>I have read and understand the strict exam warning.</label></div> : a.type==='exam' ? <div className="acc-strict-warning" role="alert"><b>EXAM WARNING</b><p>Complete this exam independently. Do not use Google, AI or other websites unless your examiner permits them.{a.exam_mode?' Leaving the assessment tab is recorded. Copying, pasting and dragging answers are restricted.':''}</p></div> : a.exam_mode && <Notice>Supervised assessment. Paste and drop are disabled. Leaving the tab is recorded.</Notice>}
+            {a.strict_exam_mode ? <div className="acc-strict-warning" role="alert"><b>STRICT EXAM WARNING</b><p>Do not leave this assessment, switch tabs or browsers, or search Google, ChatGPT or other websites. If the system detects that you leave the assessment or exit full screen, your attempt will be locked. Your saved answers are retained for examiner review. Only the examiner can authorise you to resume.</p><label className="acc-check"><input type="checkbox" checked={strictAck} onChange={e=>setStrictAck(e.target.checked)}/>I have read and understand the strict exam warning.</label></div> : a.type==='exam' ? <div className="acc-strict-warning" role="alert"><b>EXAM WARNING</b><p>Complete this exam independently. Do not use Google, AI or other websites unless your examiner permits them.{a.exam_mode?' Leaving the assessment tab is recorded. Pasting and dragging answers are restricted.':''}</p></div> : a.exam_mode && <Notice>Supervised assessment. Paste and drop are disabled. Leaving the tab is recorded.</Notice>}
             <div className="acc-terms">
               <h2>Assessment terms</h2>
               <ul>{(a.type==='assignment'?[TERMS[0],'I will follow the brief and submit my own PDF or DOCX. My teacher may use AI to review my work and will approve feedback before release.']:TERMS).map(t => <li key={t}>{t}</li>)}</ul>
@@ -638,7 +638,7 @@ export function Sit({ id }) {
     const strict=!!state.assessment.strict_exam_mode;
     const onHide = () => {
       if (!document.hidden) {wake();return;}
-      if (strict&&!closed.current&&!submitting.current&&!lockedRef.current){hiddenCount.current++;dirty.current=true;lockRef.current('tab-hidden');return;}
+      if(strict){if(!closed.current&&!submitting.current&&!lockedRef.current&&!lockReason.current){hiddenCount.current++;dirty.current=true;lockRef.current('tab-hidden');}return;}
       if (state.assessment.exam_mode) {
         hiddenCount.current++;
         dirty.current = true;
