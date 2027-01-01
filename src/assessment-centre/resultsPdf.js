@@ -105,10 +105,7 @@ export function individualResultsDocument(data,submission,{generatedAt=new Date(
   if(a.workflow==='markit'&&data.markitGradeBasis?.source_label)content.push(keyValue('Grade basis',data.markitGradeBasis.label+' · '+data.markitGradeBasis.source_label),...(data.markitGradeBasis.source_url?[tag(data.markitGradeBasis.source_url,{style:'small'})]:[]));
   if(!result.submitted)return doc;
   const answers=byQuestion(submission);
-  // Teacher-confirmed scan marks can be legitimate even without AI transcription.
-  // Avoid implying that a manually inspected handwritten response was blank.
-  const summaryAnswers=(submission.answers||[]).map(answer=>scanned(submission)&&answer.teacher_reviewed&&!String(answer.student_answer||'').trim()?{...answer,student_answer:'[Original scanned work reviewed; transcription unavailable]'}:answer);
-  const summary=developmentSummary(questions,summaryAnswers);
+  const summary=developmentSummary(questions,submission.answers,{scanned:scanned(submission)});
   content.push(tag('Feedback',{style:'heading'}),
     tag(feedbackNarrative(summary,submission.student_name,'learner')||'No confirmed developmental feedback yet.',{style:'body'}));
   if(summary.pending>0)content.push(tag(summary.pending+' answer'+(summary.pending===1?' is':'s are')+' still awaiting review. This feedback reflects confirmed marks only.',{style:'small'}));
@@ -169,7 +166,7 @@ export function compactResultsDocument(data,submission,{generatedAt=new Date().t
   if(data.markitGradeBasis?.label)content.push(tag(data.markitGradeBasis.label,{style:'small'}));
   if(!r.submitted)return doc;
   const answers=byQuestion(submission);
-  content.push(tag('Feedback',{style:'heading'}),tag(feedbackNarrative(developmentSummary(questions,submission.answers),submission.student_name,'learner'),{style:'body'}));
+  content.push(tag('Feedback',{style:'heading'}),tag(feedbackNarrative(developmentSummary(questions,submission.answers,{scanned:scanned(submission)}),submission.student_name,'learner'),{style:'body'}));
   const body=[headings(['Question','Marks','Feedback'])];
   for(const q of questions){
     const answer=answers.get(q.id),m=answerResult(q,answer,true);

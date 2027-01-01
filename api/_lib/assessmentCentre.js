@@ -13,7 +13,7 @@ import {
 } from './assessmentCentreStore.js';
 import {
   ASSESSMENT_TYPES, RELEASE_OPTIONS, QUESTION_TYPES, ACCEPTED_EXTENSIONS, accessCode, normaliseCode, markAnswer,
-  summarise, defaultBoundaries, availability, deadlineFor, markOf, needsReview, aiMarkPatch, aiMarkDetails, learnerFeedback, developmentSummary, questionGuidance, provisionalMarks, reviewableSuggestions,
+  summarise, defaultBoundaries, availability, deadlineFor, markOf, needsReview, aiMarkPatch, aiMarkDetails, learnerFeedback, developmentSummary, nameAssignmentFeedback, questionGuidance, provisionalMarks, reviewableSuggestions,
 } from '../../src/assessment-centre/marking.js';
 
 const GRACE_MS = 90_000; // allowance for slow connections when time runs out
@@ -590,7 +590,7 @@ async function suggestMarks({store,teacher,body,req}) {
     work.bytes=source?Buffer.from(await source.arrayBuffer()):store.blobs.read(submission.work_key);
     const brief=await read('paper'), criteria=await read('mark_scheme');
     if(brief.bytes.length+criteria.bytes.length+work.bytes.length>45000000)fail('Combined files exceed 45 MB.');
-    const feedback_draft=await develop({brief,criteria,work,instructions:questions[0].prompt,...provider});
+    const feedback_draft=nameAssignmentFeedback(await develop({brief,criteria,work,instructions:questions[0].prompt,...provider}),submission.student_name);
     await store.db.update('submissions',{id:submission.id},{feedback_draft});
     return {feedback_draft};
   }
@@ -1038,7 +1038,7 @@ async function learnerState(store, assessment, questions, submission,resultsAuth
     result: visible && assessment.type!=='assignment' ? {
       total: submission.total_mark, available: assessment.total_marks, percentage: submission.percentage, grade: submission.grade,
       provisional: (submission.flagged_count || 0) > 0 || ['pending','processing','failed'].includes(submission.auto_mark_status),
-      developmental_feedback:developmentSummary(questions,answers),
+      developmental_feedback:developmentSummary(questions,answers,{scanned:isScanned(submission)}),
       marks: Object.fromEntries(answers.map(a => [a.question_id, { mark: a.suggested_mark == null && !a.teacher_reviewed ? null : markOf(a), flag: a.flag_status, reviewed: a.teacher_reviewed, note: learnerFeedback(a), guidance: questionGuidance(byQuestion.get(a.question_id),a,{scanned:isScanned(submission)}) }])),
     } : null,
     results_message: submission.status === 'in_progress' ? null : visible ? null

@@ -299,7 +299,7 @@ function LearnerReport({ data, submission, onSaved, onClose, onStep, refresh, on
       {submission.status!=='in_progress' && sorted.map(q => (
         <AnswerReview key={q.id} question={q} answer={byQuestion.get(q.id)} onSaved={onSaved} scanned={scanned} criterionMode={criterionMode} disabled={working}/>
       ))}
-      {submission.status!=='in_progress'&&<DevelopmentFeedback summary={developmentSummary(data.questions,submission.answers)} studentName={submission.student_name} teacher={false}/>}
+      {submission.status!=='in_progress'&&<DevelopmentFeedback summary={developmentSummary(data.questions,submission.answers,{scanned})} studentName={submission.student_name} teacher={false}/>}
     </div>
   );
 }

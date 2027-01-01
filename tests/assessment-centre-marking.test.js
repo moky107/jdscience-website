@@ -169,10 +169,10 @@ test('discursive feedback addresses learner directly and groups marked topic evi
   assert.equal(summary.pending,1);
   assert.deepEqual(summary.topic_strengths,[{topic:'atomic number',total:3,correct:2}]);
   const comment=feedbackNarrative(summary,'JD Science');
-  assert.match(comment,/^JD, you have done very well in the answers marked so far\./);
-  assert.match(comment,/You answered 2 of 3 marked questions on atomic number correctly\./);
-  assert.match(comment,/Your explanation needs more scientific detail \(atomic number, Q3\)/i);
-  assert.match(comment,/To improve, practise explaining/);
+  assert.match(comment,/^JD, you earned 5\/6 marks on atomic number across 3 questions\./);
+  assert.match(comment,/explained the meaning of atomic number correctly/i);
+  assert.match(comment,/Your explanation needs more scientific detail \(Q3, atomic number\)/i);
+  assert.match(comment,/Practise explaining the relationship between protons and atomic number/);
   assert.ok(comment.split(/\s+/).length<65);
   assert.ok(!comment.includes('UNCONFIRMED GAP'));
   assert.ok(!comment.includes('\n'));
