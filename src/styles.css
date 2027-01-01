@@ -153,14 +153,6 @@ input, select, textarea {
     padding-bottom: calc(24px + env(safe-area-inset-bottom));
   }
 
-  .site-logo-text {
-    font-size: 14px;
-    max-width: 52vw;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
   .nav-auth,
   .nav-auth > div {
     width: 100%;

@@ -1,3 +1,4 @@
+import { BrandImage } from '../SiteBrand.jsx';
 import QuestionSource,{useSourcePdf} from './QuestionSource.jsx';
 import DevelopmentFeedback from './DevelopmentFeedback.jsx';
 import QuestionFeedback from './QuestionFeedback.jsx';
@@ -773,9 +774,12 @@ export function Sit({ id }) {
   return (
     <div className="assess acc acc-sit" onPasteCapture={assessment.exam_mode?blockTransfer:undefined} onDropCapture={assessment.exam_mode?blockTransfer:undefined} onCopyCapture={assessment.strict_exam_mode?blockTransfer:undefined} onCutCapture={assessment.strict_exam_mode?blockTransfer:undefined}>
       <div className="acc-sit-bar">
-        <div className="acc-sit-title">
-          <b>{assessment.title}</b>
-          <span>{submission.student_name} · {answered} of {plural(questions.length, 'question')} answered</span>
+        <div className="acc-sit-identity">
+          <BrandImage className="jds-exam-logo" />
+          <div className="acc-sit-title">
+            <b>{assessment.title}</b>
+            <span>{submission.student_name} · {answered} of {plural(questions.length, 'question')} answered</span>
+          </div>
         </div>
         <div className={`acc-timer${timerTone}`} role="timer" aria-label="Time remaining">
           <Timer size={18} />

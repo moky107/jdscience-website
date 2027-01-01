@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
+import SiteBrand from '../SiteBrand.jsx';
 import QRCode from 'qrcode';
 import {
   ArrowRight, Archive, ArchiveRestore, ClipboardCheck, ClipboardList, Copy, Download, GraduationCap,
@@ -26,7 +27,7 @@ export function Link({ to, children, ...props }) {
 export function TopBar({ children }) {
   return (
     <div className="ac-top acc-top">
-      <a href="/"><img src="/jdscience-logo.webp" width="44" alt="" />JD Science</a>
+      <SiteBrand />
       <Link to="/assessment-centre" className="acc-brand">Assessment Centre</Link>
       <div className="acc-top-right">{children}</div>
     </div>

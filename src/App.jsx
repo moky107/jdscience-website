@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import SiteBrand, { BrandImage } from "./SiteBrand.jsx";
 import { supabase } from "./supabaseClient";
 import AuthModal from "./AuthModal";
 import PasswordRecoveryModal from "./PasswordRecoveryModal";
@@ -653,10 +654,7 @@ function Navbar({ onHome, onPick, onResource, onScroll, onSearch, onTutor, onSho
   const submit = (e) => { e.preventDefault(); onSearch(q); setMenuOpen(false); };
 
   const logo = (
-    <a href="/" onClick={(e) => { e.preventDefault(); onHome(); setMenuOpen(false); }} style={{ display: "flex", alignItems: "center", gap: 10, cursor: "pointer", flexShrink: 1, minWidth: 0, textDecoration: "none" }}>
-      <img src="/jdscience-logo.webp" alt="JD Science Education" width={62} height={52} style={{ display: "block", flexShrink: 0 }} />
-      <div className="site-logo-text" style={{ fontWeight: 800, color: "#0f172a", fontSize: 15 }}>jdscience.co.uk</div>
-    </a>
+    <SiteBrand label="jdscience.co.uk" onClick={(e) => { e.preventDefault(); onHome(); setMenuOpen(false); }} />
   );
 
   const adminBtn = session ? (
@@ -2889,7 +2887,7 @@ function Footer({ onContact, onTutor, onAdvice, onPapers, onWorksheets, onTutors
     <footer className="site-footer" style={{ background: "#0f172a", color: "#cbd5e1", padding: isMobile ? "28px 16px 32px" : "32px 20px" }}>
       <div style={{ maxWidth: 1100, margin: "0 auto", display: "grid", gridTemplateColumns: isMobile ? "1fr" : "repeat(auto-fit, minmax(200px,1fr))", gap: isMobile ? 28 : 24 }}>
         <div>
-          <a href="/" onClick={(e) => { e.preventDefault(); onHome?.(); }} style={{ fontWeight: 800, color: "#fff", fontSize: 18, textDecoration: "none" }}>jdscience.co.uk</a>
+          <SiteBrand label="jdscience.co.uk" className="jds-brand-footer" onClick={(e) => { e.preventDefault(); onHome?.(); }} />
           <p style={{ fontSize: 14, marginTop: 8, lineHeight: 1.6 }}>Free science &amp; maths resources and expert tutoring for 11+, GCSE/IGCSE, A-Level, T-Level and BTEC.</p>
         </div>
         <div>
@@ -2996,7 +2994,7 @@ function AdminLoginForm({ onCancel }) {
     <div style={{ minHeight: "100vh", display: "grid", placeItems: "center", background: `linear-gradient(135deg,${TEAL_DARK},${TEAL})`, padding: 16 }}>
       <form onSubmit={submit} style={{ background: "#fff", borderRadius: 16, padding: 28, width: "min(400px,92vw)", display: "flex", flexDirection: "column", gap: 14, boxShadow: "0 20px 50px rgba(0,0,0,.25)" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <div style={{ width: 40, height: 40, borderRadius: 10, background: `linear-gradient(135deg,${TEAL},${TEAL_DARK})`, display: "flex", alignItems: "center", justifyContent: "center", color: "#fff", fontWeight: 800 }}>JD</div>
+          <BrandImage />
           <div>
             <h2 style={{ margin: 0, fontSize: 18 }}>Admin login</h2>
             <div style={{ color: "#64748b", fontSize: 13 }}>Sign in to open the bookings dashboard</div>
@@ -3440,8 +3438,7 @@ function AdminDashboard({ onClose, onSiteLogout, section = "bookings", onSection
     <div style={{ minHeight: "100vh", background: "#f8fafc", fontFamily: "system-ui, -apple-system, Segoe UI, Roboto, sans-serif" }}>
       <header style={{ background: "#fff", borderBottom: "1px solid #e2e8f0", padding: "14px 18px", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", minWidth: 0 }}>
-          <div style={{ width: 36, height: 36, borderRadius: 8, background: `linear-gradient(135deg,${TEAL},${TEAL_DARK})`, display: "flex", alignItems: "center", justifyContent: "center", color: "#fff", fontWeight: 800 }}>JD</div>
-          <div style={{ fontWeight: 800 }}>JDScience Admin</div>
+          <SiteBrand label="JD Science Admin" />
           <nav aria-label="Admin sections" style={{ display: "flex", gap: 6, flexWrap: "wrap", marginLeft: 4 }}>
             <button
               type="button"

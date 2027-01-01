@@ -1,0 +1,62 @@
+/* One original, proportionally sized logo for the whole JD Science website. */
+.jds-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+  min-width: 0;
+  text-decoration: none;
+  color: #0a2240;
+  font: 800 19px/1.2 system-ui, -apple-system, "Segoe UI", sans-serif;
+  letter-spacing: -.02em;
+}
+.jds-brand-image {
+  display: block;
+  width: 116px;
+  height: auto;
+  aspect-ratio: 360 / 302;
+  object-fit: contain;
+  flex: 0 0 auto;
+  background: #fff;
+  border-radius: 8px;
+}
+.jds-brand-text { white-space: nowrap; }
+.jds-brand:focus-visible {
+  outline: 3px solid #009688;
+  outline-offset: 4px;
+  border-radius: 8px;
+}
+.site-header .jds-brand { gap: 11px; }
+.assess .ac-top { flex-wrap: wrap; }
+.assess .ac-top > .jds-brand { gap: 10px; }
+.jds-brand-footer { color: white; font-size: 17px; flex-wrap: wrap; }
+.jds-brand-footer .jds-brand-image { width: 100px; }
+.jds-static-header {
+  background: #fff;
+  border-bottom: 1px solid #dce6e9;
+  padding: 8px 18px;
+}
+.jds-static-inner { max-width: 920px; margin: 0 auto; }
+.jds-static-header .jds-brand { text-decoration: none; color: #0a2240; }
+.jds-worksheet-logo { margin-bottom: 8px; }
+.jds-worksheet-logo .jds-brand-image { max-width: 100%; }
+.jds-exam-logo { width: 62px; }
+@media (min-width: 769px) and (max-width: 1024px) {
+  .site-header .jds-brand-text { display: none; }
+}
+@media (max-width: 768px) {
+  .jds-brand-image { width: 92px; }
+  .jds-brand { gap: 9px; font-size: 16px; }
+  .site-header .jds-brand { gap: 9px; }
+  .jds-brand-footer .jds-brand-image { width: 88px; }
+  .jds-static-header { padding: 7px 16px; }
+  .jds-exam-logo { width: 52px; }
+}
+@media (max-width: 420px) {
+  .site-header .jds-brand-text { font-size: 15px; }
+  .assess .ac-top > .jds-brand .jds-brand-text { display: none; }
+}
+@media print {
+  /* Preserve the existing printable worksheet and answer-sheet pagination. */
+  .jds-worksheet-logo, .jds-static-header { display: none !important; }
+}
