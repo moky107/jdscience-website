@@ -393,9 +393,47 @@ export function conciseQuestionFeedback(guidance){
   return {outcome,correction,label,text:outcome+(correction?'. '+label+': '+String(correction).replace(/^(?:Correct answer|Marking points)\s*:\s*/i,''):'.')};
 }
 
-// Build a live, question-linked summary from the current marking decision. No class comparison,
-// no hidden mark-scheme content and no provisional answer is treated as an established weakness.
-export function developmentSummary(questions, answers) {
+// Summarise only confirmed evidence. The same summary is rebuilt for each learner,
+// including previously marked scripts; no model call or stored generic overview is needed.
+const shortText = value => String(value||'').trim().replace(/\s+/g,' ').replace(/[.!?]+$/,'');
+const firstSentence = value => shortText(String(value||'').trim().split(/(?<=[.!?])\s+(?=[A-Z])/)[0]);
+const wordCount = value => String(value||'').trim().split(/\s+/).filter(Boolean).length;
+const compactText = (value,limit=18) => {const t=firstSentence(value);return t&&wordCount(t)<=limit?t:'';};
+const genericEvidence = value => /^(?:correct|incorrect|partly correct|well done|good (?:work|answer|effort|response)|not applicable|none|n\/a|you (?:answered (?:this |the )?question correctly|earned (?:all the available|full) marks)|your response earned\b.*|(?:there is )?no (?:further )?improvement (?:is )?(?:needed|required)|revisit the (?:criteria|topic)(?: for this question)?|review your (?:answer|feedback))[.!?]*$/i.test(shortText(value));
+function usableDetail(value,limit=18){
+  const t=compactText(value,limit);
+  return t&&!genericEvidence(t)?t:'';
+}
+function questionFocus(q,topic){
+  if(topic)return topic;
+  // A short original question is a more useful anchor than an invented subject topic.
+  const first=shortText(String(q?.prompt||'').split(/\n/)[0]);
+  if(first.length>=8&&first.length<=95&&wordCount(first)>=3&&wordCount(first)<=12&&!/^(?:question|answer|source|uploaded|refer to|see (?:the )?paper|image|https?:)/i.test(first))return '“'+first.replace(/^[“"]|[”"]$/g,'')+'”';
+  return '';
+}
+function ruleStrengthEvidence(q,a,mark,scanned){
+  // Use marking criteria as evidence only when the deterministic check actually
+  // matches the confirmed decision; never infer evidence from a changed teacher mark.
+  if(scanned||a.teacher_note||aiMarkDetails(a)||!q.expected_answer||!hasWork(a.student_answer||'')||a.suggested_mark==null||Number(a.suggested_mark)!==mark)return '';
+  const rule=markAnswer(q,a.student_answer);
+  if(rule.flag_status==='amber'||Number(rule.suggested_mark)!==mark)return '';
+  const {text,items}=unpack(a.student_answer||'');
+  if(items.some(i=>i.d))return '';
+  if(q.question_type==='mcq'){
+    const options=mcqLetters(q.expected_answer);
+    const choices=options?choiceOptions(q.prompt).filter(c=>options.includes(c.letter)):[];
+    const detail=choices.length===options?.length?shortText(choices.map(c=>c.text).join('; ')):'';
+    return detail&&wordCount(detail)<=10?'You correctly selected '+detail:'You selected the correct option'+(options?' ('+options.split('').join(', ')+')':'');
+  }
+  if(q.question_type==='numerical'){
+    const {value}=expectedNumber(q.expected_answer,q.tolerance);
+    return value==null?'':'You calculated the required value of '+value+' correctly';
+  }
+  const p=pointsMark(q,[text,...items.map(item=>item.t||'')].join(' '));
+  const points=p.matched.filter(v=>wordCount(v)<=7).slice(0,2);
+  return points.length?'You included '+points.join(' and '):'';
+}
+export function developmentSummary(questions, answers, {scanned=false}={}) {
   const byQuestion=new Map((answers||[]).map(a=>[a.question_id,a]));
   const strengths=[], improvements=[], actions=[];
   let pending=0, confirmed=0, aiCount=0, earned=0, available=0;
@@ -411,68 +449,148 @@ export function developmentSummary(questions, answers) {
     confirmed++; earned+=mark; available+=maximum;
     const ai=currentAiFeedback(a);
     if(ai)aiCount++;
-    const topicValue=ai?.topic||aiMarkDetails(a)?.topic||q.area;
+    const topicValue=ai?.topic||q.topic||(typeof q.area==='object'?q.area?.topic:q.area);
     const topic=typeof topicValue==='string'?topicValue.trim().replace(/\s+/g,' ').slice(0,100):'';
-    if(topic){const key=topic.toLowerCase(),entry=topics.get(key)||{topic,total:0,correct:0};entry.total++;if(mark===maximum)entry.correct++;topics.set(key,entry);}
-    const question=String(q.question_number), attempted=hasWork(a.student_answer||'');
-    const base={question,mark,maximum,...(topic?{topic}:{})};
+    const question=String(q.question_number), attempted=hasWork(a.student_answer||'')||mark>0;
+    if(topic){
+      const key=topic.toLowerCase(),entry=topics.get(key)||{topic,total:0,correct:0,earned:0,available:0,questions:[]};
+      entry.total++;if(mark===maximum)entry.correct++;entry.earned+=mark;entry.available+=maximum;entry.questions.push(question);topics.set(key,entry);
+    }
+    const focus=questionFocus(q,topic);
+    const base={question,mark,maximum,...(topic?{topic}:{}),...(focus?{focus}:{}),attempted,scanned,question_type:q.question_type};
     if(mark>0&&attempted){
-      const fallback=mark===maximum?(q.question_type==='mcq'?'You selected the correct answer.':`Your response earned all ${maximum} marks.`):`Your response earned ${mark} of ${maximum} marks, showing some of the required evidence.`;
-      strengths.push({...base,text:feedbackText(ai?.strength)||fallback,priority:mark/maximum});
+      const fallback=mark===maximum?(q.question_type==='mcq'?'You selected the correct answer.':'Your response earned all '+maximum+' marks.'):'Your response earned '+mark+' of '+maximum+' marks, showing some of the required evidence.';
+      const detail=usableDetail(ai?.strength)||ruleStrengthEvidence(q,a,mark,scanned);
+      strengths.push({...base,text:detail?(feedbackText(ai?.strength)&&usableDetail(ai?.strength)?feedbackText(ai?.strength):detail+'.'):fallback,specific:!!detail,priority:mark/maximum});
     }
     if(mark<maximum){
       const lost=maximum-mark;
-      const exact=questionGuidance(q,a)?.correction;
-      const missing=attempted?(exact&&String(exact).split(/\s+/).length<=20?'Review the marking point: '+exact:`You earned ${mark} of ${maximum} marks. Revisit the criteria for this question.`):'No answer was recorded for this question.';
-      improvements.push({...base,text:feedbackText(a.teacher_note)||feedbackText(ai?.improvement)||missing,priority:lost});
+      const teacherNote=feedbackText(a.teacher_note),aiGap=feedbackText(ai?.improvement);
+      const ruleGap=!scanned?ruleImprovement(q,a,mark,lost):null;
+      const exact=(!attempted&&!scanned)?teacherNote:(teacherNote||aiGap||ruleGap);
+      const missing=(!attempted&&!scanned)?'No answer was recorded for this question.':('You earned '+mark+' of '+maximum+' marks. Revisit the criteria for this question.');
+      improvements.push({...base,text:exact||missing,specific:!!usableDetail(exact,22),priority:lost});
       const specificAction=feedbackText(ai?.next_step);
-      actions.push({...base,text:specificAction||(attempted?questionAction(q):'Attempt this question and check that all required parts are answered before submitting.'),generic:!specificAction,priority:lost});
+      actions.push({...base,text:specificAction||((attempted||scanned)?questionAction(q):'Attempt this question and check that all required parts are answered before submitting.'),generic:!specificAction,priority:lost});
     }
   }
-  const top=rows=>rows.sort((a,b)=>b.priority-a.priority).slice(0,3).map(({priority,...item})=>item);
+  const compare=(a,b)=>b.priority-a.priority||Number(!!b.specific)-Number(!!a.specific);
+  const top=rows=>[...rows].sort(compare).slice(0,3).map(({priority,...item})=>item);
   const selectedStrengths=top(strengths);
-  const establishedTopics=[...topics.values()].filter(t=>t.total>=2&&t.correct>t.total/2).sort((a,b)=>b.correct-a.correct).slice(0,2);
+  const topicProfile=[...topics.values()].sort((a,b)=>b.earned/b.available-a.earned/a.available||b.available-a.available);
+  const establishedTopics=topicProfile.filter(t=>t.total>=2&&t.correct>t.total/2).sort((a,b)=>b.correct-a.correct).slice(0,2).map(({topic,total,correct})=>({topic,total,correct}));
   if(establishedTopics.length){const covered=new Set(establishedTopics.map(t=>t.topic.toLowerCase()));const different=strengths.find(s=>s.topic&&!covered.has(s.topic.toLowerCase()));if(different&&!selectedStrengths.some(s=>s.question===different.question)){const {priority,...item}=different;selectedStrengths[selectedStrengths.length-1]=item;}}
-  return {strengths:selectedStrengths,improvements:top(improvements),next_steps:top(actions),pending,confirmed,ai_count:aiCount,earned,available,topic_strengths:establishedTopics};
+  return {strengths:selectedStrengths,improvements:top(improvements),next_steps:top(actions),pending,confirmed,ai_count:aiCount,earned,available,topic_strengths:establishedTopics,topic_profile:topicProfile.slice(0,12)};
 }
 
-// Render the same evidence as a natural tutor-style comment, without another model call.
-// It is recomputed when teacher marks change, so it never relies on an outdated AI overview.
+// Candidate references can be IDs rather than names; never greet an ID as a name.
+export function feedbackFirstName(value){
+  const name=String(value||'').trim().split(/\s+/)[0];
+  return name&&/^[\p{L}][\p{L}\p{M}'’.-]*$/u.test(name)&&!(/^(?:candidate|learner|student|unknown|anonymous|id)$/i.test(name))?name:'';
+}
+// Apply a personal greeting locally to an approved assignment AI draft. Names
+// stay in the platform and are not passed to the model for this purpose.
+export function nameAssignmentFeedback(value,studentName){
+  const feedback=String(value||'').trim(),name=feedbackFirstName(studentName);
+  if(!feedback||!name||feedback.toLocaleLowerCase().startsWith(name.toLocaleLowerCase()+','))return feedback;
+  return name+', '+(/^(?:You|Your|This|The|In|For|By|On|With)\b/.test(feedback)?lowerInitial(feedback):feedback);
+}
+
+// Start with the actual performance (named evidence, score or an unanswered
+// question) rather than a standard band-based verdict. Different evidence patterns
+// give different sentence structures, and no review-pending item is reported as fact.
 export function feedbackNarrative(summary,studentName='',audience='learner'){
   if(!summary)return '';
-  const {strengths=[],improvements=[],next_steps=[],topic_strengths=[],confirmed=0,pending=0,earned=0,available=0}=summary;
-  const teacher=audience==='teacher',first=teacher?'':String(studentName).trim().split(/\s+/)[0];
-  const name=first&&!/^\d+$/.test(first)?first+', ':'';
+  const {strengths=[],improvements=[],next_steps=[],topic_strengths=[],topic_profile=[],confirmed=0,pending=0,earned=0,available=0}=summary;
+  const teacher=audience==='teacher',first=teacher?'':feedbackFirstName(studentName);
+  const prefix=first?first+', ':'';
   const subject=teacher?'The learner':'You';
-  const clean=value=>String(value||'').trim().replace(/\s+/g,' ').replace(/[.!?]+$/,'');
-  const sentence=value=>{const t=clean(value);return t?t+'.':'';};
-  const one=value=>clean(String(value||'').trim().split(/(?<=[.!?])\s+(?=[A-Z])/)[0]);
-  const concise=(value,fallback)=>{const t=one(value);return t&&t.split(/\s+/).length<=25?t:fallback;};
+  const pronoun=teacher?'the learner':'you';
+  const possessive=teacher?'The learner’s':'Your';
   const project=(value,action=false)=>teacher?teacherPerspective(value,{action}):value;
-  const lower=t=>t&&/^[A-Z][a-z]/.test(t)?lowerInitial(t):t;
-  if(!confirmed)return teacher?'The learner’s work is still being marked.':name+(name?'your':'Your')+' work is still being marked.';
-  const ratio=available>0?earned/available:0;
-  const verdict=ratio>=.8?'have done very well':ratio>=.6?'have generally done well':ratio>=.4?'have shown some understanding':'need to strengthen your understanding';
-  const teacherVerdict=ratio>=.8?'has done very well':ratio>=.6?'has generally done well':ratio>=.4?'has shown some understanding':'needs to strengthen their understanding';
-  const parts=[sentence(name+(teacher?subject+' '+teacherVerdict:(name?'you':'You')+' '+verdict)+(pending?' in the answers marked so far':''))];
-  const topic=topic_strengths[0],strong=strengths[0];
-  if(topic)parts.push(sentence(subject+' answered '+topic.correct+' of '+topic.total+' marked questions on '+topic.topic+' correctly'));
-  else if(strong){
-    const detail=concise(project(strong.text),subject+(teacher?' showed':' showed')+' understanding in Q'+strong.question);
-    parts.push(sentence(detail+(strong.topic&&!detail.toLowerCase().includes(strong.topic.toLowerCase())?' ('+strong.topic+')':' (Q'+strong.question+')')));
+  const sentence=value=>{const t=shortText(value);return t?raiseInitial(t)+'.':'';};
+  const lower=t=>t&&/^(?:You|Your|The learner|They)\b/.test(t)?lowerInitial(t):t;
+  const num=n=>String(Math.round(Number(n)*100)/100);
+  const score=(a,b)=>num(a)+'/'+num(b);
+  const markWord=n=>'mark'+(Number(n)===1?'':'s');
+  const label=x=>'Q'+x.question+(x.focus||x.topic?' ('+(x.focus||x.topic)+')':'');
+  const anchored=(detail,x)=>detail+(!detail.includes('Q'+x.question)?' ('+['Q'+x.question,x.topic&&!detail.toLowerCase().includes(x.topic.toLowerCase())?x.topic:!x.topic&&x.focus?x.focus:null].filter(Boolean).join(', ')+')':'');
+  const same=(a,b)=>shortText(a).toLowerCase()===shortText(b).toLowerCase();
+  if(!confirmed)return teacher?'The learner’s work is still being marked.':prefix+(first?'your':'Your')+' work is still being marked.';
+  const parts=[];
+  const add=(value,{optional=false}={})=>{
+    const next=sentence(value);
+    if(!next||parts.some(p=>same(p,next))||(optional&&wordCount([...parts,next].join(' '))>64))return;
+    parts.push(next);
+  };
+  const open=value=>add(prefix+(first?lower(value):value));
+  const strong=strengths[0], gap=improvements[0];
+  // Full marks and no credit are distinct outcomes, not merely score bands.
+  if(available>0&&Math.abs(earned-available)<1e-8){
+    open(subject+' earned every '+(pending?'confirmed ':'available ')+'mark ('+score(earned,available)+')'+(pending?' so far':''));
+  }else if(earned===0){
+    open(subject+' scored '+score(0,available)+' on the confirmed questions'+(pending?' so far':''));
+  }else{
+    const group=topic_profile.find(t=>t.total>=2&&t.correct>t.total/2&&t.earned>0);
+    const legacy=!group&&topic_strengths[0];
+    const detail=strong?.specific!==false&&usableDetail(strong?.text,20);
+    if(group){
+      open(subject+' earned '+score(group.earned,group.available)+' marks on '+group.topic+' across '+group.total+' questions');
+    }else if(legacy){
+      open(subject+' answered '+legacy.correct+' of '+legacy.total+' marked questions on '+legacy.topic+' correctly');
+    }else if(strong&&detail&&/^(?:you|your)\b/i.test(detail)){
+      open(anchored(project(detail),strong));
+    }else if(strong){
+      open(subject+' earned '+score(strong.mark,strong.maximum)+' marks on '+label(strong));
+      if(detail)add(project(detail),{optional:true});
+    }else{
+      open(subject+' earned '+score(earned,available)+' '+markWord(available)+(pending?' confirmed so far':''));
+    }
   }
-  const gap=improvements[0];
+  // When the opening described the entire paper, highlight actual full-credit
+  // evidence too. For a topic-grouped opening, give distinct evidence if space allows.
+  const grouped=topic_profile.find(t=>t.total>=2&&t.correct>t.total/2&&t.earned>0);
+  if(strong&&(!gap)&&(earned===available||grouped)){
+    const candidates=[strong,...strengths.slice(1)].filter((x,i,a)=>a.findIndex(y=>y.question===x.question)===i);
+    for(const x of candidates.slice(0,2)){
+      const detail=x.specific!==false&&usableDetail(x.text,17);
+      add(detail?anchored(project(detail),x):subject+' earned full marks on '+label(x),{optional:true});
+    }
+  }
   if(gap){
+    const lost=gap.maximum-gap.mark;
     const action=next_steps.find(x=>x.question===gap.question);
-    const focus=gap.topic?' on '+gap.topic+' (Q'+gap.question+')':' on Q'+gap.question;
-    const weak=concise(project(gap.text),subject+' lost marks'+focus);
-    const anchor=gap.topic&&!weak.toLowerCase().includes(gap.topic.toLowerCase())?' ('+gap.topic+', Q'+gap.question+')':!weak.includes('Q'+gap.question)&&!weak.includes('question '+gap.question)?' (Q'+gap.question+')':'';
-    const step=action?concise(project(action.text,true),''):''; 
-    // One concrete improvement sentence, plus a short action only when it
-    // adds information. A grade or an uncertain answer is never invented.
-    parts.push(sentence('However, '+lower(weak)+anchor));
-    if(step&&(!action.generic||!gap.text||/^You earned|^No answer was recorded/i.test(gap.text))&&clean(step).toLowerCase()!==clean(weak).toLowerCase())parts.push(sentence(teacher?step:'To improve, '+lower(step)));
-  }else if(!pending&&!strong&&!topic)parts.push(teacher?'All recorded marks were earned.':'You earned all the recorded marks.');
+    const actionDetail=usableDetail(action?.text,20);
+    const detail=gap.specific!==false&&usableDetail(gap.text,22);
+    if(gap.attempted===false&&!gap.scanned){
+      add(label(gap)+' was left unanswered, costing '+num(lost)+' '+markWord(lost));
+      add(teacher?'The learner should attempt '+label(gap)+' and cover every required part':'Attempt '+label(gap)+' and cover every required part');
+    }else if(detail){
+      add(anchored(project(detail,!/^(?:you|your)\b/i.test(detail)),gap));
+      if(actionDetail&&!same(actionDetail,detail)&&(!action.generic||!/\b(?:include|add|explain|calculate|select|show|label|practise|attempt|review|provide|state|write)\b/i.test(detail))){
+        add(project(actionDetail,true),{optional:true});
+      }
+    }else{
+      // A missing or ambiguous transcription is not a blank answer. Use the
+      // verified score, specific question and an achievable question-type action.
+      add(label(gap)+' cost '+(teacher?'the learner':'you')+' '+num(lost)+' '+markWord(lost)+' ('+score(gap.mark,gap.maximum)+')');
+      add(project(actionDetail||questionAction(gap),true));
+    }
+    // A second different topic is useful only when it can be stated concretely.
+    const other=improvements.find(x=>x.question!==gap.question&&x.topic&&x.topic.toLowerCase()!==String(gap.topic||'').toLowerCase());
+    if(other){
+      const otherDetail=other.specific!==false&&usableDetail(other.text,12);
+      if(otherDetail)add(anchored(project(otherDetail,true),other),{optional:true});
+    }
+  }
+  // Include an actual demonstrated point in a grouped-topic opening when it
+  // fits alongside the actionable weakness, rather than merely repeating the score.
+  if(gap&&grouped&&strong){
+    const detail=strong.specific!==false&&usableDetail(strong.text,17);
+    const supporting=detail?sentence(anchored(project(detail),strong)):'';
+    if(supporting&&!parts.some(p=>same(p,supporting))&&wordCount([...parts,supporting].join(' '))<=64)parts.splice(1,0,supporting);
+  }
+  if(pending)add('Other answers are still awaiting review',{optional:true});
   return parts.filter(Boolean).join(' ');
 }
 
