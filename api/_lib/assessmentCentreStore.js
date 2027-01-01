@@ -240,6 +240,7 @@ function documentTables(backend) {
           if(old)Object.assign(old,row);else answers.push({id:randomUUID(),...DEFAULTS.submission_answers(),...row});
         }
         if(Number.isSafeInteger(input.tabExits))s.tab_exits=Math.max(s.tab_exits||0,Math.min(100000,input.tabExits));
+        if(Number.isSafeInteger(input.pasteAttempts))s.paste_attempts=Math.max(s.paste_attempts||0,Math.min(100000,input.pasteAttempts));
         s.last_saved_at=now();s.integrity_resume_allowed=false;
         if(op==='lock'){
           s.integrity_locked_at=now();s.integrity_reason=input.reason;

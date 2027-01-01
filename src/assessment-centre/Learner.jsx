@@ -152,7 +152,7 @@ export function Join({ initialCode }) {
             <p className="acc-muted acc-small">At least 12 characters. Try three random words. Keep this password private and remember it for your results.</p>
             <label>Confirm password<input required minLength={12} maxLength={128} type="password" autoComplete="new-password" spellCheck="false" value={passwordConfirmation} onChange={e=>setPasswordConfirmation(e.target.value)}/></label>
             <p>Use this surname and password with your original assessment code to check your results.</p>
-            {a.strict_exam_mode ? <div className="acc-strict-warning" role="alert"><b>STRICT EXAM WARNING</b><p>Do not leave this assessment, switch tabs or browsers, or search Google, ChatGPT or other websites. If the system detects that you leave the assessment or exit full screen, your attempt will be locked. Your saved answers are retained for examiner review. Only the examiner can authorise you to resume.</p><label className="acc-check"><input type="checkbox" checked={strictAck} onChange={e=>setStrictAck(e.target.checked)}/>I have read and understand the strict exam warning.</label></div> : a.type==='exam' ? <div className="acc-strict-warning" role="alert"><b>EXAM WARNING</b><p>Complete this exam independently. Do not use Google, AI or other websites unless your examiner permits them.{a.exam_mode?' Leaving the assessment tab is recorded. Pasting and dragging answers are restricted.':''}</p></div> : a.exam_mode && <Notice>Supervised assessment. Paste and drop are disabled. Leaving the tab is recorded.</Notice>}
+            {a.strict_exam_mode ? <div className="acc-strict-warning" role="alert"><b>STRICT EXAM WARNING</b><p>Do not leave this assessment, switch tabs or browsers, paste answers, or search Google, ChatGPT or other websites. If the system detects that you leave the assessment or exit full screen, your attempt will be locked. Your saved answers are retained for examiner review. Only the examiner can authorise you to resume.</p><label className="acc-check"><input type="checkbox" checked={strictAck} onChange={e=>setStrictAck(e.target.checked)}/>I have read and understand the strict exam warning.</label></div> : a.type==='exam' ? <div className="acc-strict-warning" role="alert"><b>EXAM WARNING</b><p>Complete this exam independently. Do not use Google, AI or other websites unless your examiner permits them.{a.exam_mode?' Leaving the assessment tab is recorded. Pasting and dragging answers are restricted.':''}</p></div> : a.exam_mode && <Notice>Supervised assessment. Paste and drop are disabled. Leaving the tab is recorded.</Notice>}
             <div className="acc-terms">
               <h2>Assessment terms</h2>
               <ul>{(a.type==='assignment'?[TERMS[0],'I will follow the brief and submit my own PDF or DOCX. My teacher may use AI to review my work and will approve feedback before release.']:TERMS).map(t => <li key={t}>{t}</li>)}</ul>
@@ -212,7 +212,8 @@ function LazyOriginal({active,children}){
   return <div ref={ref} className="acc-lazy-original" style={!visible?{minHeight:height||120}:undefined}>{visible?children:<span className="acc-muted">Original question material</span>}</div>;
 }
 
-function AnswerBox({ question, value, onChange, disabled, original }) {
+const isTransferInput=value=>['insertFromPaste','insertFromPasteAsQuotation','insertFromDrop','insertFromYank'].includes(value);
+function AnswerBox({ question, value, onChange, disabled, original, onBlockedTransfer }) {
   const id = `acc-q-${question.id}`;
   const [extraOptions,setExtraOptions]=useState(false);
   const choices=choiceOptions(question.prompt);
@@ -238,7 +239,7 @@ function AnswerBox({ question, value, onChange, disabled, original }) {
       {!choices.length&&!extraOptions&&<button type="button" onClick={()=>setExtraOptions(true)}>More options (E–H)</button>}
     </div>;
   }
-  const common = { id, value, disabled, onChange: e => onChange(e.target.value), autoComplete: 'off', spellCheck: question.question_type !== 'numerical' };
+  const common = { id, value, disabled, onChange: e => {if(onBlockedTransfer&&isTransferInput(e.nativeEvent?.inputType)){e.target.value=value;onBlockedTransfer(e);return;}onChange(e.target.value);}, autoComplete: 'off', spellCheck: question.question_type !== 'numerical' };
   return (
     <div className="acc-answer" id={`acc-a-${question.id}`}>
       {label}
@@ -412,7 +413,7 @@ export function Sit({ id }) {
   const saveTimer = useRef(null);
   const saveTask=useRef(null);
   const submitting = useRef(false);
-  const hiddenCount = useRef(0);
+  const hiddenCount = useRef(0),pasteCount=useRef(0),savedPaste=useRef(0),lastPaste=useRef(0),transferSnapshots=useRef(new WeakMap());
   const [warning, setWarning] = useState('');
   const latest = useRef({});
   const strictKey='jdAcIntegrity:'+id;
@@ -427,7 +428,7 @@ export function Sit({ id }) {
   const pending=()=>pendingAnswers(latest.current,acknowledged.current,uncertain.current);
   function syncDraft(){
     const unsaved=pending();
-    dirty.current=Object.keys(unsaved).length>0||hiddenCount.current>savedHidden.current;
+    dirty.current=Object.keys(unsaved).length>0||hiddenCount.current>savedHidden.current||pasteCount.current>savedPaste.current;
     writeDraft(unsaved);
     return dirty.current;
   }
@@ -453,6 +454,7 @@ export function Sit({ id }) {
     setNow(Date.now());
     hiddenCount.current = Math.max(hiddenCount.current, data.submission.tab_exits || 0);
     savedHidden.current=data.submission.tab_exits||0;
+    pasteCount.current=Math.max(pasteCount.current,data.submission.paste_attempts||0);savedPaste.current=data.submission.paste_attempts||0;
     closed.current=data.submission.status!=='in_progress';
     lockedRef.current=!!data.submission.integrity_locked_at&&data.submission.status==='in_progress';
     if(lockedRef.current||closed.current)clearLockPending();
@@ -516,12 +518,12 @@ export function Sit({ id }) {
     saveTimer.current=setTimeout(()=>saveRef.current(),SAVE_DEBOUNCE_MS);
   }
   async function saveBatch(snapshot){
-    const exits=hiddenCount.current;
+    const exits=hiddenCount.current,pastes=pasteCount.current;
     // A failed HTTP response doesn't prove the server did not write the batch.
     // Keep its keys pending, including a learner reverting to an older value.
     uncertain.current={...uncertain.current,...snapshot};
     syncDraft();
-    const out=await call('save',{method:'POST',body:{s:id,t:token,tab_exits:exits,answers:snapshot}});
+    const out=await call('save',{method:'POST',body:{s:id,t:token,tab_exits:exits,paste_attempts:pastes,answers:snapshot}});
     if(out.status!=='in_progress'){
       // Compare actual server-saved answers before discarding a recovery draft.
       const data=await load();
@@ -530,7 +532,7 @@ export function Sit({ id }) {
     }
     acknowledged.current=applyAcknowledgement(acknowledged.current,snapshot);
     for(const key of Object.keys(snapshot))delete uncertain.current[key];
-    savedHidden.current=Math.max(savedHidden.current,exits);
+    savedHidden.current=Math.max(savedHidden.current,exits);savedPaste.current=Math.max(savedPaste.current,pastes);
     const unsaved=syncDraft();
     setSaveInfo({status:unsaved?'pending':'saved',at:out.saved_at});
     return true;
@@ -585,7 +587,7 @@ export function Sit({ id }) {
             if(!await saveBatch(snapshot))throw new Error('The assessment has closed.');
           }
           if(closed.current)return;
-          const data=await call('submit',{method:'POST',body:{s:id,t:token,tab_exits:hiddenCount.current,answers:batches.at(-1)||{},auto}});
+          const data=await call('submit',{method:'POST',body:{s:id,t:token,tab_exits:hiddenCount.current,paste_attempts:pasteCount.current,answers:batches.at(-1)||{},auto}});
           if(data.submission.status==='in_progress'&&data.submission.integrity_locked_at){await load();return;}
           acceptFinal(data);setSubmitError('');return;
         }catch(e){
@@ -602,6 +604,16 @@ export function Sit({ id }) {
       // overdue assessment before recovering connectivity sends pending work.
     }
   }
+  function recordTransfer(event){
+    if(!state?.assessment.exam_mode)return;
+    event?.preventDefault?.();event?.stopPropagation?.();
+    const type=event?.type,nativeType=event?.nativeEvent?.inputType||event?.inputType;
+    if(type==='paste'||type==='drop'||isTransferInput(nativeType)){
+      const now=Date.now();if(now-lastPaste.current>250){pasteCount.current++;lastPaste.current=now;syncDraft();clearTimeout(saveTimer.current);saveTimer.current=setTimeout(()=>saveRef.current(),SAVE_DEBOUNCE_MS);}
+      setWarning('Pasted or dragged answers are not accepted or saved. Type your own answer.');
+    }else setWarning('Copying or cutting assessment content is disabled in strict exam mode.');
+  }
+  const recordTransferRef=useRef(recordTransfer);recordTransferRef.current=recordTransfer;
   const submitRef = useRef(submit);
   submitRef.current = submit;
 
@@ -618,7 +630,7 @@ export function Sit({ id }) {
         for(const snapshot of batches.slice(0,-1))if(!await saveBatch(snapshot))return;
         const snapshot=batches.at(-1)||{};
         uncertain.current={...uncertain.current,...snapshot};syncDraft();
-        const out=await call('lock-exam',{method:'POST',body:{s:id,t:token,reason:lockReason.current,tab_exits:hiddenCount.current,answers:snapshot}});
+        const out=await call('lock-exam',{method:'POST',body:{s:id,t:token,reason:lockReason.current,tab_exits:hiddenCount.current,paste_attempts:pasteCount.current,answers:snapshot}});
         if(out.applied){acknowledged.current=applyAcknowledgement(acknowledged.current,snapshot);for(const key of Object.keys(snapshot))delete uncertain.current[key];syncDraft();}
         await load();
       }catch(e){syncDraft();setSubmitError('Exam locked locally. Waiting for the server to save the incident. Keep this page open or tell your examiner.');}
@@ -652,6 +664,14 @@ export function Sit({ id }) {
     const onFullscreen=()=>{if(document.fullscreenElement){fullscreenWasActive.current=true;}else if(strict&&fullscreenWasActive.current&&!closed.current&&!submitting.current&&!lockedRef.current){lockRef.current('fullscreen-exit');}};
     const onPageHide=()=>{if(strict&&!closed.current&&!submitting.current&&!lockedRef.current)lockRef.current('tab-hidden');};
     const retry=setInterval(()=>{if(strict&&lockReason.current&&!lockedRef.current)lockRef.current(lockReason.current)},15000);
+    // Mobile/desktop input methods may use beforeinput instead of ordinary
+    // clipboard events. Prevent transfer before mutation, and reject an input
+    // that still arrived with an explicit paste/drop inputType. Never inspect
+    // clipboard contents or block ordinary typing/dictation/autocorrect.
+    const transferTarget=e=>e.target instanceof Element&&!!e.target.closest('.acc-sit')&&(e.target instanceof HTMLTextAreaElement||e.target instanceof HTMLInputElement||e.target.isContentEditable);
+    const beforeInput=e=>{if(!transferTarget(e))return;const field=e.target;if('value' in field)transferSnapshots.current.set(field,field.value);if(isTransferInput(e.inputType))recordTransferRef.current(e);};
+    const rejectInput=e=>{if(!transferTarget(e)||!isTransferInput(e.inputType))return;const field=e.target;const prior=transferSnapshots.current.get(field);if('value' in field){if(typeof prior==='string')field.value=prior;else if(field.id?.startsWith('acc-q-'))field.value=unpack(latest.current[field.id.slice(6)]||'').text;}recordTransferRef.current(e);e.stopImmediatePropagation();};
+    if(state.assessment.exam_mode){document.addEventListener('beforeinput',beforeInput,true);document.addEventListener('input',rejectInput,true);}
     if(strict&&lockReason.current)lockRef.current(lockReason.current);
     const onLeave = e => { if (dirty.current||saveTask.current||submitting.current) { saveRef.current(); e.preventDefault(); e.returnValue = ''; } };
     const onOnline = wake;
@@ -665,6 +685,7 @@ export function Sit({ id }) {
       document.removeEventListener('visibilitychange', onHide);
       removeEventListener('beforeunload', onLeave);
       removeEventListener('online', onOnline);removeEventListener('pageshow',wake);clearTimeout(blurTimer);clearInterval(retry);
+      if(state.assessment.exam_mode){document.removeEventListener('beforeinput',beforeInput,true);document.removeEventListener('input',rejectInput,true);}
       if(strict){removeEventListener('blur',onBlur);removeEventListener('focus',onFocus);removeEventListener('pagehide',onPageHide);document.removeEventListener('fullscreenchange',onFullscreen);}
     };
   }, [inProgress]);
@@ -715,11 +736,7 @@ export function Sit({ id }) {
   </>;
 
   const { assessment, questions, submission } = state;
-  function blockTransfer(event) {
-    if (!assessment.exam_mode) return;
-    event.preventDefault();
-    setWarning(assessment.strict_exam_mode?'Copying, pasting and dragging answers are disabled. Type your own answer.':'Paste and drag-and-drop are disabled. Type your own answer.');
-  }
+  function blockTransfer(event){if(!assessment.exam_mode)return;const field=event.target;if(field&&'value' in field)transferSnapshots.current.set(field,field.value);recordTransfer(event);}
   const answered = questions.filter(q => hasWork(answers[q.id])).length;
   const activeIndex=Math.max(0,questions.findIndex(q=>q.id===selected));
   const activeQuestion=questions[activeIndex];
@@ -754,7 +771,7 @@ export function Sit({ id }) {
   }[saveInfo.status];
 
   return (
-    <div className="assess acc acc-sit" onCopy={assessment.strict_exam_mode?blockTransfer:undefined} onCut={assessment.strict_exam_mode?blockTransfer:undefined}>
+    <div className="assess acc acc-sit" onPasteCapture={assessment.exam_mode?blockTransfer:undefined} onDropCapture={assessment.exam_mode?blockTransfer:undefined} onCopyCapture={assessment.strict_exam_mode?blockTransfer:undefined} onCutCapture={assessment.strict_exam_mode?blockTransfer:undefined}>
       <div className="acc-sit-bar">
         <div className="acc-sit-title">
           <b>{assessment.title}</b>
@@ -802,7 +819,7 @@ export function Sit({ id }) {
               const response=unpack(answers[question.id]);const drawOpen=!!openDrawings[question.id];
               const original=paper?.error?<Notice tone="error">{paper.error}<button type="button" onClick={loadPaper}>Reload question paper</button></Notice>:inlinePdf?<LazyOriginal active={question.id===activeQuestion?.id}><QuestionSource pdf={pdfSource} question={question}/></LazyOriginal>:inlineWord&&paper?.url?<LazyOriginal active={question.id===activeQuestion?.id}><div className="acc-inline-word"><WordPaper url={paper.url} questions={questions} selected={question.id}/></div></LazyOriginal>:inlineImage&&paper?.url?<img loading="lazy" className="acc-inline-paper-image" src={paper.url} alt="Original question paper"/>:null;
               return <section key={question.id} ref={el=>{if(el)cardRefs.current.set(question.id,el);else cardRefs.current.delete(question.id)}} className="acc-question-card" aria-label={`Question ${question.question_number}`} tabIndex={-1} onFocusCapture={()=>{setSelected(question.id);}}>
-                <AnswerBox question={question} original={original} value={response.text} disabled={locked} onChange={v=>setAnswer(question.id,pack(v,response.items))}/>
+                <AnswerBox question={question} original={original} value={response.text} disabled={locked} onBlockedTransfer={assessment.exam_mode?recordTransfer:undefined} onChange={v=>setAnswer(question.id,pack(v,response.items))}/>
                 {question.question_type!=='mcq'&&<div className="acc-drawing-section">
                   <button type="button" aria-expanded={drawOpen} onClick={()=>setOpenDrawings(v=>({...v,[question.id]:!drawOpen}))}>{drawOpen?'Hide drawing space':'Draw / show working'}</button>
                   {drawOpen?<SketchPad question={question} text={response.text} items={response.items} disabled={locked} change={v=>setAnswer(question.id,v)}/>:<SketchImage items={response.items}/>}

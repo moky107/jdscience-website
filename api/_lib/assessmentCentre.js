@@ -1100,7 +1100,7 @@ async function learnerState(store, assessment, questions, submission,resultsAuth
     questions: qs,
     answers: revealWork ? Object.fromEntries(answers.map(a => [a.question_id, a.student_answer])) : {},
     submission: {
-      has_personal_secret:!!submission.candidate_secret_hash, auto_mark_status:submission.auto_mark_status||null, tab_exits: submission.tab_exits || 0, integrity_locked_at:assessment.strict_exam_mode?submission.integrity_locked_at||null:null, integrity_incidents:assessment.strict_exam_mode?submission.integrity_incidents||0:0, id: submission.id, student_name: submission.student_name, status: submission.status, started_at: submission.started_at,
+      has_personal_secret:!!submission.candidate_secret_hash, auto_mark_status:submission.auto_mark_status||null, tab_exits: submission.tab_exits || 0, paste_attempts:assessment.exam_mode?submission.paste_attempts||0:0, integrity_locked_at:assessment.strict_exam_mode?submission.integrity_locked_at||null:null, integrity_incidents:assessment.strict_exam_mode?submission.integrity_incidents||0:0, id: submission.id, student_name: submission.student_name, status: submission.status, started_at: submission.started_at,
       submitted_at: submission.submitted_at, last_saved_at: submission.last_saved_at, deadline: new Date(deadlineFor(assessment, submission.started_at)).toISOString(),
     },
     server_time: new Date().toISOString(),
@@ -1140,9 +1140,12 @@ async function writeAnswers(store,questions,submission,answers){
   await store.db.upsert('submission_answers',answerRows(questions,submission,answers),'submission_id,question_id');
 }
 
-function activity(assessment, submission, body) {
-  if (!assessment.exam_mode || !Number.isSafeInteger(body.tab_exits)) return {};
-  return { tab_exits: Math.max(submission.tab_exits || 0, Math.min(100000, body.tab_exits)) };
+function activity(assessment, submission, body, supportsPaste=false) {
+  if(!assessment.exam_mode)return {};
+  const out={};
+  if(Number.isSafeInteger(body.tab_exits))out.tab_exits=Math.max(submission.tab_exits||0,Math.min(100000,body.tab_exits));
+  if(supportsPaste&&Number.isSafeInteger(body.paste_attempts))out.paste_attempts=Math.max(submission.paste_attempts||0,Math.min(100000,body.paste_attempts));
+  return out;
 }
 
 async function save({ store, body, req }) {
@@ -1156,7 +1159,7 @@ async function save({ store, body, req }) {
   }
   if(assessment.strict_exam_mode){
     if(!store.db.strictExamAttempt)fail('Strict exam mode is unavailable.',503);
-    const result=await store.db.strictExamAttempt({op:'save',assessmentId:assessment.id,id:submission.id,tokenHash:submission.access_token_hash,rows:answerRows(questions,submission,body.answers),tabExits:body.tab_exits});
+    const result=await store.db.strictExamAttempt({op:'save',assessmentId:assessment.id,id:submission.id,tokenHash:submission.access_token_hash,rows:answerRows(questions,submission,body.answers),tabExits:body.tab_exits,pasteAttempts:body.paste_attempts});
     if(result.status==='expired'||result.status==='closing'){
       const done=await refreshSubmission(store,assessment,questions,result.submission,req);return {status:done.status};
     }
@@ -1164,7 +1167,7 @@ async function save({ store, body, req }) {
   }
   await writeAnswers(store, questions, submission, body.answers);
   const saved_at = new Date().toISOString();
-  await store.db.update('submissions', { id: submission.id }, { last_saved_at: saved_at, ...activity(assessment, submission, body) });
+  await store.db.update('submissions', { id: submission.id }, { last_saved_at: saved_at, ...activity(assessment, submission, body,!!store.db.strictExamAttempt) });
   return { status: 'in_progress', saved_at };
 }
 
@@ -1175,14 +1178,14 @@ async function submit({ store, body, req }) {
     if(!store.db.strictExamAttempt)fail('Strict exam mode is unavailable.',503);
     if(overdue(assessment,submission))submission=await finalise(store,assessment,questions,submission,true);
     else {
-      const strict=await store.db.strictExamAttempt({op:'submit',assessmentId:assessment.id,id:submission.id,tokenHash:submission.access_token_hash,rows:answerRows(questions,submission,body.answers),tabExits:body.tab_exits});
+      const strict=await store.db.strictExamAttempt({op:'submit',assessmentId:assessment.id,id:submission.id,tokenHash:submission.access_token_hash,rows:answerRows(questions,submission,body.answers),tabExits:body.tab_exits,pasteAttempts:body.paste_attempts});
       submission=strict.submission;
       if(strict.status==='closing'||strict.status==='expired')submission=await finalise(store,assessment,questions,submission,strict.status==='expired'||(!!body.auto&&Date.now()>=deadlineFor(assessment,submission.started_at)-5000));
       else if(strict.status==='locked')return learnerState(store,assessment,questions,submission);
     }
   }else if (submission.status === 'in_progress') {
-    const counts = activity(assessment, submission, body);
-    if (counts.tab_exits > (submission.tab_exits || 0)) await store.db.update('submissions', { id: submission.id }, counts);
+    const counts = activity(assessment, submission, body,!!store.db.strictExamAttempt);
+    if (counts.tab_exits > (submission.tab_exits || 0)||counts.paste_attempts > (submission.paste_attempts||0)) await store.db.update('submissions', { id: submission.id }, counts);
     const late = overdue(assessment, submission);
     if (!late) await writeAnswers(store, questions, submission, body.answers);
     const auto = late || (!!body.auto && Date.now() >= deadlineFor(assessment, submission.started_at) - 5000);
@@ -1196,7 +1199,7 @@ async function lockExam({store,body,req}){
   let {assessment,submission,questions}=await learner(store,body.s,body.t);
   if(!assessment.strict_exam_mode||!store.db.strictExamAttempt)fail('Strict exam mode is not enabled.',409);
   if(!['tab-hidden','window-unfocused','fullscreen-exit'].includes(body.reason))fail('Invalid integrity incident.');
-  const result=await store.db.strictExamAttempt({op:'lock',assessmentId:assessment.id,id:submission.id,tokenHash:submission.access_token_hash,reason:body.reason,rows:answerRows(questions,submission,body.answers),tabExits:body.tab_exits});
+  const result=await store.db.strictExamAttempt({op:'lock',assessmentId:assessment.id,id:submission.id,tokenHash:submission.access_token_hash,reason:body.reason,rows:answerRows(questions,submission,body.answers),tabExits:body.tab_exits,pasteAttempts:body.paste_attempts});
   submission=result.submission;
   if(result.status==='closing'||result.status==='expired')submission=await refreshSubmission(store,assessment,questions,submission,req);
   return {status:submission.status,integrity_locked_at:submission.integrity_locked_at||null,integrity_incidents:submission.integrity_incidents||0,saved_at:submission.last_saved_at,applied:result.applied===true};

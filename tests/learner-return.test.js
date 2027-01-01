@@ -373,8 +373,8 @@ test('strict exam requires red-warning consent, retains work, locks browser chan
   const joined=await post('join',{...modern,strict_ack:true});assert.equal(joined.status,200,JSON.stringify(joined.body));
   const alice=joined.body;const [q1,q2]=(await sit(alice)).body.questions.map(q=>q.id);
   assert.equal((await post('update',{id,strict_exam_mode:false},teacher)).status,409);
-  assert.equal((await post('save',{s:alice.submission_id,t:alice.token,answers:{[q1]:'a'}})).status,200);
-  const locked=await post('lock-exam',{s:alice.submission_id,t:alice.token,reason:'tab-hidden',tab_exits:1,answers:{[q2]:'b'}});
+  assert.equal((await post('save',{s:alice.submission_id,t:alice.token,paste_attempts:1,answers:{[q1]:'a'}})).status,200);
+  const locked=await post('lock-exam',{s:alice.submission_id,t:alice.token,reason:'tab-hidden',tab_exits:1,paste_attempts:2,answers:{[q2]:'b'}});
   assert.equal(locked.status,200);assert.equal(locked.body.applied,true);assert.ok(locked.body.integrity_locked_at);
   const repeatedLock=await post('lock-exam',{s:alice.submission_id,t:alice.token,reason:'tab-hidden',tab_exits:2,answers:{[q2]:'unauthorised change'}});assert.equal(repeatedLock.body.applied,false);assert.equal(repeatedLock.body.integrity_incidents,1);
   const blocked=await sit(alice);assert.equal(blocked.body.return_status,'integrity_locked');assert.deepEqual(blocked.body.questions,[]);assert.deepEqual(blocked.body.answers,{});
@@ -384,7 +384,7 @@ test('strict exam requires red-warning consent, retains work, locks browser chan
   const reenter=()=>post('recover-learner',{access_code,surname:modern.surname,password:modern.password});
   const denied=await reenter();assert.equal(denied.body.return_status,'integrity_locked');assert.equal(denied.body.token,undefined);
   const result=(await call('results',{token:teacher,query:{id}})).body.submissions.find(s=>s.id===alice.submission_id);
-  assert.equal(result.integrity_incidents,1);assert.equal(result.tab_exits,1);
+  assert.equal(result.integrity_incidents,1);assert.equal(result.tab_exits,1);assert.equal(result.paste_attempts,2);
   assert.deepEqual(Object.fromEntries(result.answers.map(a=>[a.question_id,a.student_answer])),{[q1]:'a',[q2]:'b'});
   const unlock={id,submission_id:alice.submission_id,expected_lock:result.integrity_locked_at};
   assert.notEqual((await post('unlock-exam',unlock,other)).status,200);
@@ -402,7 +402,7 @@ test('strict exam requires red-warning consent, retains work, locks browser chan
   const own=await reenter();assert.equal(own.body.return_status,'ready');assert.ok(own.body.token);
   assert.equal((await sit(active,own.body.token)).body.result.total,2);
   const report=(await call('results',{token:teacher,query:{id}})).body.submissions.find(s=>s.id===alice.submission_id);
-  assert.equal(report.integrity_incidents,2);assert.equal(report.total_mark,2);
+  assert.equal(report.integrity_incidents,2);assert.equal(report.total_mark,2);assert.equal(report.paste_attempts,2);
   assert.equal((await post('create',{...template,type:'homework'},teacher)).status,400);
 });
 
@@ -418,4 +418,21 @@ test('strict locked exam automatically submits the preserved work when the exami
   const done=(await call('results',{token:teacher,query:{id}})).body.submissions[0];
   assert.equal(done.status,'auto_submitted');assert.equal(done.total_mark,1);assert.equal(done.integrity_incidents,1);
   assert.equal((await post('unlock-exam',{id,submission_id:learner.submission_id,expected_lock:lock.body.integrity_locked_at},teacher)).status,409);
+});
+
+test('supervised exam records blocked paste attempts without modifying typed answers; normal homework does not collect attempts',async()=>{
+  const teacher=await signup('paste-example-owner@example.test');
+  const template={title:'Paste count',results_release:'teacher',start_time:iso(-60000),end_time:iso(600000),questions:[{question_number:'1',question_type:'short',marks_available:1,expected_answer:'a'}]};
+  for(const strict of [true,false]){
+    const c=await post('create',{...template,type:strict?'exam':'homework',exam_mode:strict},teacher);
+    const {id,access_code}=c.body.assessment;
+    const learner=(await post('join',{code:access_code,name:strict?'Example exam':'Example homework',agreed:true})).body;
+    const q=(await sit(learner)).body.questions[0].id;
+    await post('save',{s:learner.submission_id,t:learner.token,paste_attempts:3,answers:{[q]:'a'}});
+    await post('save',{s:learner.submission_id,t:learner.token,paste_attempts:1,answers:{}});
+    const result=(await sit(learner)).body;
+    assert.equal(result.answers[q],'a');assert.equal(result.submission.paste_attempts,strict?3:0);
+    const r=(await call('results',{token:teacher,query:{id}})).body.submissions[0];
+    assert.equal(r.paste_attempts||0,strict?3:0);
+  }
 });
