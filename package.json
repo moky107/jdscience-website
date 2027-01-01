@@ -2,7 +2,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 0.0.0.0",
-    "build": "vite build",
+    "build": "node --test tests/personalised-feedback.test.js tests/assessment-centre-marking.test.js tests/assessment-feedback-perspective.test.js tests/assessment-centre-api.test.js tests/markit-api.test.js tests/results-pdf.test.js && vite build",
     "preview": "vite preview --host 0.0.0.0",
     "generate:worksheets": "node scripts/worksheets/generate.mjs",
     "generate:11plus": "node scripts/eleven-plus/generate.mjs",
