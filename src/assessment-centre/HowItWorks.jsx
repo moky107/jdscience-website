@@ -1,5 +1,5 @@
 import React, { useId, useRef } from 'react';
-import { CircleHelp, X } from 'lucide-react';
+import { CircleHelp, Play, X } from 'lucide-react';
 
 const ASSESSMENT = [
   ['Teachers', [
@@ -34,24 +34,40 @@ export default function HowItWorks({ markit = false }) {
   const id = useId();
   const dialog = useRef(null);
   const video = useRef(null);
+  const videoDetails = useRef(null);
   const guideVideo = markit ? 'markit' : 'assessment-centre';
   const title = markit ? 'How Markit works' : 'How the Assessment Centre works';
   const sections = markit ? MARKIT : ASSESSMENT;
+  const openGuide = (showVideo = false) => {
+    if (!dialog.current?.showModal) {
+      if (showVideo) window.location.assign(`/guides/${guideVideo}.mp4`);
+      return;
+    }
+    videoDetails.current.open = showVideo;
+    dialog.current.showModal();
+    dialog.current.scrollTop = 0;
+  };
   return <>
-    <button type="button" className="acc-how-trigger" aria-haspopup="dialog" onClick={() => dialog.current?.showModal()}>
-      <CircleHelp size={18} aria-hidden="true" /> How it works
-    </button>
+    <div className="acc-guide-buttons">
+      <button type="button" className="acc-how-trigger" aria-haspopup="dialog" onClick={() => openGuide()}>
+        <CircleHelp size={18} aria-hidden="true" /> How it works
+      </button>
+      <button type="button" className="acc-how-trigger acc-watch-trigger" aria-haspopup="dialog" onClick={() => openGuide(true)}>
+        <Play size={18} aria-hidden="true" /> Watch video
+      </button>
+    </div>
     <dialog ref={dialog} className="acc-how-dialog" aria-labelledby={id} onClose={() => video.current?.pause()}>
       <div className="acc-how-heading">
         <h2 id={id}>{title}</h2>
         <button type="button" className="acc-icon" aria-label="Close guide" onClick={() => dialog.current?.close()} autoFocus><X size={20} /></button>
       </div>
-      <details className="acc-how-video" onToggle={e=>{if(!e.currentTarget.open)video.current?.pause()}}>
+      <details ref={videoDetails} className="acc-how-video" onToggle={e=>{if(!e.currentTarget.open)video.current?.pause()}}>
         <summary>Watch the video</summary>
         <video ref={video} controls playsInline preload="none" aria-label={title} src={`/guides/${guideVideo}.mp4`}>
           <track kind="captions" src={`/guides/${guideVideo}.vtt`} srcLang="en-GB" label="English"/>
           Your browser does not support video playback.
         </video>
+        <a className="acc-guide-video-link" href={`/guides/${guideVideo}.mp4`} target="_blank" rel="noopener noreferrer">Open video in full screen</a>
       </details>
       {sections.map(([label, steps]) => <section key={label} className="acc-how-section">
         {!markit && <h3>{label}</h3>}
