@@ -13,6 +13,7 @@ import Results from './Results.jsx';
 import { Join, Sit } from './Learner.jsx';
 import { LearnerReturn } from './LearnerReturn.jsx';
 import Markit from './Markit.jsx';
+import HowItWorks from './HowItWorks.jsx';
 
 const Centre = createContext(null);
 export const useCentre = () => useContext(Centre);
@@ -137,7 +138,7 @@ function Home({ onSignedIn, markitRequested=false }) {
     <div className="assess acc">
       <TopBar><Link to="/assessment-centre/join">Join an assessment</Link></TopBar>
       <section className="ac-hero acc-hero">
-        <h2>Assessment Centre</h2>
+        <div className="acc-how-hero"><h2>{markitRequested ? 'Markit' : 'Assessment Centre'}</h2><HowItWorks key={markitRequested ? 'markit' : 'assessment'} markit={markitRequested}/></div>
       </section>
       {!config.available && <Notice tone="error">Assessment Centre is temporarily unavailable.</Notice>}
       {config.available && config.mode === 'preview' && <Notice tone="warn">Test environment. Changes will not carry over to the live site.</Notice>}
@@ -176,7 +177,7 @@ function Dashboard({ teacher, onSignOut }) {
       {config.mode === 'preview' && <Notice tone="warn">Test environment. Changes will not carry over to the live site.</Notice>}
       <div className="acc-head">
         <div><h1>My Assessments</h1></div>
-        <div className="acc-actions"><button className="primary acc-big" onClick={() => go('/assessment-centre/new')}><Plus size={18} />Create assessment</button><button className="primary acc-big" onClick={() => go('/assessment-centre/markit')}><ClipboardCheck size={18}/>Markit</button></div>
+        <div className="acc-actions"><HowItWorks/><button className="primary acc-big" onClick={() => go('/assessment-centre/new')}><Plus size={18} />Create assessment</button><button className="primary acc-big" onClick={() => go('/assessment-centre/markit')}><ClipboardCheck size={18}/>Markit</button></div>
       </div>
       <Notice tone="error">{error}</Notice>
       {items === null && !error && <p className="acc-muted">Loading your assessments…</p>}
