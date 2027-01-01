@@ -312,8 +312,11 @@ function LearnerReport({ data, submission, onSaved, onClose, onStep, refresh, on
       </section>}
       {paper && <div className="acc-paper" style={{height:'75vh'}}><Paper url={paper} questions={data.questions}
         answers={Object.fromEntries(submission.answers.map(a=>[a.question_id,a.student_answer]))} canDownload={submission.status!=='in_progress'}/></div>}
-      {submission.status === 'in_progress' && <Notice>This learner has not submitted yet.</Notice>}
-      <h3>Question marks</h3>
+      {submission.status==='in_progress'&&submission.integrity_locked_at&&data.assessment.strict_exam_mode?<section className="acc-card">
+        <h3>Saved answers at lock</h3>
+        {data.questions.map(q=>{const row=byQuestion.get(q.id),answer=unpack(row?.student_answer||'');return <details key={q.id} className="acc-review"><summary><b>Question {q.question_number}</b></summary>{q.prompt&&<p>{q.prompt}</p>}<blockquote>{[answer.text,...answer.items.filter(x=>!x.s).map(x=>x.d?'Drawing':x.t)].filter(Boolean).join('\n')||(!answer.items.length?'Not answered':'')}</blockquote><SketchImage items={answer.items}/></details>})}
+      </section>:submission.status==='in_progress'&&<Notice>This learner has not submitted yet.</Notice>}
+      {submission.status!=='in_progress'&&<h3>Question marks</h3>}
       {submission.status!=='in_progress' && sorted.map(q => (
         <AnswerReview key={q.id} question={q} answer={byQuestion.get(q.id)} onSaved={onSaved} scanned={scanned} criterionMode={criterionMode} disabled={working}/>
       ))}
