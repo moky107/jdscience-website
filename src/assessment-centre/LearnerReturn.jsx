@@ -16,13 +16,13 @@ export function ReturnCredentials({id,token,teacher=false,hideSignOut=false,hasP
   const code=privateResultsCode(id,token);
   async function copy(value){
     try{await navigator.clipboard.writeText(value);setMessage('Copied. Keep it somewhere private.');}
-    catch{setMessage('Copy the code from the box below.');}
+    catch{setMessage('Copy the private credential from the box below.');}
   }
   return <section className="acc-card no-print" style={{margin:'12px 0'}}>
     <b>{teacher?'Private results access for this learner':'Save your private credential before leaving'}</b>
     <p>{teacher?'Give this replacement password only to the learner through your usual secure channel. They use their original assessment code and name.':'You need this private credential, your original assessment code and name.'} Do not share it publicly.</p>
     <div className="acc-actions">
-      <button type="button" onClick={()=>copy(code)}><Copy size={15}/>Copy code</button>
+      <button type="button" onClick={()=>copy(code)}><Copy size={15}/>Copy private credential</button>
       {!teacher&&!hideSignOut&&<button type="button" onClick={()=>{if(confirm('Have you saved your private credential? You will need it to sign in again on this device.')){forgetLearner(id);go('/assessment-centre/return')}}}>Sign out on this device</button>}
     </div>
     <details open={teacher?true:undefined}><summary>Show private credential</summary><label>Private credential<input readOnly value={code} onFocus={e=>e.target.select()} style={{width:'100%',fontSize:'.85rem'}}/></label></details>
@@ -76,9 +76,9 @@ export function LearnerReturn(){
   return <main className="assess acc acc-join"><TopBar><Link to="/assessment-centre/join">Join an assessment</Link></TopBar>
     <form className="acc-card" onSubmit={retrieve}>
       <div className="acc-card-head"><i className="acc-learner"><KeyRound size={22}/></i><div><h1>View my results</h1></div></div>
-      <label>Original assessment code<input required value={code} onChange={change(setCode)} autoComplete="off" autoCapitalize="characters" spellCheck="false" autoFocus maxLength={24}/></label>
-      <label>Surname (or full name for older assessments)<input required value={name} onChange={change(setName)} maxLength={120} autoComplete="off"/></label>
-      <label>Private password (or previously issued private secret)<input required type="password" autoComplete="off" autoCapitalize="none" spellCheck="false" value={privateSecret} onChange={change(setPrivateSecret)}/></label>
+      <label>Original assessment code<input required disabled={busy} value={code} onChange={change(setCode)} autoComplete="off" autoCapitalize="characters" spellCheck="false" autoFocus maxLength={24}/></label>
+      <label>Surname (or full name for older assessments)<input required disabled={busy} value={name} onChange={change(setName)} maxLength={120} autoComplete="off"/></label>
+      <label>Private password (or previously issued private secret)<input required disabled={busy} type="password" autoComplete="off" autoCapitalize="none" spellCheck="false" value={privateSecret} onChange={change(setPrivateSecret)}/></label>
       <Notice tone="error">{error}</Notice>
       <button className="primary acc-wide-btn" disabled={busy||!code.trim()||!name.trim()||!privateSecret.trim()}>{busy?'Checking…':<>View my results <ArrowRight size={16}/></>}</button>
       {checked&&<div className="acc-card" role="status">

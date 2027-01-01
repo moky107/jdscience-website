@@ -326,7 +326,7 @@ test('one class code, surname and chosen password recover the learner only after
 
 test('failed guesses are durably rate limited across routes; no raw names, IP or passwords in limiter store',async()=>{
   const owner=await signup('limit-owner@example.test');
-  const {body:{assessment}}=await post('create',{title:'Limit private guesses',type:'homework',start_time:iso(-60000),end_time:iso(600000),questions:[{question_number:'1',expected_answer:'B',question_type:'mcq',marks_available:1}]},owner);
+  const {body:{assessment}}=await post('create',{title:'Limit private guesses',type:'homework',results_release:'teacher',start_time:iso(-60000),end_time:iso(600000),questions:[{question_number:'1',expected_answer:'B',question_type:'mcq',marks_available:1}]},owner);
   const password='Pencil yellow garden',name='Rate Test';
   await post('join',{code:assessment.access_code,surname:name,password,agreed:true});
   for(let i=0;i<12;i++){

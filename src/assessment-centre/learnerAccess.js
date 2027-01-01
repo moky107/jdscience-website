@@ -30,10 +30,10 @@ export function learnerPasswordError(value,surname=''){
   const compact=password.toLowerCase().replace(/[^a-z0-9]/g,'');
   const family=String(surname||'').toLowerCase().replace(/[^a-z0-9]/g,'');
   if(!/\p{L}/u.test(password)||(!compact&&!/[\p{L}]{3}/u.test(password))||/^([\s\S])\1+$/u.test(password)||
-    /^(?:password|passphrase|qwerty|letmein|123456|abcdef|welcome|changeme|jdscience|assessment|learner|student)/i.test(compact)||
+    /^(?:password|passphrase|qwerty|letmein|123456|abcdef|welcome|changeme|jdscience|assessment|learner|student|threerandomwords|correcthorsebatterystaple)/i.test(compact)||
     (family&&compact.startsWith(family)&&/^[0-9]*$/.test(compact.slice(family.length)))||
     (compact.length>0&&[...new Set(compact)].length<4)||
-    (compact.length>=8&&/^(..{0,3})\1{2,}$/.test(compact)))
+    (compact.length>=8&&/^(.{1,20})\1{2,}$/.test(compact)))
     return 'Choose a less predictable password, not your name, birthday or a simple pattern.';
   return '';
 }
