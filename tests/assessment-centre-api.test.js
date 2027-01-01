@@ -207,7 +207,7 @@ test('time limit: overdue work is auto-submitted on the next request', async () 
   const state = await call('sit', { query: { s, t } });
   assert.equal(state.body.answers[qid], 'A', 'late changes are not accepted');
   assert.equal(state.body.result, null);
-  assert.match(state.body.results_message, /teacher will release your results and give you a result code/);
+  assert.match(state.body.results_message, /teacher will release your results.*original assessment code/);
 });
 
 

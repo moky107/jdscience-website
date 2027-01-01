@@ -290,6 +290,43 @@ function r2Document(cfg, key) {
   };
 }
 
+// Private credential attempts use a separate, bounded CAS-protected document
+// per shard. No names, passwords or IPs are persisted, only keyed hashes.
+// Reserving before verification makes parallel guesses count atomically.
+const ATTEMPT_WINDOW_MS=15*60*1000;
+export function learnerAttemptLimiter(backendForShard,secret,clock=Date.now){
+  const keyFor=(window,kind,value)=>createHmac('sha256',secret).update(JSON.stringify(['learner-attempt-v1',window,kind,value])).digest('hex');
+  const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+  async function change(key,window,limit,delta){
+    const backend=backendForShard(key.slice(0,2));
+    for(let retry=0;retry<12;retry++){
+      const {doc,etag}=await backend.read();
+      // A shard is shared by several unrelated HMAC keys. Rotation also
+      // discards expired counters; late successful checks cannot change it.
+      if(delta<0&&doc.window!==window)return;
+      if(delta>0&&Number(doc.window)>window)throw new StoreError('Please try again shortly.',429,'rate_limited');
+      const counts=doc.window===window&&doc.counts&&typeof doc.counts==='object'?doc.counts:{};
+      const count=Number(counts[key])||0;
+      if(delta>0&&(count>=limit||(!count&&Object.keys(counts).length>=2000)))
+        throw new StoreError('Too many sign-in attempts. Please wait 15 minutes and try again.',429,'rate_limited');
+      if(delta<0&&!count)return;
+      const next=count+delta;
+      if(next>0)counts[key]=next;else delete counts[key];
+      if(await backend.write({window,counts},etag))return;
+      await sleep(Math.min(500,20*2**retry)+Math.random()*100);
+    }
+    throw new StoreError('Sign-in is busy. Please try again shortly.',503);
+  }
+  return async({assessment,identity,ip,scope='recover'})=>{
+    const window=Math.floor(clock()/ATTEMPT_WINDOW_MS);
+    // Per-IP budget is large enough for a classroom shared connection; only
+    // unsuccessful attempts remain charged after a successful verification.
+    const keys=[[keyFor(window,scope+'-ip',ip||'unknown'),120],[keyFor(window,scope+'-identity',[assessment,identity]),12]];
+    for(const [key,limit] of keys)await change(key,window,limit,1);
+    return async()=>{for(const [key,limit] of keys)await change(key,window,limit,-1);};
+  };
+}
+
 // ------------------------------------------------------------------ file (blob) storage
 
 function fileLinks(secret) {
@@ -402,6 +439,7 @@ export function localStore(env = process.env, root = path.resolve(clean(env.ASSE
     mode: 'local', auth: 'local', secret,
     notice: 'Local development mode: data is stored on this computer only.',
     db: documentTables(fileDocument(path.join(root, 'db.json'))),
+    learnerAttempts: learnerAttemptLimiter(shard=>fileDocument(path.join(root,'learner-attempts',shard+'.json')),secret),
     blobs: localBlobs(path.join(root, 'files'), secret),
   };
 }
@@ -412,6 +450,7 @@ function previewStore(env, cfg, reason) {
     mode: 'preview', auth: 'local', secret,
     notice: `Preview test mode: ${reason} Accounts and results created here are for testing only and will not carry over.`,
     db: documentTables(r2Document(cfg, 'assessments/preview-data/centre.json')),
+    learnerAttempts: learnerAttemptLimiter(shard=>r2Document(cfg,'assessments/preview-data/learner-attempts/'+shard+'.json'),secret),
     blobs: r2Blobs(cfg),
   };
 }
@@ -422,6 +461,7 @@ function r2Store(env, cfg) {
   return {
     mode: 'r2', auth: 'local', secret, notice: '',
     db: documentTables(r2Document(cfg, 'assessments/centre-data/centre.json')),
+    learnerAttempts: learnerAttemptLimiter(shard=>r2Document(cfg,'assessments/centre-data/learner-attempts/'+shard+'.json'),secret),
     blobs: r2Blobs(cfg),
   };
 }
@@ -429,7 +469,7 @@ function r2Store(env, cfg) {
 function supabaseStore(env, cfg) {
   const client = createClient(supabaseUrl(env), clean(env.SUPABASE_SERVICE_ROLE_KEY), { auth: { persistSession: false, autoRefreshToken: false } });
   const secret=clean(env.ASSESSMENT_CENTRE_SECRET)||createHmac('sha256',clean(env.SUPABASE_SERVICE_ROLE_KEY)).update('jd-assessment-centre-supabase').digest('hex');
-  return { mode: 'supabase', auth: 'supabase', secret, notice: '', db: supabaseTables(client), blobs: cfg ? r2Blobs(cfg) : null };
+  return { mode: 'supabase', auth: 'supabase', secret, notice: '', db: supabaseTables(client), learnerAttempts: cfg ? learnerAttemptLimiter(shard=>r2Document(cfg,'assessments/'+(clean(env.VERCEL_ENV)==='production'?'supabase-data':'supabase-preview')+'/learner-attempts/'+shard+'.json'),secret) : null, blobs: cfg ? r2Blobs(cfg) : null };
 }
 
 let cached = null;

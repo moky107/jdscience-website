@@ -11,9 +11,9 @@ const ASSESSMENT = [
     ['Create a worksheet', 'Choose Worksheet, add a resource or choose curriculum topics, generate the worksheet and download or print it.'],
   ]],
   ['Learners', [
-    ['Join', 'Scan the QR code or enter the assessment code. Enter your full name and keep your private secret safe.'],
+    ['Join', 'Scan the QR code or enter the assessment code. Enter your surname (first name is optional) and choose a private password of at least 12 characters.'],
     ['Complete and submit', 'Type, select or draw your answers. Answers save automatically; use Save answers whenever needed. Submit when finished.'],
-    ['View your results', 'After your teacher releases results, select View my results and enter the teacher’s result code, your original full name and private secret. View your marks, feedback and available downloads.'],
+    ['View your results', 'After your teacher releases results, use the original assessment code or QR code, your surname and private password. View your marks, feedback and available downloads.'],
   ]],
 ];
 

@@ -7,7 +7,10 @@ import {gradeMarkit} from './markitGrader.js';
 import { pipeline } from 'node:stream/promises';
 import { Readable } from 'node:stream';
 // /api/assessment-centre?action=... (routed through api/education-posts.js to stay within the function limit)
-import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual, scrypt } from 'node:crypto';
+import { promisify } from 'node:util';
+import { isIP } from 'node:net';
+import { learnerPasswordError } from '../../src/assessment-centre/learnerAccess.js';
 import {
   StoreError, getStore, uuidPattern, supabaseUrl, supabaseAnonKey, hashPassword, checkPassword, issueToken, readToken,
 } from './assessmentCentreStore.js';
@@ -876,26 +879,55 @@ const newPersonalSecret=()=>Array.from(randomBytes(24),b=>secretAlphabet[b&31]).
 const resultCode=value=>String(value||'').trim().toUpperCase().replace(/[\s-]/g,'');
 const sameHash=(a,b)=>typeof a==='string'&&typeof b==='string'&&a.length===b.length&&timingSafeEqual(Buffer.from(a),Buffer.from(b));
 const privateHash=(store,assessment,name,secret)=>createHmac('sha256',store.secret).update(JSON.stringify(['learner-secret-v1',assessment.id,identity(name),secret])).digest('hex');
-const wrongIdentity=()=>fail('The name and private secret or results code do not match. Check the details or ask your teacher.',401);
-async function join({ store, body }) {
+const wrongIdentity=()=>fail('The assessment code, name or private password does not match. Check the details or ask your teacher.',401);
+const deriveSecret=promisify(scrypt);
+async function passwordHash(store,assessment,surname,password){
+  const salt=createHmac('sha256',store.secret).update(JSON.stringify(['learner-password-v1',assessment.id,identity(surname)])).digest();
+  return (await deriveSecret(password,salt,32,{N:32768,r:8,p:1,maxmem:64*1024*1024})).toString('hex');
+}
+async function reserveLearnerAttempt(store,body,req,code,scope='recover'){
+  // Vercel overwrites the forwarded IP at its edge. Do not trust ordinary
+  // user-supplied proxy headers; local tests/use take the socket IP.
+  const forwarded=store.mode!=='local'&&process.env.VERCEL?String(req?.headers?.['x-vercel-forwarded-for']||'').trim():'';
+  const ip=isIP(forwarded)?forwarded:(isIP(req?.socket?.remoteAddress||'')?req.socket.remoteAddress:'unknown');
+  if(!store.learnerAttempts)fail('Private sign-in is temporarily unavailable. Please try again later.',503);
+  return store.learnerAttempts({assessment:String(code||'').slice(0,36),identity:identity(body.surname??body.name).slice(0,120),ip,scope});
+}
+async function settleVerifiedAttempt(settle){await settle().catch(()=>{});}
+async function join({ store, body, req }) {
   const assessment = await byCode(store, body.code);
   if (availability(assessment) !== 'open') fail(unavailableMessage, 403);
-  const name = text(String(body.name || '').replace(/\s+/g, ' '), 120, 'your full name', true);
-  if (name.length < 2) fail('Please enter your full name.');
-  if (body.agreed !== true) fail('Please read and accept the assessment terms.');
-  // Older clients may not yet send a secret. Give them a secure generated one
-  // rather than granting result access through the in-exam session token.
-  const secret=body.personal_secret==null?newPersonalSecret():tidySecret(body.personal_secret);
-  if(!validSecret(secret))fail('Enter the full 24-character private secret shown at sign-in.');
-  const hash=privateHash(store,assessment,name,secret);
+  const modern=body.surname!==undefined||body.password!==undefined;
+  let name,secret,hash;
+  if(body.agreed!==true)fail('Please read and accept the assessment terms.');
+  if(modern){
+    const surname=text(String(body.surname||'').replace(/\s+/g,' '),100,'your surname',true);
+    if(!/\p{L}/u.test(surname))fail('Please enter your surname.');
+    const given=text(String(body.given_name||'').replace(/\s+/g,' '),100,'your first name');
+    name=text([given,surname].filter(Boolean).join(' '),120,'your name',true);
+    const password=body.password;
+    const problem=learnerPasswordError(password,surname);if(problem)fail(problem);
+    // An attempted duplicate join would otherwise act as a password-guessing
+    // oracle. Limit all joins, including successful new registrations.
+    await reserveLearnerAttempt(store,body,req,assessment.access_code,'join');
+    hash=await passwordHash(store,assessment,surname,password);
+  }else{
+    // Old clients and previously issued random credentials remain valid.
+    name=text(String(body.name||'').replace(/\s+/g,' '),120,'your full name',true);
+    if(name.length<2)fail('Please enter your full name.');
+    secret=body.personal_secret==null?newPersonalSecret():tidySecret(body.personal_secret);
+    if(!validSecret(secret))fail('Enter the full 24-character private secret shown at sign-in.');
+    await reserveLearnerAttempt(store,body,req,assessment.access_code,'join');
+    hash=privateHash(store,assessment,name,secret);
+  }
   const token = randomBytes(24).toString('base64url');
   const at = new Date().toISOString();
   try{
     const [submission] = await store.db.insert('submissions', {
       assessment_id: assessment.id, ...(assessment.auto_ai_marking?{auto_mark_status:'pending'}:{}), student_name: name, agreed_terms: true, agreed_at: at, started_at: at, status: 'in_progress', access_token_hash: sha256(token),candidate_secret_hash:hash,
     });
-    return { submission_id: submission.id, token, personal_secret:secret };
-  }catch(e){if(e.code==='duplicate')fail('You already used this private secret for this assessment. Continue your existing attempt.',409);throw e;}
+    return {submission_id:submission.id,token,...(!modern?{personal_secret:secret}:{})};
+  }catch(e){if(e.code==='duplicate')fail('These sign-in details are already in use for this assessment. Continue the existing attempt or choose a different password.',409);throw e;}
 }
 const learnerCredential = (req, fallback) => String(req?.headers?.authorization || '').replace(/^Bearer /i,'') || (/^r1\./.test(String(fallback||''))?null:fallback);
 // A result grant is distinct from the sitting key. It is scoped to the one
@@ -927,6 +959,7 @@ async function learner(store, id, token, allowResults=false) {
 }
 function learnerReturnStatus(assessment,submission,resultsAuthorised=false) {
   if(submission.status==='in_progress')return 'in_progress';
+  if(resultsAuthorised&&releaseAvailable(assessment,submission))return 'ready';
   if(assessment.type!=='assignment'&&((submission.flagged_count||0)>0||['pending','processing','failed'].includes(submission.auto_mark_status)||submission.total_mark==null))return 'awaiting_marking';
   if(!releaseAvailable(assessment,submission))return 'awaiting_release';
   return resultsAuthorised?'ready':'awaiting_code';
@@ -943,7 +976,8 @@ async function resumeLearner({store,body,req}){
   let {assessment,submission,questions}=await learner(store,body.s,body.t);
   if(body.legacy_active_only===true&&(submission.status!=='in_progress'||body.name===undefined))wrongIdentity();
   if(body.access_code!==undefined||body.name!==undefined){
-    if(!identity(body.name)||identity(body.name)!==identity(submission.student_name)||
+    const requested=identity(body.name),savedName=identity(submission.student_name);
+    if(!requested||!(requested===savedName||savedName.endsWith(' '+requested))||
       (body.access_code!==undefined&&normaliseCode(body.access_code)!==assessment.access_code))wrongIdentity();
   }
   submission=await refreshSubmission(store,assessment,questions,submission,req);
@@ -963,34 +997,50 @@ async function recoverIdentity(store,assessment,name,secret){
   const old=String(secret||'').trim().match(/^([0-9a-f-]{36})\.([A-Za-z0-9_-]{32})$/i);
   if(old&&uuidPattern.test(old[1])){
     const [candidate]=await store.db.select('submissions',{assessment_id:assessment.id,id:old[1]});
-    if(candidate&&!candidate.candidate_secret_hash&&identity(candidate.student_name)===identity(name)&&sameHash(candidate.access_token_hash,sha256(old[2])))return candidate;
+    if(candidate&&!candidate.candidate_secret_hash&&(identity(candidate.student_name)===identity(name)||identity(candidate.student_name).endsWith(' '+identity(name)))&&sameHash(candidate.access_token_hash,sha256(old[2])))return candidate;
+  }
+  // The entered surname and chosen password determine the indexed hash;
+  // the stored name may also contain an optional first name for feedback.
+  if(typeof secret==='string'&&secret.length>=12&&secret.length<=128){
+    const hash=await passwordHash(store,assessment,name,secret);
+    const [candidate]=await store.db.select('submissions',{assessment_id:assessment.id,candidate_secret_hash:hash});
+    if(candidate&&sameHash(candidate.candidate_secret_hash,hash))return candidate;
   }
   wrongIdentity();
 }
 async function recoverLearner({store,body,req}){
+  const settle=await reserveLearnerAttempt(store,body,req,normaliseCode(body.access_code));
   let assessment;
-  try{assessment=await byCode(store,body.access_code);}catch{wrongIdentity();}
-  let submission=await recoverIdentity(store,assessment,body.name,body.personal_secret);
+  try{assessment=await byCode(store,body.access_code);}catch(e){if(e.status>=500)throw e;wrongIdentity();}
+  let submission=await recoverIdentity(store,assessment,body.surname??body.name,body.password??body.personal_secret);
+  await settleVerifiedAttempt(settle);
   submission=await refreshSubmission(store,assessment,await questionsOf(store,assessment.id),submission,req);
-  // Returning to an active assessment reissues the sitting key. Submitted
-  // candidates can check status without receiving a result grant or any marks.
+  // Returning to an active assessment reissues the sitting key. Once the
+  // teacher releases results, the same credentials obtain a scoped grant.
   let token;
   if(submission.status==='in_progress'){
     token=randomBytes(24).toString('base64url');
     const [saved]=await store.db.update('submissions',{id:submission.id,access_token_hash:submission.access_token_hash},{access_token_hash:sha256(token)});
     if(!saved)fail('This assessment session changed. Try again.',409);
   }
-  return {submission_id:submission.id,access_code:assessment.access_code,status:submission.status,return_status:learnerReturnStatus(assessment,submission),...(token?{token}:{})};
+  const released=releaseAvailable(assessment,submission);
+  if(released)token=issueResultGrant(store,assessment,submission);
+  return {submission_id:submission.id,access_code:assessment.access_code,status:submission.status,return_status:learnerReturnStatus(assessment,submission,released),...(token?{token}:{})};
 }
 async function retrieveResults({store,body,req}){
+  // Legacy callers may still use the old result code they were given.
+  // New callers use recover-learner with the original assessment code.
+  if(!body.results_code&&body.access_code)return recoverLearner({store,body,req});
   const code=resultCode(body.results_code);
+  const settle=await reserveLearnerAttempt(store,body,req,'legacy:'+code.slice(0,16));
   if(!/^[A-F0-9]{16}$/.test(code))wrongIdentity();
   const [assessment]=await store.db.select('assessments',{results_code:code,results_released:true});
   if(!assessment||isMarkit(assessment)||(body.access_code!==undefined&&normaliseCode(body.access_code)!==assessment.access_code))wrongIdentity();
-  let submission=await recoverIdentity(store,assessment,body.name,body.personal_secret);
+  let submission=await recoverIdentity(store,assessment,body.surname??body.name,body.password??body.personal_secret);
+  await settleVerifiedAttempt(settle);
   submission=await refreshSubmission(store,assessment,await questionsOf(store,assessment.id),submission,req);
   if(!releaseAvailable(assessment,submission))fail('Your results are not yet released.',403);
-  return {submission_id:submission.id,access_code:assessment.access_code,token:issueResultGrant(store,assessment,submission),return_status:learnerReturnStatus(assessment,submission,true)};
+  return {submission_id:submission.id,access_code:assessment.access_code,status:submission.status,token:issueResultGrant(store,assessment,submission),return_status:learnerReturnStatus(assessment,submission,true)};
 }
 async function issueLearnerAccess({store,teacher,body}){
   const assessment=await owned(store,teacher,body.id);
@@ -1042,7 +1092,7 @@ async function learnerState(store, assessment, questions, submission,resultsAuth
       marks: Object.fromEntries(answers.map(a => [a.question_id, { mark: a.suggested_mark == null && !a.teacher_reviewed ? null : markOf(a), flag: a.flag_status, reviewed: a.teacher_reviewed, note: learnerFeedback(a), guidance: questionGuidance(byQuestion.get(a.question_id),a,{scanned:isScanned(submission)}) }])),
     } : null,
     results_message: submission.status === 'in_progress' ? null : visible ? null
-      : releaseAvailable(assessment,submission)?'Enter the result code supplied by your teacher, your full name and private secret to see results.':'Your teacher will release your results and give you a result code.',
+      : releaseAvailable(assessment,submission)?'Sign in with your original assessment code, surname and private password to see results.':'Your teacher will release your results. Return with your original assessment code and private sign-in details.',
   };
 }
 

@@ -22,6 +22,22 @@ export function generatePersonalSecret(){
   return Array.from(bytes,b=>alphabet[b&31]).join('').match(/.{1,6}/g).join('-');
 }
 export const tidyTeacherResultCode=value=>String(value||'').trim().toUpperCase().replace(/[\s-]/g,'');
+// New learners choose a memorisable private passphrase. Keep validation
+// shared by the browser and API, but always enforce it on the server.
+export function learnerPasswordError(value,surname=''){
+  const password=typeof value==='string'?value:'';
+  if(password.length<12||password.length>128)return 'Choose a private password of 12–128 characters. Three random words work well.';
+  const compact=password.toLowerCase().replace(/[^a-z0-9]/g,'');
+  const family=String(surname||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+  if(!/\p{L}/u.test(password)||(!compact&&!/[\p{L}]{3}/u.test(password))||/^([\s\S])\1+$/u.test(password)||
+    /^(?:password|passphrase|qwerty|letmein|123456|abcdef|welcome|changeme|jdscience|assessment|learner|student|threerandomwords|correcthorsebatterystaple)/i.test(compact)||
+    (family&&compact.startsWith(family)&&/^[0-9]*$/.test(compact.slice(family.length)))||
+    (compact.length>0&&[...new Set(compact)].length<4)||
+    (compact.length>=8&&/^(.{1,20})\1{2,}$/.test(compact)))
+    return 'Choose a less predictable password, not your name, birthday or a simple pattern.';
+  return '';
+}
+
 export const isResultGrant=value=>/^r1\.\d{13}\.[A-Za-z0-9_-]{43}$/.test(String(value||''));
 
 // Isolated so device-retention privacy rules can be regression-tested without a browser or user records.
