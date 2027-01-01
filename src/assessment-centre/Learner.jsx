@@ -388,7 +388,7 @@ export function Sit({ id }) {
   const [verificationName,setVerificationName]=useState(''),[verifyBusy,setVerifyBusy]=useState(false);
   const draftKey = `jdAcDraft:${id}`;
   const [state, setState] = useState(null);
-  const [error, setError] = useState(token ? '' : 'Enter your personal results code or ask your teacher to replace it.');
+  const [error, setError] = useState(token ? '' : 'Sign in using your original assessment code and private password, or ask your teacher for help.');
   const [answers, setAnswers] = useState({});
   const [saveInfo, setSaveInfo] = useState({ status: 'idle' });
   const [draftSafe,setDraftSafe]=useState(true);
@@ -502,7 +502,7 @@ export function Sit({ id }) {
       const stored=locallySaved||legacySaved;
       const out=await call('resume-learner',{method:'POST',body:{s:id,t:stored,name:verificationName.trim(),...(locallySaved?{}:{legacy_active_only:true})}});
       rememberLearner(id,stored,out.access_code,!!locallySaved);setVerificationName('');setToken(stored);
-    }catch(e){setError(e.status===401?'The name or personal access does not match. Use your private results code or ask your teacher.':e.message)}
+    }catch(e){setError(e.status===401?'The name or private sign-in details do not match. Sign in again or ask your teacher.':e.message)}
     finally{setVerifyBusy(false)}
   }
 
@@ -712,7 +712,7 @@ export function Sit({ id }) {
       <label>Surname (or original full name)<input value={verificationName} onChange={e=>setVerificationName(e.target.value)} required autoComplete="off" maxLength={120}/></label>
       <Notice tone="error">{error.startsWith('Enter your')?'':error}</Notice>
       <button className="primary" disabled={verifyBusy||!verificationName.trim()}>{verifyBusy?'Checking…':'Continue securely'}</button>
-      <Link to="/assessment-centre/return">Use my personal results code instead</Link>
+      <Link to="/assessment-centre/return">View my results</Link>
     </form></div>;
   if (error && !state) {
     return (

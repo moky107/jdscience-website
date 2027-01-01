@@ -416,7 +416,7 @@ export default function CreateAssessment({ id }) {
             <label className="acc-check"><input type="checkbox" checked={!!form.auto_ai_marking} disabled={started||markingAvailable!==true||(!(paper&&scheme)&&!teacherCriteriaReady(questions))} onChange={e=>{if(!id||!e.target.checked||window.confirm('Confirm permission to send the marking criteria and learner answers without learner names to the configured AI provider.'))setForm(f=>({...f,auto_ai_marking:e.target.checked}));}}/>Automatically mark with AI using the uploaded scheme or teacher-entered criteria</label>
             {markingAvailable===false&&<Notice tone="warn">AI marking provider unavailable. Automatic answer checks and teacher review remain available.</Notice>}
 
-            <p>Results are private until you release them and share the result code with learners.</p>
+            <p>Results remain private until you release them.</p>
           </div>
 
           {(sourceMode!=='generate'||generation&&!generating)&&<div className="acc-card">

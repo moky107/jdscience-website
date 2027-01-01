@@ -442,7 +442,7 @@ export default function Results({ id, markitRoute=false, initialSubmissionId=nul
           {!markit&&(releasedNow?<button disabled={!!bulkMarking} onClick={()=>release(false)}>Withdraw results</button>:<button className="primary" disabled={!!bulkMarking} onClick={()=>release(true)}><Send size={15}/>Release results</button>)}
         </div>
         {markit&&interrupted&&<Notice tone="warn">Your scripts are saved. Some marking was interrupted; select Mark with AI to resume.</Notice>}{!markit&&releasedNow&&<section className="acc-card">
-          <h3>Results released</h3><p>Learners can use the original assessment code or QR code with their surname and private password. No new code is needed.</p>
+          <h3>Results released</h3><p>Learners can use the original assessment code or QR code with their surname and private password.</p>
         </section>}
         <details className="acc-extra-actions"><summary>{markit?'Source documents':'Assessment settings'}</summary><div className="acc-actions">
           {!markit&&<button onClick={()=>setSharing(true)}><QrCode size={15}/>{a.access_code}</button>}
