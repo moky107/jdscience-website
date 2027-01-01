@@ -23,7 +23,7 @@ export function AssignmentUpload({state,token,paper,refresh,apply}){
   }
   return <main className="assess acc acc-join"><TopBar/>
     <section className="acc-card">
-      <small>General assignment</small><h1>{a.title}</h1>
+      <small>Unit assignment</small><h1>{a.title}</h1>
       <ReturnCredentials id={s.id} token={token} hideSignOut={s.status==='in_progress'} hasPersonalSecret={s.has_personal_secret}/>
       {s.status==='submitted'?<>
         <p>Submitted {formatDateTime(s.submitted_at)}.</p>
@@ -32,13 +32,14 @@ export function AssignmentUpload({state,token,paper,refresh,apply}){
         {!feedback&&<Link className="acc-button primary" to="/assessment-centre/return">View my results</Link>}
         <button onClick={refresh}>Refresh feedback</button>
         {feedback&&a.paper_name&&<button type="button" onClick={async()=>{try{const doc=await call('paper',{learner:token,query:{s:s.id}});location.assign(doc.url)}catch(e){setError(e.message)}}}>View assignment brief</button>}
+        {feedback&&a.assignment_criteria_available&&<button type="button" onClick={async()=>{try{const doc=await call('paper',{learner:token,query:{s:s.id,criteria:1}});location.assign(doc.url)}catch(e){setError(e.message)}}}>View rubric</button>}
         {feedback&&state.original_work_available&&<button type="button" onClick={async()=>{try{const doc=await call('learner-original-work',{learner:token,query:{s:s.id}});location.assign(doc.url)}catch(e){setError(e.message)}}}>View my submitted work</button>}
       </>:<>
         <p>Due {formatDateTime(a.end_time)}</p>
         <p style={{whiteSpace:'pre-wrap'}}>{questions[0].prompt}</p>
         <div className="acc-actions">
           {paper?.url && <a href={paper.url} target="_blank" rel="noreferrer">Assignment brief ↗</a>}
-          <button onClick={async()=>{try{const doc=await call('paper',{learner:token,query:{s:s.id,criteria:1}});location.assign(doc.url)}catch(e){setError(e.message)}}}>Assessment criteria</button>
+          {a.assignment_criteria_available&&<button onClick={async()=>{try{const doc=await call('paper',{learner:token,query:{s:s.id,criteria:1}});location.assign(doc.url)}catch(e){setError(e.message)}}}>Rubric / assessment criteria</button>}
         </div>
         {paper?.error && <Notice tone="error">{paper.error}</Notice>}
         <label>Completed work (PDF/DOCX, max 4 MB)<input type="file" accept=".pdf,.docx" disabled={busy} onChange={e=>setFile(e.target.files[0])}/></label>
@@ -53,7 +54,7 @@ function Feedback({data,submission:s,refresh}){
   const [draft,setDraft]=useState(s.feedback_draft || ''),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
   async function run(operation){
     const generate=operation==='generate';
-    if(generate && !confirm('Send the brief, instructions, criteria and submitted work to OpenAI'+(data.markingGateway?' via Vercel AI Gateway':'')+'? Confirm permission. This replaces your draft and leaves released feedback unchanged.'))return;
+    if(generate && !confirm('Send the available brief, task instructions, rubric and submitted work to OpenAI'+(data.markingGateway?' via Vercel AI Gateway':'')+'? Confirm permission. This replaces your draft and leaves released feedback unchanged.'))return;
     if(operation==='publish' && !confirm('Release this feedback to '+s.student_name+'?'))return;
     const tab=operation==='open'?window.open('','_blank'):null;
     setBusy(true);setMessage('');
@@ -93,11 +94,11 @@ export function AssignmentResults({data,refresh,openFile,select,current,error}){
   const a=data.assessment;
   return <main className="assess acc"><TopBar/>
     <Link to="/assessment-centre">← My assessments</Link>
-    <section className="acc-card"><small>General assignment · Due {formatDateTime(a.end_time)}</small>
+    <section className="acc-card"><small>Unit assignment · Due {formatDateTime(a.end_time)}</small>
       <h1>{a.title}</h1><p style={{whiteSpace:'pre-wrap'}}>{data.questions[0]?.prompt}</p>
       <div className="acc-actions">
-        <button onClick={()=>openFile('paper')}>Brief</button>
-        <button onClick={()=>openFile('mark_scheme')}>Criteria</button>
+        {a.paper_url&&<button onClick={()=>openFile('paper')}>Assignment brief</button>}
+        {a.mark_scheme_url&&<button onClick={()=>openFile('mark_scheme')}>Rubric / criteria</button>}
         <Link to={'/assessment-centre/edit/'+a.id}>Edit assignment</Link>
       </div>
       <SharePanel assessment={a}/>

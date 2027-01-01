@@ -45,7 +45,9 @@ test('assignment upload, teacher-only feedback and individual release',async ctx
   const body={title:'Enzyme investigation',start_time:iso(-60000),end_time:iso(3600000),type:'assignment',results_release:'teacher',paper,mark_scheme,
     questions:[{question_type:'extended',question_number:'1',marks_available:0,prompt:'Use the criterion codes. Focus on the difference between describing and explaining.'}]};
   const post=(action,body,auth=token)=>call(action,{method:'POST',token:auth,body});
-  assert.equal((await post('create',{...body,mark_scheme:null})).status,400);
+  assert.equal((await post('create',{...body,paper:null,mark_scheme:null})).status,400);
+  const briefOnly=await post('create',{...body,title:'Brief-only unit assignment',mark_scheme:null});assert.equal(briefOnly.status,200,JSON.stringify(briefOnly.body));
+  const rubricOnly=await post('create',{...body,title:'Rubric-only unit assignment',paper:null});assert.equal(rubricOnly.status,200,JSON.stringify(rubricOnly.body));
   const created=await post('create',body);
   assert.equal(created.status,200,JSON.stringify(created.body));
   const {id,access_code:code}=created.body.assessment;
@@ -66,11 +68,12 @@ test('assignment upload, teacher-only feedback and individual release',async ctx
   const opened=await post('assignment-review',{...req,operation:'open'});
   const query=Object.fromEntries(new URL(opened.body.url,'https://example.org').searchParams);
   assert.deepEqual((await call('blob',{query})).res.raw,work);
+  let expectedFiles=3;
   if(!live){
     process.env.OPENAI_API_KEY='mock-only';
     ctx.mock.method(globalThis,'fetch',async(url,options)=>{
       const input=JSON.parse(options.body).input[0].content;
-      assert.equal(input.filter(c=>c.type==='input_file').length,3);
+      assert.equal(input.filter(c=>c.type==='input_file').length,expectedFiles);
       assert.ok(!options.body.includes('Synthetic learner'));
       assert.ok(input.at(-1).file_data.endsWith(work.toString('base64')));
       assert.match(input[0].text,/describing and explaining/);
@@ -101,4 +104,17 @@ test('assignment upload, teacher-only feedback and individual release',async ctx
   assert.equal((await sit()).feedback,null);
   await post('assignment-review',{...req,operation:'publish',feedback});
   assert.equal((await review()).status,401,'re-publishing cannot restore a withdrawn result grant');
+  if(!live){
+    expectedFiles=2;
+    for(const [variant,hasBrief] of [[briefOnly,true],[rubricOnly,false]]){
+      const a=variant.body.assessment;
+      const joined=(await post('join',{code:a.access_code,name:'Synthetic learner variant',agreed:true},null)).body;
+      const sat=(await call('sit',{token:joined.token,query:{s:joined.submission_id}})).body;
+      assert.equal(!!sat.assessment.paper_name,hasBrief);assert.equal(sat.assessment.assignment_criteria_available,!hasBrief);
+      assert.equal((await call('paper',{token:joined.token,query:{s:joined.submission_id,...(hasBrief?{}:{criteria:'1'})}})).status,200);
+      assert.notEqual((await call('paper',{token:joined.token,query:{s:joined.submission_id,...(hasBrief?{criteria:'1'}:{})}})).status,200);
+      const saved=await call('submit-work',{method:'POST',token:joined.token,raw:work,query:{s:joined.submission_id,ext:'pdf'}});assert.equal(saved.status,200);
+      const draft=await post('suggest-marks',{id:a.id,submission_id:joined.submission_id,consent:true});assert.equal(draft.status,200,JSON.stringify(draft.body));assert.match(draft.body.feedback_draft,/P1/i);
+    }
+  }
 });

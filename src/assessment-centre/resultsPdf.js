@@ -94,7 +94,7 @@ export function individualResultsDocument(data,submission,{generatedAt=new Date(
     keyValue('Submission',result.submitted?dateLabel(submission.submitted_at):'Not submitted'),
     keyValue('Result status',result.status));
   if(result.assignment){
-    content.push(tag('Developmental feedback',{style:'heading'}),tag('General assignments use qualitative feedback rather than numerical grades.',{style:'small'}));
+    content.push(tag('Developmental feedback',{style:'heading'}),tag('Unit assignments use qualitative feedback rather than numerical grades.',{style:'small'}));
     if(submission.released_feedback)content.push(tag('Released learner feedback',{style:'label'}),tag(submission.released_feedback,{style:'body'}));
     if(submission.feedback_draft&&submission.feedback_draft!==submission.released_feedback)content.push(tag('Private saved draft feedback (not released)',{style:'label'}),tag(submission.feedback_draft,{style:'body'}));
     if(!submission.released_feedback&&!submission.feedback_draft)content.push(tag('No saved feedback yet.',{style:'body'}));
@@ -140,7 +140,7 @@ export function classResultsDocument(data,{generatedAt=new Date().toISOString()}
     content.push(keyValue('Final results',confirmed.length),keyValue('Awaiting marking or review',rows.filter(x=>x.result.submitted&&!x.result.final).length),
       keyValue('Confirmed class average',a.workflow==='markit'&&a.markit_metadata?.grade_mode==='criteria'?'Not applicable':average===null?'Pending':number(average)+'%'),
       tag('Class average includes final results only. Pending and provisional grades are excluded. Grades use this assessment’s configured boundaries, not official qualification awards.',{style:'small'}));
-  }else content.push(tag('General assignment feedback status. Numerical marks and grades are not applicable.',{style:'small'}));
+  }else content.push(tag('Unit assignment feedback status. Numerical marks and grades are not applicable.',{style:'small'}));
   const body=assignment?[headings(['Learner','Submitted','Feedback status'])]:
     [headings(['Learner','Marks','Percentage','Grade','Review status'])];
   for(const {submission:s,result:r} of rows){

@@ -3,7 +3,7 @@ import {choiceOptions} from './questionParts.js';
 // Shared by the browser and the serverless API. No DOM or Node-only APIs here.
 
 export const ASSESSMENT_TYPES = [
-  ['assignment', 'General assignment'],
+  ['assignment', 'Unit assignment'],
   ['exam', 'Exam'],
   ['homework', 'Homework'],
   ['end_of_topic', 'End-of-topic test'],

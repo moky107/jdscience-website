@@ -283,8 +283,9 @@ async function list({ store, teacher }) {
 
 function checkAssignment(a,questions) {
   if(a.type!=='assignment')return;
+  if(!a.paper_url&&!a.mark_scheme_url)fail('Upload an assignment brief or rubric (PDF or DOCX).');
   for(const kind of ['paper','mark_scheme']){
-    if(!a[kind+'_url'] || !/\.(pdf|docx)$/i.test(a[kind+'_url']))fail('Upload the brief and criteria as PDF or DOCX.');
+    if(a[kind+'_url']&&!/\.(pdf|docx)$/i.test(a[kind+'_url']))fail('Assignment briefs and rubrics must be PDF or DOCX.');
   }
   if(questions.length!==1 || !questions[0].prompt)fail('Enter the assignment instructions.');
   if(a.exam_mode || a.duration_minutes || a.results_release!=='teacher')fail('Assignments use a deadline and teacher approval.');
@@ -385,9 +386,9 @@ async function update({ store, teacher, body, req }) {
   if((fields.auto_ai_marking===true&&!assessment.auto_ai_marking)||fields.mark_scheme_url!==undefined||fields.paper_url!==undefined||body.questions!==undefined)checkAutoAi({...assessment,...fields}, req,body.questions?questionRows(body.questions):questions);
   if(assessment.type==='assignment'){
     checkAssignment({...assessment,...fields},body.questions?questionRows(body.questions):questions);
-    if(started && fields.mark_scheme_url!==undefined && fields.mark_scheme_url!==assessment.mark_scheme_url)fail('Criteria are locked after learners join.',409);
+    if(started && fields.mark_scheme_url!==undefined && (fields.mark_scheme_url||null)!==(assessment.mark_scheme_url||null))fail('Assignment criteria are locked after learners join.',409);
   }
-  if (started && fields.paper_url !== undefined && fields.paper_url !== assessment.paper_url) fail('The original paper is locked after a learner starts.', 409);
+  if (started && fields.paper_url !== undefined && (fields.paper_url||null)!==(assessment.paper_url||null)) fail('The original paper is locked after a learner starts.', 409);
   if (started && fields.exam_mode !== undefined && fields.exam_mode !== !!assessment.exam_mode) fail('Exam mode cannot change after a learner starts.', 409);
   if (started && fields.strict_exam_mode !== undefined && fields.strict_exam_mode !== !!assessment.strict_exam_mode) fail('Strict exam mode cannot change after a learner starts.',409);
   let markingChanged=false;
@@ -596,15 +597,15 @@ async function suggestMarks({store,teacher,body,req}) {
   }
   const questions=await questionsOf(store,assessment.id);
   if(assessment.type==='assignment'){
-    if(!assessment.paper_url||!assessment.mark_scheme_url)fail('Upload the assignment brief and criteria.');
+    if(!assessment.paper_url&&!assessment.mark_scheme_url)fail('Upload an assignment brief or rubric.');
     if(!submission.work_key)fail('No assignment uploaded.');
     const {develop}=await import('./schemeGrader.js');
     const work={name:'submission.'+submission.work_key.split('.').pop()};
     const source=store.blobs.open?await store.blobs.open(submission.work_key):null;
     if(source && !source.ok)fail('Unable to read submitted work.',502);
     work.bytes=source?Buffer.from(await source.arrayBuffer()):store.blobs.read(submission.work_key);
-    const brief=await read('paper'), criteria=await read('mark_scheme');
-    if(brief.bytes.length+criteria.bytes.length+work.bytes.length>45000000)fail('Combined files exceed 45 MB.');
+    const [brief,criteria]=await Promise.all([assessment.paper_url?read('paper'):null,assessment.mark_scheme_url?read('mark_scheme'):null]);
+    if((brief?.bytes.length||0)+(criteria?.bytes.length||0)+work.bytes.length>45000000)fail('Combined files exceed 45 MB.');
     const feedback_draft=nameAssignmentFeedback(await develop({brief,criteria,work,instructions:questions[0].prompt,...provider}),submission.student_name);
     await store.db.update('submissions',{id:submission.id},{feedback_draft});
     return {feedback_draft};
@@ -1096,7 +1097,7 @@ async function learnerState(store, assessment, questions, submission,resultsAuth
   const revealWork = (!isScanned(submission) || visible) && !(assessment.strict_exam_mode&&submission.status==='in_progress'&&submission.integrity_locked_at);
   const qs = revealWork ? questions.map(q => pick(q, ['id', 'position', 'area', 'prompt', 'question_number', 'question_type', 'marks_available'])) : [];
   return {
-    assessment: pick(assessment, PUBLIC_FIELDS),
+    assessment: {...pick(assessment, PUBLIC_FIELDS),...(assessment.type==='assignment'?{assignment_criteria_available:!!assessment.mark_scheme_url}:{})},
     questions: qs,
     answers: revealWork ? Object.fromEntries(answers.map(a => [a.question_id, a.student_answer])) : {},
     submission: {

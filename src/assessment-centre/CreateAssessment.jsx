@@ -207,12 +207,13 @@ export default function CreateAssessment({ id }) {
     e.preventDefault();
     if (!id && form.type === 'worksheet') return;
     setError('');
-    if(assignment && (![paper,scheme].every(f=>/\.(pdf|docx)$/i.test(f?.name)) || !instructions.trim()))return setError('Enter instructions and upload both the brief and criteria as PDF or DOCX.');
+    if(assignment&&(!paper&&!scheme||[paper,scheme].some(f=>f&&!/\.(pdf|docx)$/i.test(f.name))))return setError('Upload an assignment brief or rubric as PDF or DOCX.');
+    if(assignment&&!paper&&!instructions.trim())return setError('Enter the assignment task instructions when uploading only a rubric.');
     if(paperUploading||schemeUploading||generating)return setError('Wait for the current operation to finish.');
     if(sourceMode==='generate'&&(!generationCurrent||!canGenerate||!validParts||!teacherCriteriaReady(questions)))return setError('Generate the assessment and review each question and marking criterion before publishing.');
     if (!assignment && pending) return setError('Review the question paper draft first.');
     if(!assignment&&!paperReady)return setError('Review every labelled part and mark allocation and confirm the original paper total before publishing.');
-    if (!id && !paper && (assignment||sourceMode==='upload')) return setError('Please upload the question paper.');
+    if (!id && !assignment&&!paper&&sourceMode==='upload') return setError('Please upload the question paper.');
     if(!assignment&&sourceMode==='manual'&&(!validParts||questions.some(q=>!String(q.prompt||'').trim())))return setError('Enter each manually created question and its marks.');
     if (!assignment && !started && !uploadedPdf && sourceMode==='upload' && !confirm(`Publish ${questions.length} question parts worth ${totalMarks} marks? Confirm every part of the original paper has a matching answer box.`)) return;
     const startMs = Date.parse(form.start), endMs = Date.parse(form.end);
@@ -226,7 +227,7 @@ export default function CreateAssessment({ id }) {
       grade_boundaries: parsedBoundaries, questions: questions.map(q => ({ ...q, marks_available: Number(q.marks_available), tolerance: Number(q.tolerance) || 0 })),
     };
     if(assignment)Object.assign(body,{duration_minutes:null,results_release:'teacher',grade_boundaries:null,exam_mode:false,
-      questions:[{id:questions[0]?.id,question_number:'1',question_type:'extended',marks_available:0,prompt:instructions}]});
+      questions:[{id:questions[0]?.id,question_number:'1',question_type:'extended',marks_available:0,prompt:instructions.trim()||'Complete the unit assignment using the attached assignment brief and any rubric or assessment criteria provided.'}]});
     if(uploadedPdf&&!assignment)body.paper_review={confirmed:confirmedParts,total_marks:targetTotal,part_count:questions.length};
     if(!assignment&&form.auto_ai_marking){
       if(!(paper&&scheme)&&!teacherCriteriaReady(questions))return setError('Upload the paper and marking scheme or enter criteria for every question before enabling automatic AI marking.');
@@ -235,6 +236,7 @@ export default function CreateAssessment({ id }) {
     }
     else if(id&&!assignment)body.auto_ai_marking=false;
     if (paper && !paper.existing) body.paper = paper;
+    else if(assignment&&id&&!paper)body.paper=null;
     if (scheme === null && id) body.mark_scheme = null;
     else if (scheme && !scheme.existing) body.mark_scheme = scheme;
     setBusy(true);
@@ -345,13 +347,13 @@ export default function CreateAssessment({ id }) {
           </div>
 
           {assignment ? <section className="acc-card">
-            <h2>3. Assignment and assessment criteria</h2>
-            <Notice tone="warn">Learner-visible documents. No confidential notes.</Notice>
+            <h2>3. Unit assignment documents</h2>
+            <p className="acc-muted">Upload at least one learner-facing document.</p>
             {started?<p>Brief and criteria locked after the first learner joined.</p>:<div className="acc-grid2">
-              <DropZone label="Assignment brief" required value={paper} onChange={setPaper}/>
-              <DropZone label="Assessment criteria" required value={scheme} onChange={setScheme}/>
+              <DropZone label="Assignment brief" value={paper} onBusy={setPaperUploading} onChange={setPaper}/>
+              <DropZone label="Rubric / assessment criteria" value={scheme} onBusy={setSchemeUploading} onChange={setScheme}/>
             </div>}
-            <label>Teacher instructions (visible to learners)<textarea required disabled={started} rows={5} value={instructions} maxLength={5000} onChange={e=>setInstructions(e.target.value)}/></label>
+            <label>Task instructions {paper?'(optional)':'(required with rubric only)'}<textarea required={!paper} disabled={started} rows={5} value={instructions} maxLength={5000} onChange={e=>setInstructions(e.target.value)}/></label>
             <div className="acc-grid2">
               <label>Available from<input required type="datetime-local" value={form.start} onChange={set('start')}/></label>
               <label>Submission deadline<input required type="datetime-local" value={form.end} onChange={set('end')}/></label>
