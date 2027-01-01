@@ -94,8 +94,8 @@ export default function CreateAssessment({ id }) {
   const [paper, setPaper] = useState(null);
   const [scheme, setScheme] = useState(null);
   const uploadedPdf=(!!sourceFile&&/\.pdf$/i.test(sourceFile.name))|| (!!extraction&&/\.pdf$/i.test(paper?.name||''));
-  const [markingAvailable,setMarkingAvailable]=useState(null);
-  useEffect(()=>{getConfig().then(c=>setMarkingAvailable(!!c.markingAvailable))},[]);
+  const [markingAvailable,setMarkingAvailable]=useState(null),[strictAvailable,setStrictAvailable]=useState(false);
+  useEffect(()=>{getConfig().then(c=>{setMarkingAvailable(!!c.markingAvailable);setStrictAvailable(!!c.strictExamAvailable)})},[]);
   const [questions, setQuestions] = useState(() => [blankQuestion(0)]);
   const [visualIndex,setVisualIndex]=useState(null),[savedPaperUrl,setSavedPaperUrl]=useState(null);
   const sourcePdf=useSourcePdf(visualIndex!=null&&/\.pdf$/i.test(paper?.name||'')?(sourceFile||savedPaperUrl):null,questions);
@@ -125,7 +125,7 @@ export default function CreateAssessment({ id }) {
       if(a.type==='assignment')setInstructions(qs[0]?.prompt || '');
       const known = EXAM_BOARDS.includes(a.exam_board || '');
       setForm({
-        exam_mode: !!a.exam_mode, type: a.type, title: a.title, subject: a.subject || '', qualification: a.qualification || '', exam_board: known ? a.exam_board : (a.exam_board ? 'Other' : ''),
+        exam_mode: !!a.exam_mode, strict_exam_mode:!!a.strict_exam_mode, type: a.type, title: a.title, subject: a.subject || '', qualification: a.qualification || '', exam_board: known ? a.exam_board : (a.exam_board ? 'Other' : ''),
         board_other: known ? '' : a.exam_board || '', start: toLocalInput(Date.parse(a.start_time)), end: toLocalInput(Date.parse(a.end_time)),
         duration: a.duration_minutes || '', results_release: a.results_release, auto_ai_marking:!!a.auto_ai_marking,
       });
@@ -171,8 +171,8 @@ export default function CreateAssessment({ id }) {
     if(!id&&sourceMode==='generate'&&!AI_TYPES.has(type)){
       if(questions.length&&!window.confirm('Change assessment type and clear the generated question draft?'))return;
       setSourceMode('upload');setQuestions([blankQuestion(0)]);setCount(1);setGeneration(null);setGenerationError('');
-      setForm(f=>({...f,type,auto_ai_marking:false}));
-    }else setForm(f=>({...f,type}));
+      setForm(f=>({...f,type,...(type!=='exam'?{strict_exam_mode:false}:{}),auto_ai_marking:false}));
+    }else setForm(f=>({...f,type,...(type!=='exam'?{strict_exam_mode:false}:{})}));
   }
   async function generateQuestions(){
     if(generating||!generationReady||sourceMode!=='generate')return;
@@ -207,26 +207,27 @@ export default function CreateAssessment({ id }) {
     e.preventDefault();
     if (!id && form.type === 'worksheet') return;
     setError('');
-    if(assignment && (![paper,scheme].every(f=>/\.(pdf|docx)$/i.test(f?.name)) || !instructions.trim()))return setError('Enter instructions and upload both the brief and criteria as PDF or DOCX.');
+    if(assignment&&(!paper&&!scheme||[paper,scheme].some(f=>f&&!/\.(pdf|docx)$/i.test(f.name))))return setError('Upload an assignment brief or rubric as PDF or DOCX.');
+    if(assignment&&!paper&&!instructions.trim())return setError('Enter the assignment task instructions when uploading only a rubric.');
     if(paperUploading||schemeUploading||generating)return setError('Wait for the current operation to finish.');
     if(sourceMode==='generate'&&(!generationCurrent||!canGenerate||!validParts||!teacherCriteriaReady(questions)))return setError('Generate the assessment and review each question and marking criterion before publishing.');
     if (!assignment && pending) return setError('Review the question paper draft first.');
     if(!assignment&&!paperReady)return setError('Review every labelled part and mark allocation and confirm the original paper total before publishing.');
-    if (!id && !paper && (assignment||sourceMode==='upload')) return setError('Please upload the question paper.');
+    if (!id && !assignment&&!paper&&sourceMode==='upload') return setError('Please upload the question paper.');
     if(!assignment&&sourceMode==='manual'&&(!validParts||questions.some(q=>!String(q.prompt||'').trim())))return setError('Enter each manually created question and its marks.');
     if (!assignment && !started && !uploadedPdf && sourceMode==='upload' && !confirm(`Publish ${questions.length} question parts worth ${totalMarks} marks? Confirm every part of the original paper has a matching answer box.`)) return;
     const startMs = Date.parse(form.start), endMs = Date.parse(form.end);
     if (!(endMs > startMs)) return setError('The finish time must be after the start time.');
     const parsedBoundaries = parseBoundaries(boundaries);
     const body = {
-      exam_mode: !!form.exam_mode, title: form.title, type: form.type, subject: form.subject, qualification: form.qualification,
+      exam_mode: !!form.exam_mode, ...(strictAvailable||form.strict_exam_mode?{strict_exam_mode:form.type==='exam'&&!!form.strict_exam_mode}:{}), title: form.title, type: form.type, subject: form.subject, qualification: form.qualification,
       exam_board: form.exam_board === 'Other' ? form.board_other : form.exam_board,
       start_time: new Date(startMs).toISOString(), end_time: new Date(endMs).toISOString(),
       duration_minutes: form.duration === '' ? null : Number(form.duration), results_release: 'teacher',
       grade_boundaries: parsedBoundaries, questions: questions.map(q => ({ ...q, marks_available: Number(q.marks_available), tolerance: Number(q.tolerance) || 0 })),
     };
     if(assignment)Object.assign(body,{duration_minutes:null,results_release:'teacher',grade_boundaries:null,exam_mode:false,
-      questions:[{id:questions[0]?.id,question_number:'1',question_type:'extended',marks_available:0,prompt:instructions}]});
+      questions:[{id:questions[0]?.id,question_number:'1',question_type:'extended',marks_available:0,prompt:instructions.trim()||'Complete the unit assignment using the attached assignment brief and any rubric or assessment criteria provided.'}]});
     if(uploadedPdf&&!assignment)body.paper_review={confirmed:confirmedParts,total_marks:targetTotal,part_count:questions.length};
     if(!assignment&&form.auto_ai_marking){
       if(!(paper&&scheme)&&!teacherCriteriaReady(questions))return setError('Upload the paper and marking scheme or enter criteria for every question before enabling automatic AI marking.');
@@ -235,6 +236,7 @@ export default function CreateAssessment({ id }) {
     }
     else if(id&&!assignment)body.auto_ai_marking=false;
     if (paper && !paper.existing) body.paper = paper;
+    else if(assignment&&id&&!paper)body.paper=null;
     if (scheme === null && id) body.mark_scheme = null;
     else if (scheme && !scheme.existing) body.mark_scheme = scheme;
     setBusy(true);
@@ -345,13 +347,13 @@ export default function CreateAssessment({ id }) {
           </div>
 
           {assignment ? <section className="acc-card">
-            <h2>3. Assignment and assessment criteria</h2>
-            <Notice tone="warn">Learner-visible documents. No confidential notes.</Notice>
+            <h2>3. Unit assignment documents</h2>
+            <p className="acc-muted">Upload at least one learner-facing document.</p>
             {started?<p>Brief and criteria locked after the first learner joined.</p>:<div className="acc-grid2">
-              <DropZone label="Assignment brief" required value={paper} onChange={setPaper}/>
-              <DropZone label="Assessment criteria" required value={scheme} onChange={setScheme}/>
+              <DropZone label="Assignment brief" value={paper} onBusy={setPaperUploading} onChange={setPaper}/>
+              <DropZone label="Rubric / assessment criteria" value={scheme} onBusy={setSchemeUploading} onChange={setScheme}/>
             </div>}
-            <label>Teacher instructions (visible to learners)<textarea required disabled={started} rows={5} value={instructions} maxLength={5000} onChange={e=>setInstructions(e.target.value)}/></label>
+            <label>Task instructions {paper?'(optional)':'(required with rubric only)'}<textarea required={!paper} disabled={started} rows={5} value={instructions} maxLength={5000} onChange={e=>setInstructions(e.target.value)}/></label>
             <div className="acc-grid2">
               <label>Available from<input required type="datetime-local" value={form.start} onChange={set('start')}/></label>
               <label>Submission deadline<input required type="datetime-local" value={form.end} onChange={set('end')}/></label>
@@ -398,7 +400,9 @@ export default function CreateAssessment({ id }) {
 
           <div className="acc-card">
             <h2>4. When learners can take it</h2>
-            <label className="acc-check"><input type="checkbox" disabled={started} checked={!!form.exam_mode} onChange={e => setForm({ ...form, exam_mode: e.target.checked })} />Supervised exam mode</label>
+            <label className="acc-check"><input type="checkbox" disabled={started} checked={!!form.exam_mode} onChange={e => setForm({ ...form, exam_mode: e.target.checked, ...(!e.target.checked?{strict_exam_mode:false}:{}) })} />Supervised exam mode</label>
+            {form.type==='exam'&&(strictAvailable||form.strict_exam_mode)&&<label className="acc-check"><input type="checkbox" disabled={started} checked={!!form.strict_exam_mode} onChange={e=>setForm(f=>({...f,strict_exam_mode:e.target.checked,exam_mode:e.target.checked||f.exam_mode}))}/>Strict exam mode</label>}
+            {form.strict_exam_mode&&<Notice tone="error">Leaving the exam tab, changing browser sessions or leaving full screen may lock the attempt. Saved work is retained; the examiner decides whether to allow a resume. Allow for accessibility needs.</Notice>}
             {form.exam_mode && <Notice tone="warn">Paste and drop restricted; tab visibility recorded. Other sites and devices remain accessible. Allow for assistive technology.</Notice>}
             <div className="acc-grid3">
               <label>Start time <span className="acc-req">*</span><input required type="datetime-local" value={form.start} onChange={set('start')} /></label>

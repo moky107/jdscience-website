@@ -4,14 +4,15 @@ import { CircleHelp, X } from 'lucide-react';
 const ASSESSMENT = [
   ['Teachers', [
     ['Sign up or sign in', 'First-time teachers select New teacher? Sign up to create an account. Returning teachers sign in.'],
-    ['Create an assessment', 'Choose an exam, homework, end-of-topic test, AfL, plenary or assignment. Enter the subject and level.'],
+    ['Create an assessment', 'Choose an exam, homework, end-of-topic test, AfL, plenary or unit assignment. Enter the subject and level.'],
     ['Add questions', 'Upload a question paper and marking scheme, enter your own questions or generate questions from topics where available. Check the questions and marks.'],
-    ['Set and share', 'Set the dates, time limit and marking options. Create the assessment and share its access code or QR code with learners.'],
+    ['Set and share', 'Set the dates, time limit and marking options. For exams, choose supervised or strict mode where appropriate. Create the assessment and share its access code or QR code with learners.'],
     ['Mark and release', 'Open View results. Mark submitted work, review flagged answers and adjust marks if needed. Release results and download reports.'],
+    ['Create a unit assignment', 'Upload an assignment brief, rubric or both. Learners submit their work as a document; review and release feedback.'],
     ['Create a worksheet', 'Choose Worksheet, add a resource or choose curriculum topics, generate the worksheet and download or print it.'],
   ]],
   ['Learners', [
-    ['Join', 'Scan the QR code or enter the assessment code. Enter your surname (first name is optional) and choose a private password of at least 12 characters.'],
+    ['Join', 'Scan the QR code or enter the assessment code. Enter your surname (first name is optional) and choose a private password of at least 12 characters. Read any red exam warning before starting.'],
     ['Complete and submit', 'Type, select or draw your answers. Answers save automatically; use Save answers whenever needed. Submit when finished.'],
     ['View your results', 'After your teacher releases results, use the original assessment code or QR code, your surname and private password. View your marks, feedback and available downloads.'],
   ]],

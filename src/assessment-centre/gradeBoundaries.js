@@ -137,7 +137,7 @@ export function normaliseGradePolicy(input,assessment){
 }
 const unavailable=(reason,extra={})=>({status:'unavailable',label:'No verified grade',reason,source_url:null,source_label:null,maximum:null,scope:null,year:null,session:null,component:null,thresholds:[],...extra});
 export function gradeBasis(assessment={}){
- if(assessment.type==='assignment')return {status:'not_applicable',label:'Not applicable',reason:'General assignments use qualitative assessment.',thresholds:[]};
+ if(assessment.type==='assignment')return {status:'not_applicable',label:'Not applicable',reason:'Unit assignments use qualitative assessment.',thresholds:[]};
  if(assessment.workflow==='markit')return {status:'teacher',label:'Teacher-confirmed assessment outcome',reason:'Not an official qualification award.',thresholds:[]};
  const p=assessment.grade_policy;
  if(!p){
