@@ -28,8 +28,8 @@ export function AssignmentUpload({state,token,paper,refresh,apply}){
       {s.status==='submitted'?<>
         <p>Submitted {formatDateTime(s.submitted_at)}.</p>
         <h2>Developmental feedback</h2>
-        <p style={{whiteSpace:'pre-wrap'}}>{feedback || 'Use your teacher’s result code and your personal secret to view released feedback.'}</p>
-        {!feedback&&<Link className="acc-button primary" to="/assessment-centre/return">Enter result code</Link>}
+        <p style={{whiteSpace:'pre-wrap'}}>{feedback || 'Use your original assessment code, surname and private password to view released feedback.'}</p>
+        {!feedback&&<Link className="acc-button primary" to="/assessment-centre/return">View my results</Link>}
         <button onClick={refresh}>Refresh feedback</button>
         {feedback&&a.paper_name&&<button type="button" onClick={async()=>{try{const doc=await call('paper',{learner:token,query:{s:s.id}});location.assign(doc.url)}catch(e){setError(e.message)}}}>View assignment brief</button>}
         {feedback&&state.original_work_available&&<button type="button" onClick={async()=>{try{const doc=await call('learner-original-work',{learner:token,query:{s:s.id}});location.assign(doc.url)}catch(e){setError(e.message)}}}>View my submitted work</button>}
@@ -101,7 +101,7 @@ export function AssignmentResults({data,refresh,openFile,select,current,error}){
         <Link to={'/assessment-centre/edit/'+a.id}>Edit assignment</Link>
       </div>
       <SharePanel assessment={a}/>
-      {a.results_released&&a.results_code&&<label>Result code for released feedback<input readOnly value={a.results_code} onFocus={e=>e.target.select()}/></label>}
+      {a.results_released&&<p>Released feedback is available using the original assessment code and each learner’s private password.</p>}
     </section>
     <Notice tone="error">{error}</Notice>
     <div className="acc-grid2"><section className="acc-card">

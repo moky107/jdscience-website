@@ -4,14 +4,14 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {PDFDocument} from 'pdf-lib';
-import {parseResultsCode,privateResultsCode,privateResultsLink,learnerStorage} from '../src/assessment-centre/learnerAccess.js';
+import {parseResultsCode,privateResultsCode,privateResultsLink,learnerStorage,learnerPasswordError} from '../src/assessment-centre/learnerAccess.js';
 import {pack,unpack} from '../src/assessment-centre/response.js';
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'jd-learner-return-'));
 process.env.ASSESSMENT_CENTRE_STORE='local';
 process.env.ASSESSMENT_CENTRE_LOCAL_DIR=dir;
 const {default:handler}=await import('../api/_lib/assessmentCentre.js');
-async function call(action,{method='GET',body,query={},token,raw}={}){
-  const req={method,query:{action,...query},headers:token?{authorization:'Bearer '+token}:{},body:raw??body};
+async function call(action,{method='GET',body,query={},token,raw,headers={},remoteAddress='127.0.0.1'}={}){
+  const req={method,query:{action,...query},headers:{...(token?{authorization:'Bearer '+token}:{}),...headers},socket:{remoteAddress},body:raw??body};
   const res={headers:{},setHeader(k,v){this.headers[k]=v},end(raw){this.raw=raw}};
   await handler(req,res);
   let data;try{data=JSON.parse(res.raw)}catch{}
@@ -189,7 +189,7 @@ test('shared-device defaults retain no credential between browser sessions; pers
 });
 test.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
 
-test('separate release code and private secret cannot be bypassed; duplicate names remain distinct and grants cannot modify exams',async()=>{
+test('legacy release code and private secret remain valid; duplicate names remain distinct and grants cannot modify exams',async()=>{
   const owner=await signup('separation@example.test'),other=await signup('separation-other@example.test');
   const c=await post('create',{title:'Private results test',type:'homework',results_release:'immediately',results_released:true,start_time:iso(-60_000),end_time:iso(600_000),questions:[{question_number:'1',question_type:'mcq',expected_answer:'B',marks_available:1}]},owner);
   const {id,access_code}=c.body.assessment;
@@ -243,4 +243,122 @@ test('separate release code and private secret cannot be bypassed; duplicate nam
   assert.notEqual(again.body.assessment.results_code,code);
   assert.equal((await retrieve(secret1)).status,401);
   assert.equal((await retrieve(secret1,again.body.assessment.results_code)).status,200);
+});
+
+test('one class code, surname and chosen password recover the learner only after release',async()=>{
+  const owner=await signup('one-code-owner@example.test'),other=await signup('one-code-other@example.test');
+  const template={type:'homework',results_release:'teacher',start_time:iso(-60000),end_time:iso(600000),questions:[{question_number:'1',question_type:'mcq',marks_available:1,expected_answer:'B'}]};
+  const created=await post('create',{...template,title:'Surname login'},owner);
+  const {id,access_code}=created.body.assessment;
+  const foreign=(await post('create',{...template,title:'Different assessment'},owner)).body.assessment.access_code;
+  const surname='Patel',p1='Cloud mint Bicycle',p2='River Tulip Meadow';
+  for(const weak of ['123456789012','password1234','Patel12345678','abcabcabcabc']){
+    assert.ok(learnerPasswordError(weak,surname));
+    assert.equal((await post('join',{code:access_code,surname,password:weak,agreed:true})).status,400);
+  }
+  assert.equal(learnerPasswordError(p1,surname),'');
+  const modern=(given_name,password)=>post('join',{code:access_code,surname,given_name,password,agreed:true});
+  let ra=await modern('Amira',p1),rb=await modern('Sam',p2);
+  assert.equal(ra.status,200);assert.equal(rb.status,200);
+  const a=ra.body,b=rb.body;
+  assert.notEqual(a.submission_id,b.submission_id);
+  assert.equal(a.password,undefined);assert.equal(a.personal_secret,undefined);
+  assert.equal((await modern('Different learner',p1)).status,409);
+  const third=await modern('', 'Orchid Bridge Lantern');
+  assert.equal(third.status,200);
+  assert.equal((await sit(third.body)).body.submission.student_name,'Patel');
+  const check=(name,password,code=access_code)=>post('recover-learner',{access_code:code,name,personal_secret:password});
+  const invalid=await check('Other',p1),wrongPassword=await check(surname,'Cloud mint bicycle'),wrongAssessment=await check(surname,p1,foreign);
+  for(const result of [invalid,wrongPassword,wrongAssessment]){assert.equal(result.status,401);assert.deepEqual(result.body,invalid.body);assert.equal(result.body.token,undefined);}
+  const resumed=await check(' patel ',p1);
+  assert.equal(resumed.status,200);assert.equal(resumed.body.return_status,'in_progress');assert.equal(resumed.body.submission_id,a.submission_id);
+  assert.equal((await sit(a)).status,401);
+  a.token=resumed.body.token;
+  const q=(await sit(a)).body.questions[0].id;
+  assert.equal((await sit(a)).body.submission.student_name,'Amira Patel');
+  assert.equal((await sit(b)).body.submission.student_name,'Sam Patel');
+  assert.equal((await post('resume-learner',{s:a.submission_id,t:a.token,name:surname})).body.return_status,'in_progress');
+  assert.equal((await post('save',{s:a.submission_id,t:a.token,answers:{[q]:'B'}})).status,200);
+  for(const [learner,answer] of [[a,'B'],[b,'A']]){
+    const done=await post('submit',{s:learner.submission_id,t:learner.token,answers:{[q]:answer}});
+    assert.equal(done.status,200);assert.equal(done.body.result,null);
+  }
+  const waiting=await check(surname,p1);
+  assert.equal(waiting.body.return_status,'awaiting_release');assert.equal(waiting.body.token,undefined);
+  assert.equal(waiting.body.result,undefined);
+  const ownerRows=(await call('results',{token:owner,query:{id}})).body.submissions;
+  assert.ok(ownerRows.every(row=>row.candidate_secret_hash===undefined&&row.access_token_hash===undefined&&row.password===undefined));
+  const saved=fs.readFileSync(path.join(dir,'db.json'),'utf8');
+  assert.ok(!saved.includes(p1)&&!saved.includes(p2),'plaintext passwords never written');
+  assert.equal((await post('release',{id,released:true},other)).status,404);
+  assert.equal((await post('release',{id,released:true},owner)).status,200);
+  assert.equal((await sit(a)).body.result,null,'active sitting key cannot view released marks');
+  const ga=await check(surname,p1),gb=await check(surname,p2);
+  assert.equal(ga.body.return_status,'ready');assert.equal(gb.body.return_status,'ready');
+  assert.equal((await sit(a,ga.body.token)).body.result.total,1);
+  assert.equal((await sit(b,gb.body.token)).body.result.total,0);
+  assert.equal((await sit(b,ga.body.token)).status,401);
+  assert.equal((await post('save',{s:a.submission_id,t:ga.body.token,answers:{[q]:'A'}})).status,401);
+  assert.equal((await call('sit',{query:{s:a.submission_id,t:ga.body.token}})).status,401);
+  assert.equal((await post('release',{id,released:false},owner)).status,200);
+  assert.equal((await sit(a,ga.body.token)).status,401);
+  const withdrawn=await check(surname,p1);
+  assert.equal(withdrawn.body.return_status,'awaiting_release');assert.equal(withdrawn.body.token,undefined);
+  assert.equal((await post('release',{id,released:true},owner)).status,200);
+  const republished=await check(surname,p1);
+  assert.equal(republished.body.return_status,'ready');
+  assert.notEqual(republished.body.token,ga.body.token);
+  assert.equal((await sit(a,ga.body.token)).status,401);
+  const replacement=await post('issue-learner-access',{id,submission_id:a.submission_id},owner);
+  assert.equal(replacement.status,200);
+  assert.equal((await sit(a,republished.body.token)).status,401);
+  assert.equal((await check(surname,p1)).status,401);
+  const replaced=await check(surname,privateResultsCode(a.submission_id,replacement.body.token));
+  assert.equal(replaced.body.return_status,'ready');
+  assert.equal((await sit(a,replaced.body.token)).body.result.total,1);
+  // Older full-name + random-secret learners can use the original QR now too.
+  const old=(await post('join',{code:access_code,name:'Legacy person',agreed:true})).body;
+  assert.equal((await post('submit',{s:old.submission_id,t:old.token,answers:{[q]:'B'}})).status,200);
+  const oldReturn=await check('Legacy person',old.personal_secret);
+  assert.equal(oldReturn.status,200);assert.equal(oldReturn.body.return_status,'ready');
+  assert.equal((await sit(old,oldReturn.body.token)).body.result.total,1);
+});
+
+test('failed guesses are durably rate limited across routes; no raw names, IP or passwords in limiter store',async()=>{
+  const owner=await signup('limit-owner@example.test');
+  const {body:{assessment}}=await post('create',{title:'Limit private guesses',type:'homework',start_time:iso(-60000),end_time:iso(600000),questions:[{question_number:'1',expected_answer:'B',question_type:'mcq',marks_available:1}]},owner);
+  const password='Pencil yellow garden',name='Rate Test';
+  await post('join',{code:assessment.access_code,surname:name,password,agreed:true});
+  for(let i=0;i<12;i++){
+    const bad=await call(i%2?'retrieve-results':'recover-learner',{method:'POST',body:{access_code:assessment.access_code,name,personal_secret:'wrong'},headers:{'x-forwarded-for':'203.0.113.'+(i+1)},remoteAddress:'192.0.2.1'});
+    assert.equal(bad.status,401);
+  }
+  const {resetStoreCache}=await import('../api/_lib/assessmentCentreStore.js');resetStoreCache();
+  const blocked=await call('recover-learner',{method:'POST',body:{access_code:assessment.access_code,name,personal_secret:password},headers:{'x-forwarded-for':'198.51.100.1'},remoteAddress:'192.0.2.2'});
+  assert.equal(blocked.status,429);
+  assert.equal(blocked.body.token,undefined);
+  const files=fs.readdirSync(path.join(dir,'learner-attempts'));
+  const state=files.map(f=>fs.readFileSync(path.join(dir,'learner-attempts',f),'utf8')).join('');
+  for(const value of [name.toLowerCase(),name,password,'192.0.2.1',assessment.access_code])assert.ok(!state.includes(value));
+});
+
+test('private rate limiter counts concurrent reservations atomically, honours IP budget and expires',async()=>{
+  const {learnerAttemptLimiter}=await import('../api/_lib/assessmentCentreStore.js');
+  const shards=new Map();let now=0;
+  const back=shard=>({
+    async read(){const cur=shards.get(shard);return cur?{doc:structuredClone(cur.doc),etag:cur.etag}:{doc:{},etag:null};},
+    async write(doc,etag){const old=shards.get(shard);if((old?.etag??null)!==etag)return false;shards.set(shard,{doc:structuredClone(doc),etag:(old?.etag||0)+1});return true;}
+  });
+  const reserve=learnerAttemptLimiter(back,'synthetic-secret',()=>now);
+  // A never-authenticated identity should hit its budget even if each attempt
+  // uses a different IP and concurrent callers race.
+  const all=await Promise.allSettled(Array.from({length:14},(_,i)=>reserve({assessment:'TEST12',identity:'same',ip:'ip-'+i})));
+  assert.equal(all.filter(x=>x.status==='fulfilled').length,12);
+  assert.ok(all.filter(x=>x.status==='rejected').every(x=>x.reason.status===429));
+  now=15*60*1000;
+  const success=await reserve({assessment:'TEST12',identity:'same',ip:'ip-0'});await success();
+  for(let i=0;i<120;i++)await reserve({assessment:'TEST12',identity:'different-'+i,ip:'shared'});
+  await assert.rejects(()=>reserve({assessment:'OTHER1',identity:'another',ip:'shared'}),x=>x.status===429);
+  now+=15*60*1000;
+  assert.equal(typeof await reserve({assessment:'TEST12',identity:'same',ip:'shared'}),'function');
 });

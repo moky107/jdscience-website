@@ -7,13 +7,13 @@ const ASSESSMENT = [
     ['Create an assessment', 'Choose an exam, homework, end-of-topic test, AfL, plenary or assignment. Enter the subject and level.'],
     ['Add questions', 'Upload a question paper and marking scheme, enter your own questions or generate questions from topics where available. Check the questions and marks.'],
     ['Set and share', 'Set the dates, time limit and marking options. Create the assessment and share its access code or QR code with learners.'],
-    ['Mark and release', 'Open View results. Mark submitted work, review flagged answers and adjust marks if needed. Release results and download reports.'],
+    ['Mark and release', 'Open View results. Mark submitted work, review flagged answers and adjust marks if needed. Release results and download reports. No separate result code is needed.'],
     ['Create a worksheet', 'Choose Worksheet, add a resource or choose curriculum topics, generate the worksheet and download or print it.'],
   ]],
   ['Learners', [
-    ['Join', 'Scan the QR code or enter the assessment code. Enter your full name and keep your private secret safe.'],
+    ['Join', 'Scan the QR code or enter the assessment code. Enter your surname (first name is optional) and choose a private password of at least 12 characters.'],
     ['Complete and submit', 'Type, select or draw your answers. Answers save automatically; use Save answers whenever needed. Submit when finished.'],
-    ['View your results', 'After your teacher releases results, select View my results and enter the teacher’s result code, your original full name and private secret. View your marks, feedback and available downloads.'],
+    ['View your results', 'After your teacher releases results, use the original assessment code or QR code, your surname and private password. View your marks, feedback and available downloads.'],
   ]],
 ];
 
