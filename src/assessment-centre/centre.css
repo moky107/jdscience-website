@@ -507,3 +507,12 @@ h1 .acc-badge { font-size:13px; margin-left:6px; letter-spacing:0 }
 .assess.acc .acc-how-section p { margin:3px 0 0; color:var(--acc-muted); font-size:15px; max-width:none }
 .assess.acc .acc-how-done { min-height:44px; width:100%; margin:0 }
 @media(max-width:480px) { .acc-how-dialog { padding:16px } .acc-how-hero { align-items:flex-start } }
+
+/* Prominent exam warning and examiner-only integrity review. */
+.assess.acc .acc-strict-warning { background:#fff0ee; border:2px solid #b3261e; color:#8f241c; border-radius:12px; padding:14px 16px; margin:14px 0; line-height:1.45 }
+.assess.acc .acc-strict-warning b,.assess.acc .acc-strict-warning h1 { color:#a5221b }
+.assess.acc .acc-strict-warning p { margin:7px 0 }
+.assess.acc .acc-strict-warning label { color:#8f241c }
+.acc-strict-inline { display:flex; align-items:center; flex-wrap:wrap; gap:8px; background:#fff0ee; color:#8f241c; padding:10px 12px; border:1px solid #e2b4b0; border-radius:9px; margin:8px 0 }
+.acc-strict-inline button { margin-left:auto }
+.acc-exam-integrity p { margin:5px 0 }

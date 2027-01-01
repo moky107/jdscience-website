@@ -17,6 +17,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { AwsClient } from 'aws4fetch';
 import { createClient } from '@supabase/supabase-js';
+import { deadlineFor,markAnswer,summarise,defaultBoundaries } from '../../src/assessment-centre/marking.js';
 
 export const clean = value => String(value || '').trim().replace(/^["']|["']$/g, '').trim();
 export const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -179,6 +180,74 @@ function documentTables(backend) {
           rows.push(row);
           return row;
         });
+      });
+    },
+    strictExamFinalise(assessmentId,id,auto){
+      return mutate(doc=>{
+        const a=tableOf(doc,'assessments').find(x=>x.id===assessmentId);
+        const s=tableOf(doc,'submissions').find(x=>x.id===id&&x.assessment_id===assessmentId);
+        if(!a?.strict_exam_mode||!s)throw new StoreError('Strict exam attempt not found.',404);
+        if(s.status!=='in_progress')return s;
+        const at=Date.now(),deadline=deadlineFor(a,s.started_at);
+        if(!s.integrity_finalising&&at<=deadline+90000)throw new StoreError('Assessment has not closed.',409);
+        const questions=tableOf(doc,'assessment_questions').filter(q=>q.assessment_id===a.id);
+        const answers=tableOf(doc,'submission_answers');
+        const rows=questions.map(q=>{
+          let row=answers.find(x=>x.submission_id===id&&x.question_id===q.id);
+          const patch={submission_id:id,question_id:q.id,student_answer:row?.student_answer||'',...markAnswer(q,row?.student_answer||''),final_mark:null,teacher_reviewed:false,updated_at:now()};
+          if(row)Object.assign(row,patch);else{row={id:randomUUID(),...patch};answers.push(row);}return row;
+        });
+        const summary=summarise(questions,rows,Array.isArray(a.grade_boundaries)&&a.grade_boundaries.length?a.grade_boundaries:defaultBoundaries(a.qualification||''));
+        Object.assign(s,{status:auto?'auto_submitted':'submitted',submitted_at:new Date(auto?Math.min(at,deadline):at).toISOString(),total_mark:summary.total,percentage:summary.percentage,grade:summary.grade,flagged_count:summary.flagged,integrity_finalising:false,integrity_resume_allowed:false});
+        return s;
+      });
+    },
+    // Strict exam writes, locks and authorised browser recovery share the
+    // document CAS. A stale request cannot write after a lock or token rotation.
+    strictExamAttempt(input) {
+      return mutate(doc=>{
+        const assessment=tableOf(doc,'assessments').find(a=>a.id===input.assessmentId);
+        const s=tableOf(doc,'submissions').find(r=>r.id===input.id&&r.assessment_id===input.assessmentId);
+        if(!assessment?.strict_exam_mode||!s)throw new StoreError('Strict exam attempt not found.',404);
+        const op=input.op,at=Date.now(),deadline=deadlineFor(assessment,s.started_at);
+        if(op==='unlock'){
+          if(assessment.teacher_id!==input.teacherId)throw new StoreError('Assessment not found.',404);
+          if(s.status!=='in_progress'||s.integrity_finalising||!s.integrity_locked_at||s.integrity_locked_at!==input.expectedLock||at>=deadline)
+            throw new StoreError('The attempt is closed, changed or time has expired. Refresh results.',409);
+          s.integrity_locked_at=null;s.integrity_resume_allowed=true;
+          return {status:'in_progress',submission:s};
+        }
+        if(s.access_token_hash!==input.tokenHash)throw new StoreError('This assessment session has changed. Ask your teacher.',401);
+        if(s.status!=='in_progress'||s.integrity_finalising)return {status:s.status==='in_progress'?'closing':s.status,submission:s};
+        if(at>deadline+90000)return {status:'expired',submission:s};
+        if(op==='recover'){
+          if(s.integrity_resume_allowed&&!s.integrity_locked_at&&at<deadline){
+            s.access_token_hash=input.newTokenHash;s.integrity_resume_allowed=false;
+            return {status:'in_progress',submission:s,reissued:true};
+          }
+          if(!s.integrity_locked_at){
+            s.integrity_locked_at=now();s.integrity_reason='browser-session-change';
+            s.integrity_incidents=(Number(s.integrity_incidents)||0)+1;s.integrity_resume_allowed=false;
+          }
+          return {status:'locked',submission:s};
+        }
+        if(s.integrity_locked_at)return {status:'locked',submission:s};
+        if(!['save','lock','submit'].includes(op))throw new StoreError('Invalid integrity action.',400);
+        // Use only already-validated response rows supplied by the API.
+        const answers=tableOf(doc,'submission_answers');
+        for(const row of input.rows||[]){
+          const old=answers.find(r=>r.submission_id===s.id&&r.question_id===row.question_id);
+          if(old)Object.assign(old,row);else answers.push({id:randomUUID(),...DEFAULTS.submission_answers(),...row});
+        }
+        if(Number.isSafeInteger(input.tabExits))s.tab_exits=Math.max(s.tab_exits||0,Math.min(100000,input.tabExits));
+        s.last_saved_at=now();s.integrity_resume_allowed=false;
+        if(op==='lock'){
+          s.integrity_locked_at=now();s.integrity_reason=input.reason;
+          s.integrity_incidents=(Number(s.integrity_incidents)||0)+1;
+          return {status:'locked',submission:s,applied:true};
+        }
+        if(op==='submit')s.integrity_finalising=true;
+        return {status:op==='submit'?'closing':'in_progress',submission:s};
       });
     },
     appendMarkitRows(assessmentId,teacherId,input) {

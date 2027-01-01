@@ -82,7 +82,7 @@ export function LearnerReturn(){
       <Notice tone="error">{error}</Notice>
       <button className="primary acc-wide-btn" disabled={busy||!code.trim()||!name.trim()||!privateSecret.trim()}>{busy?'Checking…':<>View my results <ArrowRight size={16}/></>}</button>
       {checked&&<div className="acc-card" role="status">
-        {checked.return_status==='awaiting_marking'?<><h2>Awaiting marking</h2><p>Your submitted work is being marked.</p></>:checked.return_status==='awaiting_release'?<><h2>Awaiting release</h2><p>Your teacher has not released the results yet.</p></>:checked.return_status==='in_progress'?<><h2>Assessment in progress</h2><button type="button" className="primary" onClick={()=>go('/assessment-centre/sit/'+checked.submission_id)}>Continue assessment <ArrowRight size={16}/></button></>:<p>Your results are not available yet. Please try again later.</p>}
+        {checked.return_status==='integrity_locked'?<><h2>Assessment locked</h2><p>Speak to your examiner before continuing.</p></>:checked.return_status==='awaiting_marking'?<><h2>Awaiting marking</h2><p>Your submitted work is being marked.</p></>:checked.return_status==='awaiting_release'?<><h2>Awaiting release</h2><p>Your teacher has not released the results yet.</p></>:checked.return_status==='in_progress'?<><h2>Assessment in progress</h2><button type="button" className="primary" onClick={()=>go('/assessment-centre/sit/'+checked.submission_id)}>Continue assessment <ArrowRight size={16}/></button></>:<p>Your results are not available yet. Please try again later.</p>}
       </div>}
       <p className="acc-muted">Lost your private password? Ask your teacher for a replacement. A previously issued result code can also be entered in the assessment code box.</p>
     </form></main>;

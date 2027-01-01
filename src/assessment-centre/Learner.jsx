@@ -48,7 +48,7 @@ export function Join({ initialCode }) {
   const [info, setInfo] = useState(null);
   const [surname,setSurname]=useState(''),[givenName,setGivenName]=useState('');
   const [password,setPassword]=useState(''),[passwordConfirmation,setPasswordConfirmation]=useState('');
-  const [agreed, setAgreed] = useState(false);
+  const [agreed, setAgreed] = useState(false),[strictAck,setStrictAck]=useState(false);
   const [remember,setRemember]=useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -60,7 +60,7 @@ export function Join({ initialCode }) {
     setReturnStatus(null);setReturnError('');setReturnBusy(false);setReturnName('');setReturnCode('');setReturnRemember(false);
   }
   async function find(value = code) {
-    setBusy(true); setError(''); setInfo(null);resetReturn();
+    setBusy(true); setError(''); setInfo(null);setStrictAck(false);resetReturn();
     try { setInfo(await call('lookup', { query: { code: value } })); }
     catch (e) { setError(e.message); }
     setBusy(false);
@@ -70,11 +70,12 @@ export function Join({ initialCode }) {
   async function start(e) {
     e.preventDefault();
     if (!agreed) { setError('Please tick the box to confirm that you accept the assessment terms.'); return; }
+    if(info.assessment.strict_exam_mode&&!strictAck){setError('Read and acknowledge the red strict exam warning first.');return;}
     const problem=learnerPasswordError(password,surname);if(problem){setError(problem);return;}
     if(passwordConfirmation!==password){setError('The passwords do not match. Try again.');return;}
     setBusy(true); setError('');
     try {
-      const out = await call('join', { method: 'POST', body: {code:info.code,surname:surname.trim(),given_name:givenName.trim(),agreed:true,password} });
+      const out = await call('join', { method: 'POST', body: {code:info.code,surname:surname.trim(),given_name:givenName.trim(),agreed:true,strict_ack:strictAck,password} });
       rememberLearner(out.submission_id, out.token, info.code,remember);
       go(`/assessment-centre/sit/${out.submission_id}`);
     } catch (err) {
@@ -107,7 +108,7 @@ export function Join({ initialCode }) {
       verified.current=null;setReturnStatus(null);setReturnError(e.status===401?'The details do not match. Check your surname or original name and private password, or ask your teacher.':e.message);
     }finally{if(thisRequest===returnRequest.current)setReturnBusy(false)}
   }
-  const RETURN_LABEL={in_progress:'Continue assessment',ready:'View results',awaiting_marking:'Awaiting marking',awaiting_release:'Awaiting release',awaiting_code:'Results released – sign in to view'};
+  const RETURN_LABEL={in_progress:'Continue assessment',ready:'View results',awaiting_marking:'Awaiting marking',awaiting_release:'Awaiting release',awaiting_code:'Results released – sign in to view',integrity_locked:'Assessment locked'};
   return (
     <div className="assess acc acc-join">
       <TopBar><Link to="/assessment-centre">Teachers</Link></TopBar>
@@ -136,6 +137,7 @@ export function Join({ initialCode }) {
             {returnStatus&&<>
               <h3>{RETURN_LABEL[returnStatus]}</h3>
               {returnStatus==='in_progress'&&verified.current?.token&&<button type="button" className="primary" disabled={returnBusy} onClick={()=>go('/assessment-centre/sit/'+verified.current.submission_id)}>Continue assessment <ArrowRight size={16}/></button>}
+              {returnStatus==='integrity_locked'&&<p>Your assessment was locked. Speak to your examiner before continuing.</p>}
               {returnStatus==='awaiting_marking'&&<p>Your submitted work is being marked.</p>}
               {returnStatus==='awaiting_release'&&<p>Your examiner will release your results. Return here with the same sign-in details.</p>}
               {returnStatus==='awaiting_code'&&<p>Sign in with the same name and private password to view your results.</p>}
@@ -150,7 +152,7 @@ export function Join({ initialCode }) {
             <p className="acc-muted acc-small">At least 12 characters. Try three random words. Keep this password private and remember it for your results.</p>
             <label>Confirm password<input required minLength={12} maxLength={128} type="password" autoComplete="new-password" spellCheck="false" value={passwordConfirmation} onChange={e=>setPasswordConfirmation(e.target.value)}/></label>
             <p>Use this surname and password with your original assessment code to check your results.</p>
-            {a.exam_mode && <Notice>Supervised exam. Paste and drop are disabled. Your teacher can see how often you hide this tab. Tell your teacher about accidental interruptions.</Notice>}
+            {a.strict_exam_mode ? <div className="acc-strict-warning" role="alert"><b>STRICT EXAM WARNING</b><p>Do not leave this assessment, switch tabs or browsers, or search Google, ChatGPT or other websites. Leaving the assessment or exiting full screen may lock your attempt. Your saved answers are retained for examiner review. Only the examiner can authorise you to resume.</p><label className="acc-check"><input type="checkbox" checked={strictAck} onChange={e=>setStrictAck(e.target.checked)}/>I have read and understand the strict exam warning.</label></div> : a.type==='exam' ? <div className="acc-strict-warning" role="alert"><b>EXAM WARNING</b><p>Complete this exam independently. Do not use Google, AI or other websites unless your examiner permits them.{a.exam_mode?' Leaving the assessment tab is recorded. Copying, pasting and dragging answers are restricted.':''}</p></div> : a.exam_mode && <Notice>Supervised assessment. Paste and drop are disabled. Leaving the tab is recorded.</Notice>}
             <div className="acc-terms">
               <h2>Assessment terms</h2>
               <ul>{(a.type==='assignment'?[TERMS[0],'I will follow the brief and submit my own PDF or DOCX. My teacher may use AI to review my work and will approve feedback before release.']:TERMS).map(t => <li key={t}>{t}</li>)}</ul>
@@ -158,7 +160,7 @@ export function Join({ initialCode }) {
               <label className="acc-check"><input type="checkbox" checked={remember} onChange={e=>setRemember(e.target.checked)}/> Remember active assessment access on this personal device (leave unticked on shared computers)</label>
             </div>
             <Notice tone="error">{error}</Notice>
-            <button type="submit" className="primary acc-big" disabled={busy||!surname.trim()||!agreed||password.length<12||password!==passwordConfirmation}>{busy ? 'Starting…' : <>Start <ArrowRight size={18} /></>}</button>
+            <button type="submit" className="primary acc-big" disabled={busy||!surname.trim()||!agreed||(a.strict_exam_mode&&!strictAck)||password.length<12||password!==passwordConfirmation}>{busy ? 'Starting…' : <>Start <ArrowRight size={18} /></>}</button>
           </form>}
           <div className="acc-actions"><button type="button" onClick={() => { setInfo(null); setError('');resetReturn(); }}>Use a different code</button></div>
         </div>
@@ -413,6 +415,11 @@ export function Sit({ id }) {
   const hiddenCount = useRef(0);
   const [warning, setWarning] = useState('');
   const latest = useRef({});
+  const strictKey='jdAcIntegrity:'+id;
+  const [lockPending,setLockPending]=useState(()=>{try{return sessionStorage.getItem(strictKey)||''}catch{return ''}});
+  const lockReason=useRef(lockPending),lockTask=useRef(null),lockedRef=useRef(false),fullscreenWasActive=useRef(false);
+  const lockRef=useRef(null);
+  const clearLockPending=()=>{lockReason.current='';setLockPending('');try{sessionStorage.removeItem(strictKey)}catch{}};
 
   const drafts=()=>learnerDraftStorage(localStorage,sessionStorage,draftKey,!!locallySaved);
   const readDraft=()=>{try{return drafts().read();}catch{return {};}};
@@ -447,13 +454,19 @@ export function Sit({ id }) {
     hiddenCount.current = Math.max(hiddenCount.current, data.submission.tab_exits || 0);
     savedHidden.current=data.submission.tab_exits||0;
     closed.current=data.submission.status!=='in_progress';
+    lockedRef.current=!!data.submission.integrity_locked_at&&data.submission.status==='in_progress';
+    if(lockedRef.current||closed.current)clearLockPending();
     setState(data);
   }
 
   async function load() {
     try {
       const data = await call('sit', { learner:token,query: { s: id } });
-      if(data.submission.status==='in_progress'){
+      if(data.submission.status==='in_progress'&&data.submission.integrity_locked_at){
+        // The server deliberately withholds the paper during a lock. Retain
+        // private unsent work instead of clearing it against the empty response.
+        const unsent={...readDraft(),...pending()};writeDraft(unsent);setRecovery(unsent);setPaper(null);setAnswers({});apply(data);
+      }else if(data.submission.status==='in_progress'){
         const server=data.answers||{},local={...readDraft(),...pending()};
         acknowledged.current=server;uncertain.current={};
         latest.current=mergePending(server,local,new Set(data.questions.map(q=>q.id)));
@@ -478,7 +491,7 @@ export function Sit({ id }) {
 
   useEffect(() => {
     if (!token) return;
-    load().then(data => { if (data?.submission.status === 'in_progress' && data.assessment.paper_name) loadPaper(); });
+    load().then(data => { if (data?.submission.status === 'in_progress' && data.assessment.paper_name&&!data.submission.integrity_locked_at&&!lockReason.current) loadPaper(); });
   }, [id,token]);
 
   async function verifySaved(e){
@@ -494,7 +507,7 @@ export function Sit({ id }) {
   const deadlineReached=()=>state?.submission.deadline&&Date.now()+offset.current>=Date.parse(state.submission.deadline);
   function setAnswer(questionId,value){
     // Timer throttling in a background tab must not allow late edits.
-    if(closed.current||submitting.current||deadlineReached())return;
+    if(closed.current||lockedRef.current||lockReason.current||submitting.current||deadlineReached())return;
     if(value.length>20000)return setWarning('This answer is full. Shorten the text or undo a drawing.');
     latest.current={...latest.current,[questionId]:value};
     setAnswers(latest.current);syncDraft();
@@ -524,7 +537,7 @@ export function Sit({ id }) {
   }
   function save(){
     if(saveTask.current)return saveTask.current;
-    if(!dirty.current||submitting.current||closed.current)return Promise.resolve();
+    if(!dirty.current||submitting.current||closed.current||lockedRef.current||lockReason.current)return Promise.resolve();
     const task=saveNow().finally(()=>{if(saveTask.current===task)saveTask.current=null});saveTask.current=task;return task;
   }
   async function saveNow(){
@@ -547,7 +560,7 @@ export function Sit({ id }) {
   saveRef.current = save;
 
   async function submit(auto = false) {
-    if(submitting.current||closed.current)return;
+    if(submitting.current||closed.current||lockedRef.current||lockReason.current)return;
     auto=auto||!!deadlineReached();
     if (!auto) {
       const blank = state.questions.filter(q => !hasWork(latest.current[q.id])).length;
@@ -573,6 +586,7 @@ export function Sit({ id }) {
           }
           if(closed.current)return;
           const data=await call('submit',{method:'POST',body:{s:id,t:token,tab_exits:hiddenCount.current,answers:batches.at(-1)||{},auto}});
+          if(data.submission.status==='in_progress'&&data.submission.integrity_locked_at){await load();return;}
           acceptFinal(data);setSubmitError('');return;
         }catch(e){
           if(closed.current)return;
@@ -591,6 +605,27 @@ export function Sit({ id }) {
   const submitRef = useRef(submit);
   submitRef.current = submit;
 
+  function requestIntegrityLock(reason){
+    if(!state?.assessment.strict_exam_mode||closed.current||lockedRef.current||submitting.current)return Promise.resolve();
+    if(!lockReason.current){lockReason.current=reason;setLockPending(reason);try{sessionStorage.setItem(strictKey,reason)}catch{};syncDraft();}
+    if(lockTask.current)return lockTask.current;
+    clearTimeout(saveTimer.current);
+    const task=(async()=>{
+      try{
+        if(saveTask.current)await saveTask.current;
+        if(closed.current||lockedRef.current)return;
+        const batches=answerBatches(pending());
+        for(const snapshot of batches.slice(0,-1))if(!await saveBatch(snapshot))return;
+        const snapshot=batches.at(-1)||{};
+        uncertain.current={...uncertain.current,...snapshot};syncDraft();
+        const out=await call('lock-exam',{method:'POST',body:{s:id,t:token,reason:lockReason.current,tab_exits:hiddenCount.current,answers:snapshot}});
+        if(out.applied){acknowledged.current=applyAcknowledgement(acknowledged.current,snapshot);for(const key of Object.keys(snapshot))delete uncertain.current[key];syncDraft();}
+        await load();
+      }catch(e){syncDraft();setSubmitError('Exam locked locally. Waiting for the server to save the incident. Keep this page open or tell your examiner.');}
+    })().finally(()=>{if(lockTask.current===task)lockTask.current=null});lockTask.current=task;return task;
+  }
+  lockRef.current=requestIntegrityLock;
+
   const inProgress = state?.assessment.type!=='assignment' && state?.submission.status === 'in_progress';
   const deadline = state ? Date.parse(state.submission.deadline) : 0;
   const remaining = deadline - (now + offset.current);
@@ -599,8 +634,11 @@ export function Sit({ id }) {
     if (!inProgress) return;
     const tick = setInterval(() => setNow(Date.now()), 1000);
     const autosave = setInterval(() => saveRef.current(), SAVE_EVERY_MS);
+    let blurTimer;
+    const strict=!!state.assessment.strict_exam_mode;
     const onHide = () => {
       if (!document.hidden) {wake();return;}
+      if (strict&&!closed.current&&!submitting.current&&!lockedRef.current){hiddenCount.current++;dirty.current=true;lockRef.current('tab-hidden');return;}
       if (state.assessment.exam_mode) {
         hiddenCount.current++;
         dirty.current = true;
@@ -608,24 +646,32 @@ export function Sit({ id }) {
       }
       if(deadlineReached())submitRef.current(true);else saveRef.current();
     };
-    const wake=()=>{setNow(Date.now());if(deadlineReached())submitRef.current(true);else saveRef.current();};
+    const wake=()=>{setNow(Date.now());if(strict&&lockReason.current)lockRef.current(lockReason.current);else if(deadlineReached())submitRef.current(true);else saveRef.current();};
+    const onBlur=()=>{if(!strict||closed.current||lockedRef.current)return;setWarning('Return to the assessment window. Leaving it may lock the exam.');clearTimeout(blurTimer);blurTimer=setTimeout(()=>{if(!document.hasFocus()&&!closed.current&&!lockedRef.current)lockRef.current('window-unfocused');},5000);};
+    const onFocus=()=>{clearTimeout(blurTimer);wake();};
+    const onFullscreen=()=>{if(document.fullscreenElement){fullscreenWasActive.current=true;}else if(strict&&fullscreenWasActive.current&&!closed.current&&!submitting.current&&!lockedRef.current){lockRef.current('fullscreen-exit');}};
+    const onPageHide=()=>{if(strict&&!closed.current&&!submitting.current&&!lockedRef.current)lockRef.current('tab-hidden');};
+    const retry=setInterval(()=>{if(strict&&lockReason.current&&!lockedRef.current)lockRef.current(lockReason.current)},15000);
+    if(strict&&lockReason.current)lockRef.current(lockReason.current);
     const onLeave = e => { if (dirty.current||saveTask.current||submitting.current) { saveRef.current(); e.preventDefault(); e.returnValue = ''; } };
     const onOnline = wake;
     document.addEventListener('visibilitychange', onHide);
     addEventListener('beforeunload', onLeave);
     addEventListener('online', onOnline);
     addEventListener('pageshow',wake);
+    if(strict){addEventListener('blur',onBlur);addEventListener('focus',onFocus);addEventListener('pagehide',onPageHide);document.addEventListener('fullscreenchange',onFullscreen);}
     return () => {
       clearInterval(tick); clearInterval(autosave);clearTimeout(saveTimer.current);
       document.removeEventListener('visibilitychange', onHide);
       removeEventListener('beforeunload', onLeave);
-      removeEventListener('online', onOnline);removeEventListener('pageshow',wake);
+      removeEventListener('online', onOnline);removeEventListener('pageshow',wake);clearTimeout(blurTimer);clearInterval(retry);
+      if(strict){removeEventListener('blur',onBlur);removeEventListener('focus',onFocus);removeEventListener('pagehide',onPageHide);document.removeEventListener('fullscreenchange',onFullscreen);}
     };
   }, [inProgress]);
 
   // Submit when the time runs out, retrying every 15 seconds until the server confirms.
   const timeUpStep = remaining <= 0 ? Math.floor(-remaining / 15_000) : -1;
-  useEffect(() => { if (inProgress && timeUpStep >= 0) submitRef.current(true); }, [inProgress, timeUpStep]);
+  useEffect(() => { if (inProgress && timeUpStep >= 0){if(lockedRef.current)load();else if(lockReason.current)lockRef.current(lockReason.current);else submitRef.current(true);} }, [inProgress, timeUpStep]);
 
   useEffect(()=>{
     if(!['pending','processing'].includes(state?.submission.auto_mark_status)||state?.submission.status==='in_progress')return;
@@ -662,6 +708,7 @@ export function Sit({ id }) {
   }
   if (!state) return <div className="assess acc"><TopBar /><p className="acc-muted">Loading your assessment…</p></div>;
   if(state.assessment.type==='assignment')return <AssignmentUpload state={state} token={token} paper={paper} refresh={load} apply={apply}/>;
+  if(inProgress&&state.assessment.strict_exam_mode&&(state.submission.integrity_locked_at||lockPending))return <div className="assess acc"><TopBar/><div className="acc-card"><div className="acc-strict-warning" role="alert"><h1>Assessment locked</h1><p>{state.submission.integrity_locked_at?'Your saved work is retained. The examiner must authorise you to resume.':'Your attempt is locked on this device while the incident is being saved. Keep this page open.'}</p><p>Time remaining: {remainingLabel(Math.max(0,remaining))}</p></div><Notice tone="error">{submitError||error}</Notice><button type="button" className="primary" onClick={async()=>{if(lockReason.current)await lockRef.current(lockReason.current);const data=await load();if(data?.submission.status==='in_progress'&&!data.submission.integrity_locked_at&&!lockReason.current&&data.assessment.paper_name)loadPaper();}}>Check status</button>{Object.keys(readDraft()).length>0&&<button type="button" onClick={()=>downloadBackup(readDraft())}>Download private unsent answers backup</button>}</div></div>;
   if (!inProgress) return <>
     {Object.keys(recovery).length>0&&<div className="assess acc"><div className="acc-card"><Notice tone="warn">Some responses on this device differ from the server's saved script. The assessment is closed, so these cannot change your submitted answers automatically. Download your private backup and speak to your teacher.</Notice><button type="button" onClick={()=>downloadBackup(recovery)}><Save size={15}/>Download unsent answers backup</button></div></div>}
     <Finished state={state} token={token} refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await load(); setRefreshing(false); }}/>
@@ -671,7 +718,7 @@ export function Sit({ id }) {
   function blockTransfer(event) {
     if (!assessment.exam_mode) return;
     event.preventDefault();
-    setWarning('Paste and drag-and-drop are disabled. Type your own answer.');
+    setWarning(assessment.strict_exam_mode?'Copying, pasting and dragging answers are disabled. Type your own answer.':'Paste and drag-and-drop are disabled. Type your own answer.');
   }
   const answered = questions.filter(q => hasWork(answers[q.id])).length;
   const activeIndex=Math.max(0,questions.findIndex(q=>q.id===selected));
@@ -707,7 +754,7 @@ export function Sit({ id }) {
   }[saveInfo.status];
 
   return (
-    <div className="assess acc acc-sit">
+    <div className="assess acc acc-sit" onCopy={assessment.strict_exam_mode?blockTransfer:undefined} onCut={assessment.strict_exam_mode?blockTransfer:undefined}>
       <div className="acc-sit-bar">
         <div className="acc-sit-title">
           <b>{assessment.title}</b>
@@ -721,6 +768,7 @@ export function Sit({ id }) {
         <button type="button" onClick={()=>saveRef.current()} disabled={locked||!dirty.current||!!saveTask.current}><Save size={16}/>Save answers</button>
         <button className="primary" onClick={() => submit(remaining<=0)} disabled={!!phase}><Send size={16} />{phase ? (assessment.auto_ai_marking?'Submitting and marking…':'Submitting…') : remaining<=0?'Retry submission':'Submit'}</button>
       </div>
+      {assessment.strict_exam_mode&&<div className="acc-strict-inline"><b>Strict exam mode</b> Stay on this assessment page.{document.fullscreenEnabled&&!document.fullscreenElement&&<button type="button" onClick={()=>document.documentElement.requestFullscreen?.().catch(()=>setWarning('Full screen is unavailable on this device. Stay on the assessment page.'))}>Full screen</button>}</div>}
       {!untimed && remaining <= 300_000 && remaining > 0 && (
         <Notice tone="warn"><TriangleAlert size={15} /> {remaining <= 60_000 ? 'Less than one minute left.' : 'Five minutes left.'} Your answers will be submitted automatically when the time runs out.</Notice>
       )}

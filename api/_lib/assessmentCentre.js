@@ -23,7 +23,7 @@ const GRACE_MS = 90_000; // allowance for slow connections when time runs out
 const MAX_PROXY_UPLOAD = 4_200_000; // Vercel request bodies are limited to about 4.5 MB
 const MAX_FILE = 30 * 1024 * 1024;
 const TYPES = ASSESSMENT_TYPES.map(([v]) => v), RELEASES = RELEASE_OPTIONS.map(([v]) => v), QTYPES = QUESTION_TYPES.map(([v]) => v);
-const PUBLIC_FIELDS = ['auto_ai_marking','exam_mode', 'id', 'title', 'type', 'subject', 'qualification', 'exam_board', 'start_time', 'end_time', 'duration_minutes', 'results_release', 'question_count', 'total_marks', 'paper_name', 'paper_mime', 'status'];
+const PUBLIC_FIELDS = ['auto_ai_marking','exam_mode','strict_exam_mode', 'id', 'title', 'type', 'subject', 'qualification', 'exam_board', 'start_time', 'end_time', 'duration_minutes', 'results_release', 'question_count', 'total_marks', 'paper_name', 'paper_mime', 'status'];
 
 const fail = (message, status = 400) => { throw new StoreError(message, status); };
 const pick = (row, fields) => Object.fromEntries(fields.map(f => [f, row[f] ?? null]));
@@ -137,6 +137,7 @@ async function recompute(store, assessment, questions, submission) {
 
 /** Marks every question (blank answers included) and closes the submission. */
 async function finalise(store, assessment, questions, submission, auto, atTime = Date.now()) {
+  if(assessment.strict_exam_mode){if(!store.db.strictExamFinalise)fail('Strict exam mode is unavailable.',503);return store.db.strictExamFinalise(assessment.id,submission.id,auto);}
   const existing = await store.db.select('submission_answers', { submission_id: submission.id });
   const byQuestion = new Map(existing.map(a => [a.question_id, a]));
   const rows = questions.map(q => {
@@ -162,6 +163,7 @@ function assessmentFields(body, teacher, partial = false) {
   const out = {};
   const has = key => !partial || body[key] !== undefined;
   if (has('exam_mode')) out.exam_mode = body.exam_mode === true;
+  if (body.strict_exam_mode!==undefined) out.strict_exam_mode=body.strict_exam_mode===true;
   if(body.auto_ai_marking!==undefined){out.auto_ai_marking=body.auto_ai_marking===true;if(out.auto_ai_marking&&body.ai_consent!==true)fail('Confirm permission for automatic AI marking.');}
   if (has('title')) out.title = text(body.title, 200, 'a title', true);
   if (has('type')) { if (!TYPES.includes(body.type)) fail('Please choose an assessment type.'); out.type = body.type; }
@@ -333,8 +335,16 @@ function checkAutoAi(a, req, questions){
   if(!markingProvider(process.env, req))fail('The AI marking provider is not configured. Turn off automatic AI or contact your administrator.',503);
 }
 
+function checkStrictMode(store,fields,existing={}){
+  const merged={...existing,...fields};
+  if(merged.strict_exam_mode){
+    if(typeof store.db.strictExamAttempt!=='function')fail('Strict exam mode is unavailable on this storage backend.',409);
+    if(merged.type!=='exam'||!merged.exam_mode)fail('Strict exam mode requires a supervised exam.');
+  }else if(!store.db.strictExamAttempt)delete fields.strict_exam_mode;
+}
 async function create({ store, teacher, body, req }) {
   const fields = await checkFiles(store, assessmentFields(body, teacher));
+  checkStrictMode(store,fields);
   if (Date.parse(fields.end_time) <= Date.parse(fields.start_time)) fail('The finish time must be after the start time.');
   const questions = questionRows(body.questions);
   checkPaperReview(body,questions);
@@ -365,6 +375,7 @@ async function update({ store, teacher, body, req }) {
   const assessment = await owned(store, teacher, body.id);
   if(isMarkit(assessment))fail('Markit jobs use reviewed private criteria. Create a new private job to change its assessment criteria.',409);
   const fields = await checkFiles(store, assessmentFields(body, teacher, true));
+  checkStrictMode(store,fields,assessment);
   const start = fields.start_time || assessment.start_time, end = fields.end_time || assessment.end_time;
   if (Date.parse(end) <= Date.parse(start)) fail('The finish time must be after the start time.');
   let questions = await questionsOf(store, assessment.id);
@@ -378,6 +389,7 @@ async function update({ store, teacher, body, req }) {
   }
   if (started && fields.paper_url !== undefined && fields.paper_url !== assessment.paper_url) fail('The original paper is locked after a learner starts.', 409);
   if (started && fields.exam_mode !== undefined && fields.exam_mode !== !!assessment.exam_mode) fail('Exam mode cannot change after a learner starts.', 409);
+  if (started && fields.strict_exam_mode !== undefined && fields.strict_exam_mode !== !!assessment.strict_exam_mode) fail('Strict exam mode cannot change after a learner starts.',409);
   let markingChanged=false;
   if (body.questions !== undefined) {
     const rows = questionRows(body.questions);
@@ -689,8 +701,8 @@ async function results({ store, teacher, query, req }) {
   let assessment = await owned(store, teacher, query.id);
   const questions = await questionsOf(store, assessment.id);
   let subs = await store.db.select('submissions', { assessment_id: assessment.id }, { order: ['started_at', 'asc'] });
-  for (const s of subs.filter(s => overdue(assessment, s))) {
-    const done = await finalise(store, assessment, questions, s, true);
+  for (const s of subs.filter(s => overdue(assessment, s)||s.status==='in_progress'&&s.integrity_finalising)) {
+    const done = await finalise(store, assessment, questions, s, overdue(assessment,s));
     await autoMarkSubmission(store, assessment, questions, done, req);
   }
   subs = (await store.db.select('submissions', { assessment_id: assessment.id }, { order: ['started_at', 'asc'] })).map(({ access_token_hash, candidate_secret_hash, ...s }) => ({...s, has_personal_secret:!!candidate_secret_hash}));
@@ -900,6 +912,8 @@ async function join({ store, body, req }) {
   const modern=body.surname!==undefined||body.password!==undefined;
   let name,secret,hash;
   if(body.agreed!==true)fail('Please read and accept the assessment terms.');
+  if(assessment.strict_exam_mode&&body.strict_ack!==true)fail('Read and acknowledge the strict exam warning before starting.');
+  if(assessment.strict_exam_mode&&typeof store.db.strictExamAttempt!=='function')fail('Strict exam mode is unavailable.',503);
   if(modern){
     const surname=text(String(body.surname||'').replace(/\s+/g,' '),100,'your surname',true);
     if(!/\p{L}/u.test(surname))fail('Please enter your surname.');
@@ -958,14 +972,14 @@ async function learner(store, id, token, allowResults=false) {
   return { submission, assessment, questions: await questionsOf(store, assessment.id), resultsAuthorised };
 }
 function learnerReturnStatus(assessment,submission,resultsAuthorised=false) {
-  if(submission.status==='in_progress')return 'in_progress';
+  if(submission.status==='in_progress')return submission.integrity_locked_at?'integrity_locked':'in_progress';
   if(resultsAuthorised&&releaseAvailable(assessment,submission))return 'ready';
   if(assessment.type!=='assignment'&&((submission.flagged_count||0)>0||['pending','processing','failed'].includes(submission.auto_mark_status)||submission.total_mark==null))return 'awaiting_marking';
   if(!releaseAvailable(assessment,submission))return 'awaiting_release';
   return resultsAuthorised?'ready':'awaiting_code';
 }
 async function refreshSubmission(store,assessment,questions,submission,req){
-  if(overdue(assessment,submission))submission=await finalise(store,assessment,questions,submission,true);
+  if(overdue(assessment,submission)||submission.status==='in_progress'&&submission.integrity_finalising)submission=await finalise(store,assessment,questions,submission,overdue(assessment,submission));
   if(submission.auto_mark_status==='processing'&&Date.now()-Date.parse(submission.auto_mark_started_at)>120000){
     const [expired]=await store.db.update('submissions',{id:submission.id,auto_mark_status:'processing'},{auto_mark_status:'failed'});submission=expired||submission;
   }
@@ -1020,8 +1034,16 @@ async function recoverLearner({store,body,req}){
   let token;
   if(submission.status==='in_progress'){
     token=randomBytes(24).toString('base64url');
-    const [saved]=await store.db.update('submissions',{id:submission.id,access_token_hash:submission.access_token_hash},{access_token_hash:sha256(token)});
-    if(!saved)fail('This assessment session changed. Try again.',409);
+    if(assessment.strict_exam_mode){
+      if(!store.db.strictExamAttempt)fail('Strict exam mode is unavailable.',503);
+      const result=await store.db.strictExamAttempt({op:'recover',assessmentId:assessment.id,id:submission.id,tokenHash:submission.access_token_hash,newTokenHash:sha256(token)});
+      submission=result.submission;
+      if(!result.reissued)token=undefined;
+      if(result.status==='expired'||result.status==='closing')submission=await refreshSubmission(store,assessment,await questionsOf(store,assessment.id),submission,req);
+    }else{
+      const [saved]=await store.db.update('submissions',{id:submission.id,access_token_hash:submission.access_token_hash},{access_token_hash:sha256(token)});
+      if(!saved)fail('This assessment session changed. Try again.',409);
+    }
   }
   const released=releaseAvailable(assessment,submission);
   if(released)token=issueResultGrant(store,assessment,submission);
@@ -1071,14 +1093,14 @@ async function learnerState(store, assessment, questions, submission,resultsAuth
   const visible = resultsAuthorised&&releaseAvailable(assessment,submission);
   const byQuestion = new Map(questions.map(q=>[q.id,q]));
   // Preserve existing private online saved responses before release; the results UI does not display them until release.
-  const revealWork = !isScanned(submission) || visible;
+  const revealWork = (!isScanned(submission) || visible) && !(assessment.strict_exam_mode&&submission.status==='in_progress'&&submission.integrity_locked_at);
   const qs = revealWork ? questions.map(q => pick(q, ['id', 'position', 'area', 'prompt', 'question_number', 'question_type', 'marks_available'])) : [];
   return {
     assessment: pick(assessment, PUBLIC_FIELDS),
     questions: qs,
     answers: revealWork ? Object.fromEntries(answers.map(a => [a.question_id, a.student_answer])) : {},
     submission: {
-      has_personal_secret:!!submission.candidate_secret_hash, auto_mark_status:submission.auto_mark_status||null, tab_exits: submission.tab_exits || 0, id: submission.id, student_name: submission.student_name, status: submission.status, started_at: submission.started_at,
+      has_personal_secret:!!submission.candidate_secret_hash, auto_mark_status:submission.auto_mark_status||null, tab_exits: submission.tab_exits || 0, integrity_locked_at:assessment.strict_exam_mode?submission.integrity_locked_at||null:null, integrity_incidents:assessment.strict_exam_mode?submission.integrity_incidents||0:0, id: submission.id, student_name: submission.student_name, status: submission.status, started_at: submission.started_at,
       submitted_at: submission.submitted_at, last_saved_at: submission.last_saved_at, deadline: new Date(deadlineFor(assessment, submission.started_at)).toISOString(),
     },
     server_time: new Date().toISOString(),
@@ -1098,21 +1120,24 @@ async function learnerState(store, assessment, questions, submission,resultsAuth
 
 async function sit({ store, query, req }) {
   let { submission, assessment, questions,resultsAuthorised } = await learner(store, query.s, learnerCredential(req,query.t),true);
-  if (overdue(assessment, submission)) submission = await finalise(store, assessment, questions, submission, true);
+  if (overdue(assessment, submission)||submission.status==='in_progress'&&submission.integrity_finalising) submission = await finalise(store, assessment, questions, submission, overdue(assessment,submission));
   if(submission.auto_mark_status==='processing'&&Date.now()-Date.parse(submission.auto_mark_started_at)>120000){const [expired]=await store.db.update('submissions',{id:submission.id,auto_mark_status:'processing'},{auto_mark_status:'failed'});submission=expired||submission;}
   if(submission.status!=='in_progress')submission=await autoMarkSubmission(store,assessment,questions,submission,req);
   return learnerState(store, assessment, questions, submission,resultsAuthorised);
 }
 
-async function writeAnswers(store, questions, submission, answers) {
-  if (!answers || typeof answers !== 'object') return;
+function answerRows(questions,submission,answers){
+  if(!answers||typeof answers!=='object')return [];
   const ids = new Set(questions.map(q => q.id));
   const rows = Object.entries(answers).filter(([id]) => ids.has(id)).map(([question_id, value]) => {
     const student_answer = String(value ?? '');
     if (student_answer.length > 20000) fail('One of your answers is too long (maximum 20,000 characters).');
     return { submission_id: submission.id, question_id, student_answer, updated_at: new Date().toISOString() };
   });
-  await store.db.upsert('submission_answers', rows, 'submission_id,question_id');
+  return rows;
+}
+async function writeAnswers(store,questions,submission,answers){
+  await store.db.upsert('submission_answers',answerRows(questions,submission,answers),'submission_id,question_id');
 }
 
 function activity(assessment, submission, body) {
@@ -1129,6 +1154,14 @@ async function save({ store, body, req }) {
     submission = await autoMarkSubmission(store, assessment, questions, submission, req);
     return { status: submission.status };
   }
+  if(assessment.strict_exam_mode){
+    if(!store.db.strictExamAttempt)fail('Strict exam mode is unavailable.',503);
+    const result=await store.db.strictExamAttempt({op:'save',assessmentId:assessment.id,id:submission.id,tokenHash:submission.access_token_hash,rows:answerRows(questions,submission,body.answers),tabExits:body.tab_exits});
+    if(result.status==='expired'||result.status==='closing'){
+      const done=await refreshSubmission(store,assessment,questions,result.submission,req);return {status:done.status};
+    }
+    return {status:result.status,saved_at:result.submission.last_saved_at};
+  }
   await writeAnswers(store, questions, submission, body.answers);
   const saved_at = new Date().toISOString();
   await store.db.update('submissions', { id: submission.id }, { last_saved_at: saved_at, ...activity(assessment, submission, body) });
@@ -1138,7 +1171,16 @@ async function save({ store, body, req }) {
 async function submit({ store, body, req }) {
   let { submission, assessment, questions } = await learner(store, body.s, body.t);
   if(assessment.type==='assignment')fail('Upload your assignment file instead.');
-  if (submission.status === 'in_progress') {
+  if (submission.status === 'in_progress'&&assessment.strict_exam_mode){
+    if(!store.db.strictExamAttempt)fail('Strict exam mode is unavailable.',503);
+    if(overdue(assessment,submission))submission=await finalise(store,assessment,questions,submission,true);
+    else {
+      const strict=await store.db.strictExamAttempt({op:'submit',assessmentId:assessment.id,id:submission.id,tokenHash:submission.access_token_hash,rows:answerRows(questions,submission,body.answers),tabExits:body.tab_exits});
+      submission=strict.submission;
+      if(strict.status==='closing'||strict.status==='expired')submission=await finalise(store,assessment,questions,submission,strict.status==='expired'||(!!body.auto&&Date.now()>=deadlineFor(assessment,submission.started_at)-5000));
+      else if(strict.status==='locked')return learnerState(store,assessment,questions,submission);
+    }
+  }else if (submission.status === 'in_progress') {
     const counts = activity(assessment, submission, body);
     if (counts.tab_exits > (submission.tab_exits || 0)) await store.db.update('submissions', { id: submission.id }, counts);
     const late = overdue(assessment, submission);
@@ -1148,6 +1190,23 @@ async function submit({ store, body, req }) {
   }
   submission=await autoMarkSubmission(store,assessment,questions,submission,req);
   return learnerState(store, assessment, questions, submission);
+}
+
+async function lockExam({store,body,req}){
+  let {assessment,submission,questions}=await learner(store,body.s,body.t);
+  if(!assessment.strict_exam_mode||!store.db.strictExamAttempt)fail('Strict exam mode is not enabled.',409);
+  if(!['tab-hidden','window-unfocused','fullscreen-exit'].includes(body.reason))fail('Invalid integrity incident.');
+  const result=await store.db.strictExamAttempt({op:'lock',assessmentId:assessment.id,id:submission.id,tokenHash:submission.access_token_hash,reason:body.reason,rows:answerRows(questions,submission,body.answers),tabExits:body.tab_exits});
+  submission=result.submission;
+  if(result.status==='closing'||result.status==='expired')submission=await refreshSubmission(store,assessment,questions,submission,req);
+  return {status:submission.status,integrity_locked_at:submission.integrity_locked_at||null,integrity_incidents:submission.integrity_incidents||0,saved_at:submission.last_saved_at,applied:result.applied===true};
+}
+async function unlockExam({store,teacher,body}){
+  const assessment=await owned(store,teacher,body.id);
+  if(!assessment.strict_exam_mode||!store.db.strictExamAttempt)fail('Strict exam mode is not enabled.',409);
+  if(!uuidPattern.test(String(body.submission_id||''))||typeof body.expected_lock!=='string')fail('Choose a locked attempt.');
+  const result=await store.db.strictExamAttempt({op:'unlock',assessmentId:assessment.id,id:body.submission_id,teacherId:teacher.id,expectedLock:body.expected_lock});
+  return {status:result.status};
 }
 
 export async function blob({ store, query, req, res }) {
@@ -1176,6 +1235,7 @@ export async function blob({ store, query, req, res }) {
 
 async function paper({ store, query, req }) {
   const { assessment,submission,resultsAuthorised } = await learner(store, query.s, learnerCredential(req,query.t),true);
+  if(submission.status==='in_progress'&&assessment.strict_exam_mode&&submission.integrity_locked_at)fail('Assessment locked. Ask your examiner.',403);
   if(submission.status!=='in_progress'&&(!resultsAuthorised||!releaseAvailable(assessment,submission)))fail('Your results have not been released yet.',403);
   return fileLink(store, assessment, assessment.type==='assignment' && query.criteria==='1'?'mark_scheme':'paper');
 }
@@ -1232,6 +1292,8 @@ const ACTIONS = {
   sit: { method: 'GET', run: sit },
   paper: { method: 'GET', run: paper },
   save: { method: 'POST', run: save },
+  'lock-exam':{method:'POST',run:lockExam},
+  'unlock-exam':{method:'POST',teacher:true,run:unlockExam},
   submit: { method: 'POST', run: submit },
   blob: { method: 'GET', run: blob },
 };
@@ -1242,7 +1304,7 @@ export default async function assessmentCentre(req, res) {
   const action = String(query.action || '');
   try {
     const store = await getStore();
-    if (action === 'config') return send(res, 200, { paperDelivery: 'same-origin', mode: store.mode, auth: store.auth || null, notice: store.notice || '', available: store.mode !== 'unavailable', markingAvailable:!!markingProvider(process.env, req) });
+    if (action === 'config') return send(res, 200, { paperDelivery: 'same-origin', mode: store.mode, auth: store.auth || null, notice: store.notice || '', available: store.mode !== 'unavailable', markingAvailable:!!markingProvider(process.env, req),strictExamAvailable:!!store.db?.strictExamAttempt });
     if (store.mode === 'unavailable') fail(store.notice, 503);
     const handler = ACTIONS[action] || fail('Unknown action.', 404);
     if (req.method !== handler.method) { res.setHeader('Allow', handler.method); fail('Method not allowed.', 405); }

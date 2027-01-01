@@ -94,8 +94,8 @@ export default function CreateAssessment({ id }) {
   const [paper, setPaper] = useState(null);
   const [scheme, setScheme] = useState(null);
   const uploadedPdf=(!!sourceFile&&/\.pdf$/i.test(sourceFile.name))|| (!!extraction&&/\.pdf$/i.test(paper?.name||''));
-  const [markingAvailable,setMarkingAvailable]=useState(null);
-  useEffect(()=>{getConfig().then(c=>setMarkingAvailable(!!c.markingAvailable))},[]);
+  const [markingAvailable,setMarkingAvailable]=useState(null),[strictAvailable,setStrictAvailable]=useState(false);
+  useEffect(()=>{getConfig().then(c=>{setMarkingAvailable(!!c.markingAvailable);setStrictAvailable(!!c.strictExamAvailable)})},[]);
   const [questions, setQuestions] = useState(() => [blankQuestion(0)]);
   const [visualIndex,setVisualIndex]=useState(null),[savedPaperUrl,setSavedPaperUrl]=useState(null);
   const sourcePdf=useSourcePdf(visualIndex!=null&&/\.pdf$/i.test(paper?.name||'')?(sourceFile||savedPaperUrl):null,questions);
@@ -125,7 +125,7 @@ export default function CreateAssessment({ id }) {
       if(a.type==='assignment')setInstructions(qs[0]?.prompt || '');
       const known = EXAM_BOARDS.includes(a.exam_board || '');
       setForm({
-        exam_mode: !!a.exam_mode, type: a.type, title: a.title, subject: a.subject || '', qualification: a.qualification || '', exam_board: known ? a.exam_board : (a.exam_board ? 'Other' : ''),
+        exam_mode: !!a.exam_mode, strict_exam_mode:!!a.strict_exam_mode, type: a.type, title: a.title, subject: a.subject || '', qualification: a.qualification || '', exam_board: known ? a.exam_board : (a.exam_board ? 'Other' : ''),
         board_other: known ? '' : a.exam_board || '', start: toLocalInput(Date.parse(a.start_time)), end: toLocalInput(Date.parse(a.end_time)),
         duration: a.duration_minutes || '', results_release: a.results_release, auto_ai_marking:!!a.auto_ai_marking,
       });
@@ -171,8 +171,8 @@ export default function CreateAssessment({ id }) {
     if(!id&&sourceMode==='generate'&&!AI_TYPES.has(type)){
       if(questions.length&&!window.confirm('Change assessment type and clear the generated question draft?'))return;
       setSourceMode('upload');setQuestions([blankQuestion(0)]);setCount(1);setGeneration(null);setGenerationError('');
-      setForm(f=>({...f,type,auto_ai_marking:false}));
-    }else setForm(f=>({...f,type}));
+      setForm(f=>({...f,type,...(type!=='exam'?{strict_exam_mode:false}:{}),auto_ai_marking:false}));
+    }else setForm(f=>({...f,type,...(type!=='exam'?{strict_exam_mode:false}:{})}));
   }
   async function generateQuestions(){
     if(generating||!generationReady||sourceMode!=='generate')return;
@@ -219,7 +219,7 @@ export default function CreateAssessment({ id }) {
     if (!(endMs > startMs)) return setError('The finish time must be after the start time.');
     const parsedBoundaries = parseBoundaries(boundaries);
     const body = {
-      exam_mode: !!form.exam_mode, title: form.title, type: form.type, subject: form.subject, qualification: form.qualification,
+      exam_mode: !!form.exam_mode, ...(strictAvailable||form.strict_exam_mode?{strict_exam_mode:form.type==='exam'&&!!form.strict_exam_mode}:{}), title: form.title, type: form.type, subject: form.subject, qualification: form.qualification,
       exam_board: form.exam_board === 'Other' ? form.board_other : form.exam_board,
       start_time: new Date(startMs).toISOString(), end_time: new Date(endMs).toISOString(),
       duration_minutes: form.duration === '' ? null : Number(form.duration), results_release: 'teacher',
@@ -398,7 +398,9 @@ export default function CreateAssessment({ id }) {
 
           <div className="acc-card">
             <h2>4. When learners can take it</h2>
-            <label className="acc-check"><input type="checkbox" disabled={started} checked={!!form.exam_mode} onChange={e => setForm({ ...form, exam_mode: e.target.checked })} />Supervised exam mode</label>
+            <label className="acc-check"><input type="checkbox" disabled={started} checked={!!form.exam_mode} onChange={e => setForm({ ...form, exam_mode: e.target.checked, ...(!e.target.checked?{strict_exam_mode:false}:{}) })} />Supervised exam mode</label>
+            {form.type==='exam'&&(strictAvailable||form.strict_exam_mode)&&<label className="acc-check"><input type="checkbox" disabled={started} checked={!!form.strict_exam_mode} onChange={e=>setForm(f=>({...f,strict_exam_mode:e.target.checked,exam_mode:e.target.checked||f.exam_mode}))}/>Strict exam mode</label>}
+            {form.strict_exam_mode&&<Notice tone="error">Leaving the exam tab, changing browser sessions or leaving full screen may lock the attempt. Saved work is retained; the examiner decides whether to allow a resume. Allow for accessibility needs.</Notice>}
             {form.exam_mode && <Notice tone="warn">Paste and drop restricted; tab visibility recorded. Other sites and devices remain accessible. Allow for assistive technology.</Notice>}
             <div className="acc-grid3">
               <label>Start time <span className="acc-req">*</span><input required type="datetime-local" value={form.start} onChange={set('start')} /></label>

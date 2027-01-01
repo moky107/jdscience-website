@@ -118,6 +118,23 @@ function AnswerReview({ question, answer, onSaved, scanned=false, criterionMode=
   );
 }
 
+const INTEGRITY_REASON={'tab-hidden':'Assessment tab hidden','window-unfocused':'Assessment window unfocused','fullscreen-exit':'Full screen ended','browser-session-change':'Different browser session attempted'};
+function ExamIntegrity({assessment,submission,refresh}){
+  const [busy,setBusy]=useState(false),[error,setError]=useState('');
+  if(!assessment.exam_mode&&!assessment.strict_exam_mode)return null;
+  const count=Number(submission.integrity_incidents)||0,exits=Number(submission.tab_exits)||0;
+  const locked=submission.status==='in_progress'&&!!submission.integrity_locked_at;
+  async function unlock(){
+    if(!confirm('Authorise this learner to resume? The existing time limit and recorded incidents remain. Only one browser session can continue.'))return;
+    setBusy(true);setError('');try{await call('unlock-exam',{method:'POST',teacher:true,body:{id:assessment.id,submission_id:submission.id,expected_lock:submission.integrity_locked_at}});await refresh()}catch(e){setError(e.message)}finally{setBusy(false)}
+  }
+  return <div className={locked?'acc-strict-warning':'acc-card acc-exam-integrity'}>
+    <b>{locked?'Assessment locked':'Exam integrity'}</b>
+    <p>{assessment.strict_exam_mode?count+' recorded '+(count===1?'incident':'incidents'):exits+' tab '+(exits===1?'switch':'switches')+' recorded'}{count&&submission.integrity_reason?' · '+(INTEGRITY_REASON[submission.integrity_reason]||'Integrity incident'):''}.</p>
+    {locked&&<><p>Saved answers remain available to the examiner. The assessment clock continues.</p><button type="button" disabled={busy} onClick={unlock}>{busy?'Authorising…':'Allow resume'}</button></>}
+    <Notice tone="error">{error}</Notice>
+  </div>;
+}
 function MarkitLearnerName({assessment,submission,refresh,disabled,canRead}){
   const [name,setName]=useState(submission.student_name||''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
   useEffect(()=>{setName(submission.student_name||'');setNotice('');},[submission.id,submission.student_name]);
@@ -264,6 +281,7 @@ function LearnerReport({ data, submission, onSaved, onClose, onStep, refresh, on
           <div><b>{shownGrade||'—'}</b><span>{preview.missing?'Grade pending':provisional?'Provisional grade':'Grade'}</span></div>
         </div>
       </div>
+      {!markit&&<ExamIntegrity assessment={data.assessment} submission={submission} refresh={refresh}/>}
       <div className="acc-actions no-print">
         <ResultsPdfButton data={data} submission={submission} disabled={working} compact exports/>
         {scanned&&<button onClick={viewScan}>{scan?'Hide script':'View script'}</button>}
@@ -306,7 +324,7 @@ function LearnerReport({ data, submission, onSaved, onClose, onStep, refresh, on
 
 function toCsv(data) {
   const esc = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
-  const head = ['Name', 'Status', 'Submitted', 'Total', 'Available', 'Percentage', 'Grade', 'Grade status', 'AI marking status', 'Awaiting review', 'Questions without marks', ...data.questions.map(q => `Q${q.question_number}`)];
+  const head = ['Name', 'Status', 'Submitted', 'Total', 'Available', 'Percentage', 'Grade', 'Grade status', 'AI marking status', 'Awaiting review', 'Questions without marks', ...(data.assessment.exam_mode?['Tab switches','Integrity incidents','Last integrity incident','Locked']:[]), ...data.questions.map(q => `Q${q.question_number}`)];
   const rows = data.submissions.map(s => {
     const by = new Map(s.answers.map(a => [a.question_id, a]));
     const preview=provisionalMarks(data.questions,s.answers),submitted=s.status!=='in_progress';
@@ -314,7 +332,7 @@ function toCsv(data) {
     const criterion=data.assessment.workflow==='markit'&&data.assessment.markit_metadata?.grade_mode==='criteria';
     return [s.student_name, STATUS[s.status], s.submitted_at ? new Date(s.submitted_at).toLocaleString('en-GB') : '',submitted?(provisional?preview.total:s.total_mark??preview.total):null,data.assessment.total_marks,
       submitted&&!criterion?(provisional?preview.percentage:s.percentage??preview.percentage):null,submitted&&preview.complete?(s.grade??s.markit_draft?.grade):null,
-      !submitted?'Not submitted':provisional?'Provisional':'Assessment grade',s.auto_mark_status||'',s.flagged_count,submitted?preview.missing:null,
+      !submitted?'Not submitted':provisional?'Provisional':'Assessment grade',s.auto_mark_status||'',s.flagged_count,submitted?preview.missing:null,...(data.assessment.exam_mode?[s.tab_exits||0,s.integrity_incidents||0,INTEGRITY_REASON[s.integrity_reason]||'',s.status==='in_progress'&&s.integrity_locked_at?'Yes':'No']:[]),
       ...data.questions.map(q=>{const answer=by.get(q.id),mark=validRecordedMark(q,answer);return !submitted||mark===null?'':needsReview(answer)?mark+' (suggested)':mark;})];
   });
   return [head, ...rows].map(r => r.map(esc).join(',')).join('\r\n');
@@ -364,7 +382,7 @@ export default function Results({ id, markitRoute=false, initialSubmissionId=nul
   };
   useEffect(() => { load(); }, [id]);
 
-  const submissions = useMemo(() => (data?.submissions || []).filter(s => !onlyFlagged || s.flagged_count > 0), [data, onlyFlagged]);
+  const submissions = useMemo(() => (data?.submissions || []).filter(s => !onlyFlagged || s.flagged_count > 0 || s.integrity_locked_at || s.integrity_incidents > 0), [data, onlyFlagged]);
   const current = data?.submissions.find(s => s.id === selected);
 
   function saved({ answer, submission }) {
@@ -447,7 +465,7 @@ export default function Results({ id, markitRoute=false, initialSubmissionId=nul
             const preview=provisionalMarks(data.questions,s.answers),pending=s.flagged_count>0||preview.missing>0||['pending','processing','failed'].includes(s.auto_mark_status);
             const total=pending?preview.total:s.total_mark??preview.total,score=pending?preview.percentage:s.percentage??preview.percentage,grade=preview.complete?(s.grade??s.markit_draft?.grade):null;
             return <div className="acc-student-row" key={s.id}>
-            <div><strong>{s.student_name}</strong>{s.work_key?.startsWith('assessments/scans/')&&<small>Scanned paper</small>}{s.status==='in_progress'?<small>In progress</small>:pending?<small className="acc-flag-note"><TriangleAlert size={13}/>{Math.max(s.flagged_count||0,preview.reviewed)} to review{preview.missing?' · '+preview.missing+' without marks':''}</small>:null}</div>
+            <div><strong>{s.student_name}</strong>{s.work_key?.startsWith('assessments/scans/')&&<small>Scanned paper</small>}{s.integrity_locked_at&&s.status==='in_progress'?<small className="acc-flag-note"><TriangleAlert size={13}/>Assessment locked</small>:s.status==='in_progress'?<small>In progress</small>:pending?<small className="acc-flag-note"><TriangleAlert size={13}/>{Math.max(s.flagged_count||0,preview.reviewed)} to review{preview.missing?' · '+preview.missing+' without marks':''}</small>:null}{a.exam_mode&&!markit&&(s.integrity_incidents>0||s.tab_exits>0)&&<small className="acc-flag-note">{s.integrity_incidents||s.tab_exits} integrity {(s.integrity_incidents||s.tab_exits)===1?'incident':'incidents'}</small>}</div>
             <div className="acc-student-score"><strong>{s.status==='in_progress'?'—':`${fmt(total)} / ${fmt(a.total_marks)}`}</strong>
               {s.status!=='in_progress'&&<small>{[!criterionMode&&score!=null?fmt(score)+'%':null,grade?'Grade '+grade:preview.missing?'Grade pending':'No grade',pending?'Provisional':null].filter(Boolean).join(' · ')}</small>}
             </div>
