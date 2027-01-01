@@ -1,4 +1,5 @@
 import Worksheet from './Worksheet.jsx';
+import SiteBrand from '../SiteBrand.jsx';
 import {blankSheet} from './worksheet.js';
 import {Dashboard,Library,sections} from './Centre.jsx';
 import React, { useEffect, useState } from 'react';
@@ -184,7 +185,7 @@ export default function Assessment() {
   }
   const total=totals(scheme,answers,decisions);
   if(access==='loading'||access==='login') return <main className="assess ac-entry">
-    <div className="ac-top"><a href="/"><img src="/jdscience-logo.webp" width="50" alt=""/>JD Science</a></div>
+    <div className="ac-top"><SiteBrand /></div>
     <div className="ac-hero">
       <small>TEACHER TOOLS</small>
       <h2>Assessment Centre</h2>
@@ -203,7 +204,7 @@ export default function Assessment() {
     </section>
   </main>;
   return <main className="assess" inert={busy} aria-busy={busy}>
-    <div className="ac-top"><a href="/"><img src="/jdscience-logo.webp" width="50" alt=""/>JD Science</a>
+    <div className="ac-top"><SiteBrand />
       {access==='demo' ? <small>Demo · synthetic data only · clears on refresh</small> :
         <button onClick={()=>run(async()=>{const {error}=await supabase.auth.signOut();if(error)throw error;resetCandidate();setClassCode('');setScheme(demoScheme());setRecords([]);setSheet(blankSheet());setTab('dashboard');setAccess('login');})}>Sign out</button>}
     </div>

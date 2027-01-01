@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import SiteBrand from "./SiteBrand.jsx";
 import { supabase } from "./supabaseClient";
 import { bootstrapPasswordRecovery, stripRecoveryParamsFromUrl } from "./passwordRecoverySession";
 import { PASSWORD_RESET_PATH } from "./authRedirect";
@@ -98,7 +99,7 @@ export default function ResetPasswordPage() {
     <div style={{ minHeight: "100vh", background: "#f8fafc", display: "grid", placeItems: "center", padding: 16, fontFamily: "system-ui, -apple-system, Segoe UI, Roboto, sans-serif", color: "#0f172a" }}>
       <div style={{ width: "min(440px, 100%)", background: "#fff", borderRadius: 16, border: "1px solid #e2e8f0", boxShadow: "0 20px 50px rgba(15,23,42,.12)", padding: 24 }}>
         <div style={{ marginBottom: 16 }}>
-          <div style={{ fontWeight: 800, color: TEAL_DARK, letterSpacing: 0.2 }}>JD Science</div>
+          <SiteBrand />
           <h1 style={{ margin: "8px 0 0", fontSize: 22 }}>Choose a new password</h1>
         </div>
 

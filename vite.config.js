@@ -33,6 +33,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import {brandStaticHtml, staticBrandPlugin} from "./scripts/seo/site-brand.mjs";
 import {
   parseDateRange,
   sanitizeAnalyticsEvent,
@@ -49,7 +50,7 @@ function servePublicHtml(url, relativeFile) {
         if (pathName !== url && pathName !== `${url}/`) return next();
         if (!fs.existsSync(file)) return next();
         res.setHeader("Content-Type", "text/html; charset=utf-8");
-        res.end(fs.readFileSync(file));
+        res.end(brandStaticHtml(fs.readFileSync(file,"utf8")));
       });
     },
   };
@@ -63,12 +64,12 @@ function servePublicDirectoryIndex() {
       server.middlewares.use((req, res, next) => {
         const pathName = decodeURIComponent((req.url || "").split("?")[0]);
         if (!pathName.startsWith("/resources/") && !pathName.startsWith("/worksheets/")) return next();
-        if (path.extname(pathName)) return next();
-        const relative = `${pathName.replace(/\/+$/, "")}/index.html`;
+        if (path.extname(pathName) && path.extname(pathName) !== ".html") return next();
+        const relative = pathName.endsWith(".html") ? pathName : `${pathName.replace(/\/+$/, "")}/index.html`;
         const file = path.resolve(publicDir, `.${relative}`);
         if (!file.startsWith(publicDir + path.sep) || !fs.existsSync(file)) return next();
         res.setHeader("Content-Type", "text/html; charset=utf-8");
-        res.end(fs.readFileSync(file));
+        res.end(brandStaticHtml(fs.readFileSync(file,"utf8")));
       });
     },
   };
@@ -268,8 +269,10 @@ export default defineConfig({
     servePublicDirectoryIndex(),
     servePublicHtml("/terms", "public/terms/index.html"),
     servePublicHtml("/about", "public/about/index.html"),
+    servePublicHtml("/tutors/joseph-danso", "public/tutors/joseph-danso/index.html"),
     localAnalyticsApi(),
     {name:"verify-resource-storage",apply:"build",buildStart:verifyResourceStorage},
+    staticBrandPlugin(),
     react(),
   ],
   envPrefix: ["VITE_", "NEXT_PUBLIC_"],
