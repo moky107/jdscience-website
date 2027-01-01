@@ -118,7 +118,28 @@ function isOriginalJdScienceFile(resource) {
   return /jdscience/i.test(file) || String(resource.file_url || "").startsWith("/worksheets/") || String(resource.file_url || resource.file_url_override || "").startsWith("/resources/11-plus/");
 }
 
+// Narrow exception for six Pearson specimen PDFs whose redistribution was authorised by the site owner.
+// Other hosted official exam copies remain hidden.
+const APPROVED_PEARSON_SPECIMEN_FILES = new Map([
+  ["paper-1-core-chemistry-question-paper.pdf", "Past Questions"],
+  ["paper-1-core-chemistry-mark-scheme.pdf", "Mark Schemes"],
+  ["paper-2-core-biology-question-paper.pdf", "Past Questions"],
+  ["paper-2-core-biology-mark-scheme.pdf", "Mark Schemes"],
+  ["paper-3-core-physics-question-paper.pdf", "Past Questions"],
+  ["paper-3-core-physics-mark-scheme.pdf", "Mark Schemes"],
+]);
+export function isApprovedPearsonSpecimen(resource) {
+  if (!resource || resource.storage_path || (resource.id != null && !String(resource.id).startsWith("static-"))) return false;
+  if (levelKey(resource.level) !== "T-Level" || resource.subject !== "Science" || resource.exam_board !== "Pearson") return false;
+  const file = resource.file_name;
+  if (APPROVED_PEARSON_SPECIMEN_FILES.get(file) !== resource.resource_category || !APPROVED_PEARSON_SPECIMEN_FILES.has(file)) return false;
+  const expected = "/resources/pearson/tlevel/science/specimen-2026/" + file;
+  const url = resource.file_url || resource.file_url_override;
+  return url === expected && (!resource.file_url_override || resource.file_url_override === expected);
+}
+
 export function isHostedOfficialExamCopy(resource) {
+  if (isApprovedPearsonSpecimen(resource)) return false;
   if (!resource || hasAwardingBodyUrl(resource) || isOriginalJdScienceFile(resource)) return false;
   if (looksLikeOfficialPaper(resource)) return true;
   if (!isExamMaterialCategory(resource)) return false;
@@ -142,6 +163,7 @@ export function isDeadResource(resource) {
 export function resourceOpenHref(resource) {
   if (!resource) return "#";
   if (resource.file_type === "video-embed") return resource.file_url;
+  if (isApprovedPearsonSpecimen(resource)) return resource.file_url || resource.file_url_override;
   if (isHostedOfficialExamCopy(resource)) return "#";
   if (hasAwardingBodyUrl(resource) && (looksLikeOfficialPaper(resource) || isExamMaterialCategory(resource))) {
     return resource.file_url_override || resource.file_url;

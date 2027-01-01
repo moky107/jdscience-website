@@ -126,6 +126,80 @@ export const NCFE_TLEVEL_RESOURCES = [
     url: "/resources/pearson/tlevel/laboratory-sciences/specifications/laboratory-sciences-teaching-plan-2026-2027.docx",
   }),
 
+  // Owner confirmed permission to publish these six supplied specimen PDFs.
+  {
+    ...row({
+      subject: "Science",
+      board: "Pearson",
+      category: "Past Questions",
+      title: "Paper 1: Core Chemistry",
+      file: "paper-1-core-chemistry-question-paper.pdf",
+      series: "2026 specimen assessments",
+      url: "/resources/pearson/tlevel/science/specimen-2026/paper-1-core-chemistry-question-paper.pdf",
+    }),
+    source_attribution: "Pearson specimen assessment — published with permission",
+  },
+  {
+    ...row({
+      subject: "Science",
+      board: "Pearson",
+      category: "Mark Schemes",
+      title: "Paper 1: Core Chemistry mark scheme",
+      file: "paper-1-core-chemistry-mark-scheme.pdf",
+      series: "2026 specimen assessments",
+      url: "/resources/pearson/tlevel/science/specimen-2026/paper-1-core-chemistry-mark-scheme.pdf",
+    }),
+    source_attribution: "Pearson specimen assessment — published with permission",
+  },
+  {
+    ...row({
+      subject: "Science",
+      board: "Pearson",
+      category: "Past Questions",
+      title: "Paper 2: Core Biology",
+      file: "paper-2-core-biology-question-paper.pdf",
+      series: "2026 specimen assessments",
+      url: "/resources/pearson/tlevel/science/specimen-2026/paper-2-core-biology-question-paper.pdf",
+    }),
+    source_attribution: "Pearson specimen assessment — published with permission",
+  },
+  {
+    ...row({
+      subject: "Science",
+      board: "Pearson",
+      category: "Mark Schemes",
+      title: "Paper 2: Core Biology mark scheme",
+      file: "paper-2-core-biology-mark-scheme.pdf",
+      series: "2026 specimen assessments",
+      url: "/resources/pearson/tlevel/science/specimen-2026/paper-2-core-biology-mark-scheme.pdf",
+    }),
+    source_attribution: "Pearson specimen assessment — published with permission",
+  },
+  {
+    ...row({
+      subject: "Science",
+      board: "Pearson",
+      category: "Past Questions",
+      title: "Paper 3: Core Physics",
+      file: "paper-3-core-physics-question-paper.pdf",
+      series: "2026 specimen assessments",
+      url: "/resources/pearson/tlevel/science/specimen-2026/paper-3-core-physics-question-paper.pdf",
+    }),
+    source_attribution: "Pearson specimen assessment — published with permission",
+  },
+  {
+    ...row({
+      subject: "Science",
+      board: "Pearson",
+      category: "Mark Schemes",
+      title: "Paper 3: Core Physics mark scheme",
+      file: "paper-3-core-physics-mark-scheme.pdf",
+      series: "2026 specimen assessments",
+      url: "/resources/pearson/tlevel/science/specimen-2026/paper-3-core-physics-mark-scheme.pdf",
+    }),
+    source_attribution: "Pearson specimen assessment — published with permission",
+  },
+
   // --- T-Level Science / NCFE (core papers, support, withdrawn spec) ---
   row({
     subject: "Science",

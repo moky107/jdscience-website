@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import { createHash } from "node:crypto";
+import { canonicalizeResource, resourceOpenHref, isHostedOfficialExamCopy, isApprovedPearsonSpecimen } from "../src/resourceNormalize.js";
 import { NCFE_TLEVEL_RESOURCES } from "../src/ncfeTLevelResources.js";
 
 assert.ok(NCFE_TLEVEL_RESOURCES.length > 0, "expected T-Level catalogue entries");
@@ -89,4 +92,30 @@ const scienceSummer2025Papers = NCFE_TLEVEL_RESOURCES.filter(
 );
 assert.equal(scienceSummer2025Papers.length, 0, "portal-locked Summer 2025 papers must stay omitted");
 
+const authorisedSpecimens = [
+  ["paper-1-core-chemistry-question-paper.pdf", "Past Questions", "Paper 1: Core Chemistry", "5d39b98f513d61045b5f5dcd6ee7225ed744c64b"],
+  ["paper-1-core-chemistry-mark-scheme.pdf", "Mark Schemes", "Paper 1: Core Chemistry mark scheme", "9ede5f5eaf2ec36d357f4016472388fc9d9dd74c"],
+  ["paper-2-core-biology-question-paper.pdf", "Past Questions", "Paper 2: Core Biology", "258bc561942c18cb20acd44f1a474cf5a9fcdd96"],
+  ["paper-2-core-biology-mark-scheme.pdf", "Mark Schemes", "Paper 2: Core Biology mark scheme", "30d788dc6e3b0ac0aa1aa5218542a9b15362ab6d"],
+  ["paper-3-core-physics-question-paper.pdf", "Past Questions", "Paper 3: Core Physics", "3842f078cc23e89d6f6f5171b8b2204519015251"],
+  ["paper-3-core-physics-mark-scheme.pdf", "Mark Schemes", "Paper 3: Core Physics mark scheme", "ed860b28fe729849ac92953915e24e09005a69d6"],
+];
+for (const [filename, category, title, expectedGitHash] of authorisedSpecimens) {
+  const item = find("Science", category, "2026 specimen assessments", title);
+  assert.ok(item, title);
+  assert.equal(item.exam_board, "Pearson");
+  assert.ok(isApprovedPearsonSpecimen(item));
+  const url = "/resources/pearson/tlevel/science/specimen-2026/" + filename;
+  assert.equal(item.file_url_override, url);
+  const staticItem = { ...item, id: "static-test", file_url: url, published: true };
+  const canonical = canonicalizeResource(staticItem);
+  assert.ok(canonical, title);
+  assert.equal(resourceOpenHref(canonical), url);
+  assert.ok(isHostedOfficialExamCopy({ ...staticItem, id: 123 }), "unapproved dynamic copies remain hidden");
+  assert.ok(isHostedOfficialExamCopy({ ...staticItem, file_url: "/resources/pearson/other-paper.pdf", file_url_override: undefined }), "other hosted papers remain hidden");
+  const data = fs.readFileSync(new URL(".."+"/public"+url, import.meta.url));
+  assert.equal(data.subarray(0, 5).toString(), "%PDF-");
+  assert.equal(createHash("sha1").update("blob " + data.length).update(Buffer.from([0])).update(data).digest("hex"), expectedGitHash);
+}
+assert.equal(NCFE_TLEVEL_RESOURCES.filter(isApprovedPearsonSpecimen).length, 6);
 console.log(`t-level resources catalogue tests passed (${NCFE_TLEVEL_RESOURCES.length} items)`);
