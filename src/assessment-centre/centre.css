@@ -523,3 +523,10 @@ h1 .acc-badge { font-size:13px; margin-left:6px; letter-spacing:0 }
 .acc-how-video summary { display:list-item; color:var(--acc-green); font-weight:700; padding:12px 14px; cursor:pointer }
 .acc-how-video video { display:block; width:100%; max-width:100%; aspect-ratio:16/9; background:#0a3339; border-radius:0 0 11px 11px }
 .assess.acc label.acc-check input[type=radio] { display:inline-block; width:18px; height:18px; padding:0; margin:0; accent-color:var(--acc-green) }
+
+/* Give the narrated walkthrough its own visible, touch-friendly entry point. */
+.acc-guide-buttons { display:flex; align-items:center; flex-wrap:wrap; gap:8px; max-width:100%; min-width:0 }
+.assess.acc .acc-watch-trigger { color:#fff; background:var(--acc-green); border-color:var(--acc-green) }
+.assess.acc .acc-watch-trigger:hover { filter:brightness(.94) }
+.assess.acc .acc-how-video .acc-guide-video-link { display:block; padding:9px 14px; font-size:14px; font-weight:650; color:var(--acc-green); text-align:center; text-decoration:underline }
+@media(max-width:400px) { .acc-guide-buttons { gap:6px } .assess.acc .acc-guide-buttons button { padding:9px 11px; font-size:14px } }
