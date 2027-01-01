@@ -490,3 +490,20 @@ h1 .acc-badge { font-size:13px; margin-left:6px; letter-spacing:0 }
   .acc-report .acc-export-buttons button{justify-content:center;padding-inline:5px;font-size:12px;white-space:nowrap}
   .acc-report .acc-export-buttons .acc-small{grid-column:1/-1}
 }
+
+/* On-demand guidance: no additional instructions in the normal page layout. */
+.acc-how-hero { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap }
+.acc-how-hero h2 { margin:0 }
+.assess.acc .acc-how-trigger { color:var(--acc-green); background:#fff; border:1px solid #a6d2c9; min-height:44px; padding:9px 14px; white-space:nowrap }
+.acc-how-dialog { box-sizing:border-box; width:min(640px,calc(100% - 24px)); max-height:calc(100dvh - 24px); overflow:auto; margin:auto; padding:22px; background:white; color:var(--acc-ink); border:1px solid var(--acc-line); border-radius:16px; box-shadow:0 18px 60px #0b2b3340; overscroll-behavior:contain }
+.acc-how-dialog::backdrop { background:#0b2b3399 }
+.acc-how-heading { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:16px }
+.assess.acc .acc-how-dialog h2 { color:var(--acc-ink); margin:0; font-size:clamp(20px,4vw,24px) }
+.acc-how-heading button { flex:none; min-height:44px }
+.acc-how-section h3 { margin:12px 0; color:var(--acc-green); font-size:17px }
+.acc-how-section ol { list-style:none; counter-reset:how-step; margin:0 0 18px; padding:0 }
+.acc-how-section li { counter-increment:how-step; display:grid; grid-template-columns:30px minmax(0,1fr); gap:10px; margin:0 0 14px; line-height:1.45 }
+.acc-how-section li::before { content:counter(how-step); background:var(--acc-soft); color:var(--acc-green); font-weight:750; width:30px; height:30px; display:grid; place-items:center; border-radius:50% }
+.assess.acc .acc-how-section p { margin:3px 0 0; color:var(--acc-muted); font-size:15px; max-width:none }
+.assess.acc .acc-how-done { min-height:44px; width:100%; margin:0 }
+@media(max-width:480px) { .acc-how-dialog { padding:16px } .acc-how-hero { align-items:flex-start } }

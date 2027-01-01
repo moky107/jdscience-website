@@ -2,6 +2,7 @@ import {markLearnerBatch} from './bulkMarking.js';
 import React,{useEffect,useRef,useState} from 'react';
 import {ArrowLeft,ArrowRight,ClipboardCheck,FileText,Plus,RefreshCw,Trash2,Upload} from 'lucide-react';
 import MarkitUsage from './MarkitUsage.jsx';
+import HowItWorks from './HowItWorks.jsx';
 import MarkitScriptIntake from './MarkitScriptIntake.jsx';
 import {appendScriptFiles} from './markitCapture.js';
 import {mergeCandidateReference,needsCandidateName} from './candidateIdentity.js';
@@ -202,6 +203,7 @@ export default function Markit(){
     <TopBar><Link to="/assessment-centre">My Assessments</Link></TopBar>
     <Link to="/assessment-centre" className="acc-back"><ArrowLeft size={16}/>My Assessments</Link>
     <div className="acc-head"><h1>Markit</h1><div className="acc-actions">
+      <HowItWorks markit/>
       {!creating&&<button type="button" className="primary acc-big" onClick={begin} disabled={!canCreate}><Plus size={18}/>Add scripts</button>}
       <MarkitUsage entitlement={entitlement}/></div>
     </div>
