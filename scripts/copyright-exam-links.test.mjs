@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { hasAwardingBodyUrl } from "../src/resourceNormalize.js";
+import { hasAwardingBodyUrl, isApprovedPearsonSpecimen } from "../src/resourceNormalize.js";
 import { AQA_ALEVEL_CHEMISTRY_RESOURCES } from "../src/aqaAlevelChemistryResources.js";
 import { AQA_GCSE_MATHS_RESOURCES } from "../src/aqaGcseMathsResources.js";
 import { AQA_SCIENCE_RESOURCES } from "../src/aqaScienceResources.js";
@@ -32,6 +32,7 @@ for (const [name, items] of catalogues) {
   assert.ok(exam.length > 0, `${name} should list exam materials`);
   for (const item of exam) {
     examItems += 1;
+    if (name === "NCFE T-Level" && isApprovedPearsonSpecimen(item)) continue;
     assert.ok(
       hasAwardingBodyUrl(item),
       `${name}: ${item.title} (${item.series_label}) must link to the awarding body, not a local copy`,
@@ -60,5 +61,7 @@ assert.equal(
   0,
   "BTEC catalogue must not invent local Pearson copies",
 );
+
+assert.equal(NCFE_TLEVEL_RESOURCES.filter(isApprovedPearsonSpecimen).length, 6, "only six authorised Pearson specimen files");
 
 console.log(`copyright exam-link tests passed (${examItems} past questions, mark schemes and examiner reports)`);
