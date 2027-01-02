@@ -77,15 +77,15 @@ test('assignment upload, teacher-only feedback and individual release',async ctx
       assert.ok(!options.body.includes('Synthetic learner'));
       assert.ok(input.at(-1).file_data.endsWith(work.toString('base64')));
       assert.match(input[0].text,/describing and explaining/);
-      const paragraphs=['For P1 your 3 ml and 8 ml results show the rise clearly.','For M1 explain how temperature changes the active site.'];
-      return {ok:true,json:async()=>({status:'completed',output:[{content:[{type:'output_text',text:JSON.stringify({paragraphs})}]}]})};
+      const report={readable:true,criteria:[{code:'P1',requirement:'Describe a pattern using two measurements',status:'Achieved',reason:'You have used 3 ml and 8 ml to describe the rise clearly.',location:'Page 1: At 20 C the enzyme produced 3 ml',annotation:'P1 achieved: two measurements show the pattern.',nextStep:'Refer to the published criterion.'},{code:'M1',requirement:'Explain the fall in activity above the optimum',status:'Partially achieved',reason:'You have described the fall but not its physiological cause.',location:'Page 1: The rate rose to 37 C, then fell.',annotation:'M1: description rather than explanation.',nextStep:'Review the published criterion independently.'}],summary:'You have described the changing rate accurately, but have not explained its cause.',grade:'No overall grade specified',gradeBasis:'Not supplied'};
+      return {ok:true,json:async()=>({status:'completed',output:[{content:[{type:'output_text',text:JSON.stringify(report)}]}]})};
     });
   }
   const draft=await post('suggest-marks',req);
   assert.equal(draft.status,200,JSON.stringify(draft.body));
   const feedback=draft.body.feedback_draft;
   assert.match(feedback,/P1/i);assert.match(feedback,/M1/i);
-  assert.ok(feedback.split('\n\n').length<=2);
+  assert.match(feedback,/P1[^\n]*\nStatus: Achieved/);assert.match(feedback,/M1[^\n]*\nStatus: Partially achieved/);assert.match(feedback,/Criterion summary/);assert.match(feedback,/Evidence: Page 1/);assert.match(feedback,/Annotation:/);assert.match(feedback,/Overall qualification outcome \(assessor review\)/);
   if(live)ctx.diagnostic(feedback);
   assert.equal((await sit()).feedback,null);
   assert.equal((await sit()).result,null);
