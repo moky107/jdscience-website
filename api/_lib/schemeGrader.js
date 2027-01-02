@@ -211,8 +211,9 @@ Write an individual, concise overall summary directly to the learner based on th
   }
   const unresolved=rows.some(r=>r.status==='Review required');
   const summary=clean(report.summary,3000);
+  const ordered=[...rows.filter(r=>r.status==='Review required'),...rows.filter(r=>r.status!=='Review required')];
   // Status summaries are built from the validated criterion rows, not free-form AI calculations.
-  const draft=[summary,...rows.map(r=>[
+  const draft=[summary,...ordered.map(r=>[
     r.code+' — '+r.requirement,
     'Status: '+r.status,
     r.reason,
