@@ -339,6 +339,10 @@ export function detectPaperParts(pages,schemePages=[]){
       expected_answer:'',tolerance:0,area:{source_pages:[start,Math.min(pages.length,end)]}});
   }
   if(schemePages.length){
+    // An independently printed scheme total that contradicts the paper is
+    // a real disagreement, not merely an unfamiliar mark-table layout.
+    for(const [n,total] of scheme.roots)if(printedTotals.has(n)&&printedTotals.get(n)!==total)
+      issues.push('Paper and mark scheme disagree on total marks for question '+n+'.');
     if(!scheme.verified)issues.push('Could not reliably reconcile the uploaded mark scheme. Review question labels and marks.');
     if(scheme.verified)for(const r of scheme.rows)if(!seen.has(r.label))issues.push('Paper part '+r.label+' is missing from the detected questions.');
     if(scheme.verified&&rows.some(r=>!expected.has(r.question_number)))issues.push('One or more paper parts are not present in the mark scheme.');
