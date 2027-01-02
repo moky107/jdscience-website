@@ -15,7 +15,7 @@ import { Link, Notice, TopBar, useCentre } from './AssessmentCentre.jsx';
 import { call, formatDateTime, formatTime, learnerToken, savedLearnerToken, legacyLearnerToken, rememberLearner, forgetLearner } from './api.js';
 import { normaliseCode, typeLabel } from './marking.js';
 import { ReturnCredentials } from './LearnerReturn.jsx';
-import { parseResultsCode, learnerPasswordError, isResultGrant } from './learnerAccess.js';
+import { parseResultsCode, LEARNER_PASSWORD_MIN, learnerStartError, isResultGrant } from './learnerAccess.js';
 
 const fmt = n => (n == null ? '–' : Number.isInteger(Number(n)) ? String(n) : Number(n).toFixed(1));
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -48,7 +48,7 @@ export function Join({ initialCode }) {
   const [code, setCode] = useState(normaliseCode(initialCode));
   const [info, setInfo] = useState(null);
   const [surname,setSurname]=useState(''),[givenName,setGivenName]=useState(''),[identifier,setIdentifier]=useState('');
-  const [password,setPassword]=useState(''),[passwordConfirmation,setPasswordConfirmation]=useState('');
+  const [password,setPassword]=useState(''),[passwordConfirmation,setPasswordConfirmation]=useState(''),[showPassword,setShowPassword]=useState(false);
   const [agreed, setAgreed] = useState(false),[strictAck,setStrictAck]=useState(false);
   const [remember,setRemember]=useState(false);
   const [busy, setBusy] = useState(false);
@@ -70,10 +70,8 @@ export function Join({ initialCode }) {
 
   async function start(e) {
     e.preventDefault();
-    if (!agreed) { setError('Please tick the box to confirm that you accept the assessment terms.'); return; }
-    if(info.assessment.strict_exam_mode&&!strictAck){setError('Read and acknowledge the red strict exam warning first.');return;}
-    const problem=learnerPasswordError(password,surname);if(problem){setError(problem);return;}
-    if(passwordConfirmation!==password){setError('The passwords do not match. Try again.');return;}
+    if(busy||!open)return;
+    if(startProblem){document.getElementById('acc-start-problem')?.focus();return;}
     setBusy(true); setError('');
     try {
       const out = await call('join', { method: 'POST', body: {code:info.code,surname:surname.trim(),given_name:givenName.trim(),...(info.assessment.audience_mode==='identifiers'?{identifier:identifier.trim()}:{}),agreed:true,strict_ack:strictAck,password} });
@@ -82,12 +80,13 @@ export function Join({ initialCode }) {
     } catch (err) {
       setError(err.message);
       setBusy(false);
-      if (err.status === 403) find(info.code);
+      // Keep the server's explanation visible, including a closed assessment.
     }
   }
 
   const a = info?.assessment;
   const open = info?.availability === 'open';
+  const startProblem=learnerStartError({surname,givenName,identifier,audienceMode:a?.audience_mode,password,passwordConfirmation,agreed,strictExam:a?.strict_exam_mode,strictAck});
   async function checkReturn(e){
     e?.preventDefault();
     const name=returnName.trim(),secret=returnCode;
@@ -145,14 +144,15 @@ export function Join({ initialCode }) {
             </>}
             <Notice tone="error">{returnError}</Notice>
           </form>
-          {open&&<form onSubmit={start}>
+          {open&&<form noValidate onSubmit={start} onChangeCapture={()=>{if(error)setError('');}}>
             <h2>New assessment attempt</h2>
             <label>Surname<input required maxLength={100} autoComplete="family-name" value={surname} onChange={e=>setSurname(e.target.value)}/></label>
             <label>First name {a.audience_mode==='names'?'':'(optional)'}<input required={a.audience_mode==='names'} maxLength={100} autoComplete="given-name" value={givenName} onChange={e=>setGivenName(e.target.value)}/></label>
             {a.audience_mode==='identifiers'&&<label>Student ID / identifier<input required maxLength={120} value={identifier} autoComplete="off" onChange={e=>setIdentifier(e.target.value)}/></label>}
-            <label>Choose a private password<input required minLength={12} maxLength={128} type="password" autoComplete="new-password" spellCheck="false" value={password} onChange={e=>setPassword(e.target.value)}/></label>
-            <p className="acc-muted acc-small">At least 12 characters. Try three random words. Keep this password private and remember it for your results.</p>
-            <label>Confirm password<input required minLength={12} maxLength={128} type="password" autoComplete="new-password" spellCheck="false" value={passwordConfirmation} onChange={e=>setPasswordConfirmation(e.target.value)}/></label>
+            <label>Choose a private password<input required minLength={LEARNER_PASSWORD_MIN} maxLength={128} type={showPassword?'text':'password'} autoComplete="new-password" spellCheck="false" value={password} onChange={e=>setPassword(e.target.value)}/></label>
+            <p className="acc-muted acc-small">At least {LEARNER_PASSWORD_MIN} characters. Ordinary words are fine; no uppercase letters, numbers or symbols are required. Keep it private for your results.</p>
+            <label>Confirm password<input required minLength={LEARNER_PASSWORD_MIN} maxLength={128} type={showPassword?'text':'password'} autoComplete="new-password" spellCheck="false" value={passwordConfirmation} onChange={e=>setPasswordConfirmation(e.target.value)}/></label>
+            <label className="acc-check"><input type="checkbox" checked={showPassword} onChange={e=>setShowPassword(e.target.checked)}/> Show passwords</label>
             <p>Use this surname and password with your original assessment code to check your results.</p>
             {a.strict_exam_mode ? <div className="acc-strict-warning" role="alert"><b>STRICT EXAM WARNING</b><p>Do not leave this assessment, switch tabs or browsers, paste answers, or search Google, ChatGPT or other websites. If the system detects that you leave the assessment or exit full screen, your attempt will be locked. Your saved answers are retained for examiner review. Only the examiner can authorise you to resume.</p><label className="acc-check"><input type="checkbox" checked={strictAck} onChange={e=>setStrictAck(e.target.checked)}/>I have read and understand the strict exam warning.</label></div> : a.type==='exam' ? <div className="acc-strict-warning" role="alert"><b>EXAM WARNING</b><p>Complete this exam independently. Do not use Google, AI or other websites unless your examiner permits them.{a.exam_mode?' Leaving the assessment tab is recorded. Pasting and dragging answers are restricted.':''}</p></div> : a.exam_mode && <Notice>Supervised assessment. Paste and drop are disabled. Leaving the tab is recorded.</Notice>}
             <div className="acc-terms">
@@ -162,7 +162,8 @@ export function Join({ initialCode }) {
               <label className="acc-check"><input type="checkbox" checked={remember} onChange={e=>setRemember(e.target.checked)}/> Remember active assessment access on this personal device (leave unticked on shared computers)</label>
             </div>
             <Notice tone="error">{error}</Notice>
-            <button type="submit" className="primary acc-big" disabled={busy||!surname.trim()||(a.audience_mode==='names'&&!givenName.trim())||(a.audience_mode==='identifiers'&&!identifier.trim())||!agreed||(a.strict_exam_mode&&!strictAck)||password.length<12||password!==passwordConfirmation}>{busy ? 'Starting…' : <>Start <ArrowRight size={18} /></>}</button>
+            {startProblem&&<div id="acc-start-problem" className="acc-notice acc-error" role="status" aria-live="polite" tabIndex={-1}>{startProblem}</div>}
+            <button type="submit" className="primary acc-big" disabled={busy} aria-describedby={startProblem?'acc-start-problem':undefined}>{busy ? 'Starting…' : <>Start assessment <ArrowRight size={18} /></>}</button>
           </form>}
           <div className="acc-actions"><button type="button" onClick={() => { setInfo(null); setError('');resetReturn(); }}>Use a different code</button></div>
         </div>

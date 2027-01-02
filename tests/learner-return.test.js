@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {PDFDocument} from 'pdf-lib';
-import {parseResultsCode,privateResultsCode,privateResultsLink,learnerStorage,learnerPasswordError} from '../src/assessment-centre/learnerAccess.js';
+import {parseResultsCode,privateResultsCode,privateResultsLink,learnerStorage,learnerPasswordError,learnerStartError} from '../src/assessment-centre/learnerAccess.js';
 import {pack,unpack} from '../src/assessment-centre/response.js';
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'jd-learner-return-'));
 process.env.ASSESSMENT_CENTRE_STORE='local';
@@ -251,8 +251,8 @@ test('one class code, surname and chosen password recover the learner only after
   const created=await post('create',{...template,title:'Surname login'},owner);
   const {id,access_code}=created.body.assessment;
   const foreign=(await post('create',{...template,title:'Different assessment'},owner)).body.assessment.access_code;
-  const surname='Patel',p1='Cloud mint Bicycle',p2='River Tulip Meadow';
-  for(const weak of ['123456789012','password1234','Patel12345678','abcabcabcabc']){
+  const surname='Patel',p1='cloudmint',p2='River Tulip Meadow';
+  for(const weak of ['cloud','12345678','password','Patel123','abcabcabcabc']){
     assert.ok(learnerPasswordError(weak,surname));
     assert.equal((await post('join',{code:access_code,surname,password:weak,agreed:true})).status,400);
   }
@@ -435,4 +435,20 @@ test('supervised exam records blocked paste attempts without modifying typed ans
     const r=(await call('results',{token:teacher,query:{id}})).body.submissions[0];
     assert.equal(r.paste_attempts||0,strict?3:0);
   }
+});
+
+
+test('candidate start validation explains each blocker and allows a memorable eight-character word',()=>{
+  const valid={surname:'Taylor',password:'bluepond',passwordConfirmation:'bluepond',agreed:true};
+  assert.equal(learnerPasswordError(valid.password,valid.surname),'');
+  assert.match(learnerStartError({...valid,surname:''}),/surname/i);
+  assert.match(learnerStartError({...valid,audienceMode:'names'}),/first name/i);
+  assert.match(learnerStartError({...valid,audienceMode:'identifiers'}),/student ID/i);
+  assert.match(learnerStartError({...valid,password:'pond',passwordConfirmation:'pond'}),/at least 8/i);
+  assert.match(learnerStartError({...valid,password:'password',passwordConfirmation:'password'}),/harder to guess/i);
+  assert.match(learnerStartError({...valid,passwordConfirmation:'different'}),/do not match/i);
+  assert.match(learnerStartError({...valid,strictExam:true}),/strict exam warning/i);
+  assert.match(learnerStartError({...valid,agreed:false}),/accept the assessment terms/i);
+  assert.equal(learnerStartError(valid),'');
+  assert.equal(learnerStartError({...valid,strictExam:true,strictAck:true,audienceMode:'identifiers',identifier:'A1'}),'');
 });
