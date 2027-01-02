@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {develop} from '../api/_lib/schemeGrader.js';
-import {assignmentAnnotationRows} from '../src/assessment-centre/annotatedWork.js';
+import {PDFDocument,PDFName} from 'pdf-lib';
+import {zipSync,strToU8} from 'fflate';
+import {assignmentAnnotationRows,createAssignmentAnnotatedPdf} from '../src/assessment-centre/annotatedWork.js';
 
 const file={name:'synthetic.pdf',bytes:Buffer.from('%PDF-synthetic')};
 const row=(code,requirement,status,location)=>({
@@ -42,6 +44,7 @@ test('Review-required criteria appear before confirmed suggestions; no unsupport
 });
 test('Formative mode is explicit; incomplete and contradictory feedback is rejected',async()=>{
   await assert.rejects(()=>generate(report([row('P1','Describe','Achieved','Not evidenced')])),/supporting evidence/);
+  await assert.rejects(()=>generate(report([row('P1','Describe','Achieved','Location needs review')])),/supporting evidence/);
   await assert.rejects(()=>generate(report([row('1.1','Describe','Achieved','Page 1'),row('1.1','Describe','Achieved','Page 2')])),/duplicated/);
   await assert.rejects(()=>generate(report([],{readable:false})),/insufficient evidence/);
   const result=await generate(report([row('AC 1.2','Compare','Partially achieved','Section: Methods')]),{stage:'formative'});
@@ -54,4 +57,31 @@ test('Annotation anchors retain criteria and never place unrecognised/out-of-ran
   assert.equal(rows.find(r=>r.criterion.startsWith('AC 1.1')).page,2);
   assert.equal(rows.find(r=>r.criterion.startsWith('AC 1.2')).page,null);
   assert.equal(rows.find(r=>r.criterion.startsWith('AC 1.3')).page,null);
+});
+
+test('PDF annotation copy adds a text note margin to the correctly linked page, never changes source bytes',async()=>{
+  const source=await PDFDocument.create();source.addPage([400,600]);source.addPage([400,600]);
+  const original=await source.save();
+  const result=await generate(report([row('P1','Describe','Achieved','Page 2: synthetic evidence')]));
+  const annotated=await createAssignmentAnnotatedPdf({originalBytes:original,report:result,renderNoteBytes:async()=>{
+    const note=await PDFDocument.create();note.addPage([400,600]);return note.save();
+  }});
+  const output=await PDFDocument.load(annotated);
+  assert.equal(output.getPageCount(),3);
+  assert.equal(output.getPage(0).getWidth(),400);
+  assert.equal(output.getPage(1).getWidth(),436);
+  const annotations=output.getPage(1).node.Annots();
+  assert.ok(annotations&&annotations.size()===1);
+  assert.equal(output.context.lookup(annotations.get(0)).get(PDFName.of('Subtype')).toString(),'/Text');
+  assert.equal((await PDFDocument.load(original)).getPage(1).getWidth(),400);
+});
+
+test('Qualification grade proposal needs an exact grading rule in supplied rubric, not model text alone',async()=>{
+  const rule='Merit requires all Pass and Merit criteria to be achieved.';
+  const criteria={name:'rubric.docx',bytes:Buffer.from(zipSync({'word/document.xml':strToU8('<w:document><w:body><w:p><w:r><w:t>'+rule+'</w:t></w:r></w:p></w:body></w:document>')}))};
+  const rows=[row('P1','Describe','Achieved','Page 1'),row('M1','Explain','Achieved','Page 1')];
+  const supported=await generate(report(rows,{grade:'Merit',gradeBasis:rule}),{criteria,brief:null});
+  assert.match(supported,/Merit — verified supplied grading rule/);
+  const unsupported=await generate(report(rows,{grade:'Distinction',gradeBasis:'Distinction requires more than half of all criteria.'}),{criteria,brief:null});
+  assert.match(unsupported,/Overall qualification outcome \(assessor review\): Teacher review required/);
 });
