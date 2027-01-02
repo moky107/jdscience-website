@@ -123,7 +123,11 @@ export function sourceRangeFor(question,hints={}){
 // Bare page numbers, answer lines, figure scales and numerical data must never
 // become question IDs. Where available the mark scheme is a separate cross-check,
 // not a source of learner-visible answers.
-const paperLine = s => String(s||'').normalize('NFC').trim().replace(/\s+/g,' ');
+// The PDF text layer can place the vertical page-margin warning on the same
+// baseline as a real question label, printed mark or group total.
+const paperLine = s => String(s||'').normalize('NFC')
+  .replace(/DO\s+NOT\s+WRITE\s+IN\s+THIS\s+AREA/gi,' ')
+  .trim().replace(/\s+/g,' ');
 const LABEL_TOKEN = /^[*\s]*\(\s*([a-z]{1,5})\s*\)/i;
 const TOTAL_ROOT = /^\(?\s*total\s+(?:for\s+)?question\s*(\d{1,3})\s*(?:=|:)\s*(\d{1,3})\s*marks?\s*\)?$/i;
 const TOTAL_PAPER = /\b(?:total\s+marks?\s+for\s+(?:this\s+|the\s+)?paper\s*(?:is|=|:)\s*(\d{1,4})|total\s+for\s+(?:this\s+|the\s+)?paper\s*(?:is|=|:)\s*(\d{1,4})|total\s+marks?\s*[:=]\s*(\d{1,4}))\b/i;
@@ -139,38 +143,75 @@ function totalInPages(pages){
   }
   return {total:totals.size===1?[...totals][0]:null,conflict:totals.size>1};
 }
-function explicitSchemeRows(pages){
+function explicitSchemeRows(pages,paperTotals=new Map(),declaredTotal=null){
   const rows=[], duplicates=new Set(), roots=new Map();
-  for(const page of pages)for(const original of String(page).split(/\r?\n/)){
-    const line=paperLine(original), rootTotal=line.match(TOTAL_ROOT);
-    if(rootTotal){roots.set(rootTotal[1],Number(rootTotal[2]));continue;}
-    // Scheme question rows carry an explicit number and normally a parenthesised part,
-    // with the maximum in the last marks-column cell (not a criterion's earlier mark).
-    const m=line.match(/^(\d{1,3}(?:\.\d{1,2})?)\s*\*?\s*((?:\(\s*[a-z]{1,5}\s*\)\s*){1,2})(.*)$/i);
-    if(!m)continue;
-    const max=m[3].match(/\((\d{1,3})\)\s*(?:exp|comp|grad|cler|recall)?\s*$/i) || m[3].match(/\[(\d{1,3})(?:\s*marks?)?\]\s*$/i);
-    if(!max)continue;
-    const label=labelKey(m[1]+m[2]), points=Number(max[1]);
-    if(points<1||points>100)continue;
-    if(rows.some(r=>r.label===label)){duplicates.add(label);continue;}
-    rows.push({label,points,root:m[1]});
+  const scoreAtEnd=text=>text.match(/\((\d{1,3})\)\s*(?:exp|comp|grad|cler|recall)?\s*$/i) ||
+    text.match(/\[(\d{1,3})(?:\s*marks?)?\]\s*$/i);
+  for(const page of pages){
+    const lines=String(page).split(/\r?\n/).map(paperLine).filter(Boolean);
+    for(const [i,line] of lines.entries()){
+      const rootTotal=line.match(TOTAL_ROOT);
+      if(rootTotal){
+        if(roots.has(rootTotal[1])&&roots.get(rootTotal[1])!==Number(rootTotal[2]))duplicates.add(rootTotal[1]);
+        roots.set(rootTotal[1],Number(rootTotal[2]));continue;
+      }
+      // Exam board tables can print the star before the root or part, or
+      // use a compact starred label such as 9c*. Do not treat numeric units
+      // and arbitrary decimals in answer-text as question rows.
+      const m=line.match(/^\*?\s*(\d{1,3}(?:\.\d{1,2})?)\s*\*?\s*((?:\(\s*[a-z]{1,5}\s*\)\s*){1,2})\*?\s*(.*)$/i);
+      const compact=!m&&line.match(/^\*?\s*(\d{1,3})([a-z])\s*\*\s*(.*)$/i);
+      if(!m&&!compact)continue;
+      const root=m?m[1]:compact[1], label=labelKey(root+(m?m[2]:'('+compact[2]+')'));
+      const text=(m?m[3]:compact[3]).trim();
+      if(paperTotals.size&&!paperTotals.has(root))continue;
+      let max=scoreAtEnd(text);
+      // A narrow marks column may wrap onto the next baseline. Accept an
+      // explicit standalone score, or the first content line of a row
+      // whose label was on its own line. Verify its group sum below.
+      if(!max&&lines[i+1]){
+        const next=lines[i+1];
+        if(/^\(\d{1,3}\)$/.test(next)||(!text&&!/^\*?\s*\d{1,3}\s*\*?\s*\(/.test(next)))max=scoreAtEnd(next);
+      }
+      if(!max)continue;
+      const points=Number(max[1]);
+      if(points<1||points>100)continue;
+      if(rows.some(r=>r.label===label)){duplicates.add(label);continue;}
+      rows.push({label,points,root});
+    }
   }
   let verified=rows.length>0&&!duplicates.size;
-  for(const [n,total] of roots)if(rows.filter(r=>r.root===n).reduce((a,r)=>a+r.points,0)!==total)verified=false;
+  // Printed totals independently check the scheme; an incomplete scheme
+  // cannot drive the paper parser or supply missing marks.
+  const totals=roots.size?roots:paperTotals;
+  if(!totals.size&&declaredTotal==null)verified=false;
+  for(const [n,total] of totals)if(rows.filter(r=>r.root===n).reduce((a,r)=>a+r.points,0)!==total)verified=false;
+  for(const [n,total] of paperTotals)if(roots.has(n)&&roots.get(n)!==total)verified=false;
+  if(paperTotals.size&&rows.some(r=>!paperTotals.has(r.root)))verified=false;
+  if(declaredTotal!=null&&rows.reduce((a,r)=>a+r.points,0)!==declaredTotal)verified=false;
+  const rootOrder=rows.map(r=>Number(r.root));
+  if(rootOrder.some((n,i)=>i>0&&n<rootOrder[i-1]))verified=false;
   return {rows,verified,duplicates,roots};
 }
 
 export function detectPaperParts(pages,schemePages=[]){
   pages=(Array.isArray(pages)?pages:[pages]).map(String);
   schemePages=(Array.isArray(schemePages)?schemePages:schemePages?[schemePages]:[]).map(String).filter(Boolean);
-  const aqa=detectAqaPaperParts(pages,schemePages);
-  if(aqa)return aqa;
-  const scheme=explicitSchemeRows(schemePages);
-  const expected=new Map(scheme.rows.map(r=>[r.label,r.points]));
-  const expectedRoots=[...new Set(scheme.rows.map(r=>r.root))];
   const {total:declaredTotal,conflict}=totalInPages(pages);
+  const printedTotals=new Map();
+  for(const raw of pages.flatMap(p=>String(p).split(/\r?\n/))){
+    const rt=paperLine(raw).match(TOTAL_ROOT);
+    if(rt)printedTotals.set(rt[1],Number(rt[2]));
+  }
+  // Recognisable parenthesised question totals are independent evidence of
+  // this layout. Graph tick text in a specimen paper can accidentally look
+  // like AQA boxed decimal labels; never let that override printed totals.
+  const aqa=printedTotals.size>=2?null:detectAqaPaperParts(pages,schemePages);
+  if(aqa)return aqa;
+  const scheme=explicitSchemeRows(schemePages,printedTotals,declaredTotal);
+  const expected=new Map(scheme.verified?scheme.rows.map(r=>[r.label,r.points]):[]);
+  const expectedRoots=scheme.verified?[...new Set(scheme.rows.map(r=>r.root))]:[];
   const groupTotals=new Map(), nodes=[];
-  const hasPrintedGroupTotals=pages.some(p=>String(p).split(/\r?\n/).some(l=>TOTAL_ROOT.test(paperLine(l))));
+  const hasPrintedGroupTotals=printedTotals.size>0;
   let root='',letter='',current=null,rootClosed=false,seenQuestion=false,finished=false;
   const issues=[];
   const leafSeen=new Set();
@@ -182,7 +223,7 @@ export function detectPaperParts(pages,schemePages=[]){
   function finishedRoot(){
     if(!root)return true;
     if(rootClosed)return true;
-    const parts=scheme.rows.filter(r=>r.root===root);
+    const parts=scheme.verified?scheme.rows.filter(r=>r.root===root):[];
     return parts.length>0&&parts.every(r=>leafSeen.has(r.label));
   }
   for(const [index,rawPage] of pages.entries()){
@@ -231,7 +272,7 @@ export function detectPaperParts(pages,schemePages=[]){
         // roman-letter transitions, e.g. (i) as a subpart versus the ninth letter.
         const asLetter=root+'('+token+')',asRoman=root+letter+'('+token+')';
         const romanCandidate=roman.test(token)&&letter&&!(letter==='(h)'&&token==='i');
-        if(romanCandidate&&(!expected.has(asLetter)||expected.has(asRoman)||scheme.rows.some(r=>r.label.startsWith(asRoman+'(')))){
+        if(romanCandidate&&(!expected.has(asLetter)||expected.has(asRoman)||(scheme.verified&&scheme.rows.some(r=>r.label.startsWith(asRoman+'('))))){
           label=asRoman;
         }else if(token.length===1){
           letter='('+token+')';label=asLetter;
@@ -299,7 +340,7 @@ export function detectPaperParts(pages,schemePages=[]){
   }
   if(schemePages.length){
     if(!scheme.verified)issues.push('Could not reliably reconcile the uploaded mark scheme. Review question labels and marks.');
-    for(const r of scheme.rows)if(!seen.has(r.label))issues.push('Paper part '+r.label+' is missing from the detected questions.');
+    if(scheme.verified)for(const r of scheme.rows)if(!seen.has(r.label))issues.push('Paper part '+r.label+' is missing from the detected questions.');
     if(scheme.verified&&rows.some(r=>!expected.has(r.question_number)))issues.push('One or more paper parts are not present in the mark scheme.');
   }
   if(conflict)issues.push('Conflicting printed paper totals.');
