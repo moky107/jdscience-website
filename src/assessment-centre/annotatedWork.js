@@ -1,4 +1,4 @@
-import { PDFDocument, PageSizes } from 'pdf-lib';
+import { PDFDocument, PageSizes, PDFName, PDFHexString, StandardFonts, rgb } from 'pdf-lib';
 import { aiMarkDetails,questionGuidance,conciseQuestionFeedback } from './marking.js';
 import { answerResult, resultSnapshot, resultsFilename } from './resultsPdf.js';
 
@@ -193,4 +193,85 @@ export async function downloadAnnotatedWork({originalBytes,kind,data,submission}
   anchor.download=resultsFilename(data,submission).replace(/_results\.pdf$/i,'_annotated_work.pdf');
   document.body.appendChild(anchor);anchor.click();anchor.remove();
   setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+
+/** Unit assignment annotations are copied from the editable criterion report.
+ * Page numbers are model/assessor-reported anchors, not verified coordinates.
+ * The original PDF stays exactly as submitted; adjacent red notes never cover it.
+ */
+export function assignmentAnnotationRows(report,sourcePages=0){
+  const rows=[];
+  for(const block of String(report||'').split(/\n\s*\n/)){
+    const lines=block.split('\n');
+    const status=lines.find(l=>l.startsWith('Status: '));
+    const evidence=lines.find(l=>l.startsWith('Evidence: '))?.slice(10).trim();
+    const annotation=lines.find(l=>l.startsWith('Annotation: '))?.slice(12).trim();
+    if(!status||!evidence||!annotation)continue;
+    const match=/^Page (\d+)\b(?!\s*[-–]\s*\d)/i.exec(evidence);
+    const page=match?Number(match[1]):null;
+    rows.push({criterion:lines[0],status:status.slice(8),evidence,annotation,page:page>=1&&page<=sourcePages?page:null});
+  }
+  return rows;
+}
+
+async function addAssignmentPageNote(output,page,rows){
+  // Add a new margin on unrotated pages with ordinary equal media/crop boxes.
+  // Never place a note over source content, or imply a handwriting position.
+  const media=page.getMediaBox(),crop=page.getCropBox();
+  if(page.getRotation().angle!==0||['x','y','width','height'].some(k=>Math.abs(media[k]-crop[k])>0.1))return;
+  const margin=36;
+  page.setMediaBox(media.x,media.y,media.width+margin,media.height);
+  page.setCropBox(crop.x,crop.y,crop.width+margin,crop.height);
+  const x=media.x+media.width+7,y=media.y+media.height-28;
+  const font=await output.embedFont(StandardFonts.Helvetica);
+  page.drawText('Note',{x:x-2,y:y-12,font,size:8,color:rgb(.65,.05,.1)});
+  const note=output.context.obj({
+    Type:PDFName.of('Annot'),Subtype:PDFName.of('Text'),Rect:[x,y,x+22,y+22],
+    Contents:PDFHexString.fromText('Reported page – check the evidence location.\n'+rows.map(row=>[row.criterion,row.status,row.annotation,'Evidence: '+row.evidence].join('\n')).join('\n\n')),
+    T:PDFHexString.fromText('JD Science'),Name:PDFName.of('Comment'),C:[.65,.05,.1],F:4
+  });
+  page.node.addAnnot(output.context.register(note));
+}
+
+export async function createAssignmentAnnotatedPdf({originalBytes,report,title='',renderNoteBytes,draft=false}){
+  const input=originalBytes instanceof Uint8Array?originalBytes:new Uint8Array(originalBytes);
+  const out=await PDFDocument.create(),sourcePages=await appendOriginal(out,input,'pdf');
+  const rows=assignmentAnnotationRows(report,sourcePages);
+  if(!rows.length)throw Error('No criterion annotations found in this feedback report.');
+  const groups=new Map(),unanchored=[];
+  for(const row of rows){
+    if(row.page==null){unanchored.push(row);continue;}
+    if(!groups.has(row.page))groups.set(row.page,[]);
+    groups.get(row.page).push(row);
+  }
+  const document=(group,page)=>({
+    pageSize:'A4',pageMargins:[40,45,40,45],defaultStyle:{font:'Results',fontSize:11,color:'#9f202c',lineHeight:1.2},
+    content:[tag(title||'Unit assignment',{fontSize:18,bold:true,color:ink}),tag(draft?'Private draft annotations – assessor review':'Released criterion annotations',{fontSize:14,bold:true}),
+      tag(page?'Notes linked to the reported source page '+page+'. Exact position is not verified.':'Notes linked to named criteria or sections; exact page is not known.',{fontSize:10,color:muted,margin:[0,5,0,12]}),
+      ...group.flatMap(row=>[tag(row.criterion,{bold:true,margin:[0,8,0,2]}),tag(row.status,{bold:true}),tag(row.evidence,{fontSize:10,color:muted}),tag(row.annotation,{italics:true,margin:[0,2,0,5]})])]
+  });
+  let offset=0;
+  async function rendered(group,page){
+    const pdf=await PDFDocument.load(await renderNoteBytes(document(group,page)));
+    return out.copyPages(pdf,pdf.getPageIndices());
+  }
+  for(const [page,group] of [...groups.entries()].sort((a,b)=>a[0]-b[0])){
+    await addAssignmentPageNote(out,out.getPage(page+offset-1),group);
+    const notes=await rendered(group,page);
+    for(const [i,note] of notes.entries())out.insertPage(page+offset+i,note);
+    offset+=notes.length;
+  }
+  if(unanchored.length)for(const page of await rendered(unanchored,null))out.addPage(page);
+  out.setTitle(text(title||'Unit assignment')+' – criterion annotations');
+  out.setAuthor('JD Science');
+  return out.save();
+}
+export async function downloadAssignmentAnnotatedWork({originalBytes,report,title,draft=false}){
+  const {default:pdfMake}=await import('pdfmake/build/pdfmake');
+  const base=window.location.origin+'/fonts/worksheet/DejaVuSans';
+  pdfMake.addFonts({Results:{normal:base+'.ttf',bold:base+'-Bold.ttf',italics:base+'.ttf',bolditalics:base+'-Bold.ttf'}});
+  const bytes=await createAssignmentAnnotatedPdf({originalBytes,report,title,draft,renderNoteBytes:doc=>pdfMake.createPdf(doc).getBuffer()});
+  const url=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));
+  const link=document.createElement('a');link.href=url;link.download='assignment_annotated_work.pdf';
+  document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }

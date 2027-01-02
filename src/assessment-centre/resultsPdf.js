@@ -95,8 +95,8 @@ export function individualResultsDocument(data,submission,{generatedAt=new Date(
     keyValue('Result status',result.status));
   if(result.assignment){
     content.push(tag('Developmental feedback',{style:'heading'}),tag('Unit assignments use qualitative feedback rather than numerical grades.',{style:'small'}));
-    if(submission.released_feedback)content.push(tag('Released learner feedback',{style:'label'}),tag(submission.released_feedback,{style:'body'}));
-    if(submission.feedback_draft&&submission.feedback_draft!==submission.released_feedback)content.push(tag('Private saved draft feedback (not released)',{style:'label'}),tag(submission.feedback_draft,{style:'body'}));
+    if(submission.released_feedback)content.push(tag('Released learner feedback',{style:'label'}),...String(submission.released_feedback).split(/\n\s*\n/).map(block=>tag(block,{style:'body'})));
+    if(submission.feedback_draft&&submission.feedback_draft!==submission.released_feedback)content.push(tag('Private saved draft feedback (not released)',{style:'label'}),...String(submission.feedback_draft).split(/\n\s*\n/).map(block=>tag(block,{style:'body'})));
     if(!submission.released_feedback&&!submission.feedback_draft)content.push(tag('No saved feedback yet.',{style:'body'}));
     return doc;
   }

@@ -1,9 +1,15 @@
 import React,{useState} from 'react';
 import ResultsPdfButton from './ResultsPdfButton.jsx';
-import {teacherPerspective} from './marking.js';
 import {call,formatDateTime} from './api.js';
 import {Link,Notice,SharePanel,TopBar} from './AssessmentCentre.jsx';
 import {ReturnCredentials,IssueResultsAccess} from './LearnerReturn.jsx';
+
+async function exportAssignmentAnnotations(url,report,title,draft=false){
+  const response=await fetch(url);
+  if(!response.ok)throw Error('Unable to retrieve the original submitted PDF.');
+  const {downloadAssignmentAnnotatedWork}=await import('./annotatedWork.js');
+  await downloadAssignmentAnnotatedWork({originalBytes:new Uint8Array(await response.arrayBuffer()),report,title,draft});
+}
 
 export function AssignmentUpload({state,token,paper,refresh,apply}){
   const {assessment:a,submission:s,questions,feedback}=state;
@@ -33,6 +39,7 @@ export function AssignmentUpload({state,token,paper,refresh,apply}){
         <button onClick={refresh}>Refresh feedback</button>
         {feedback&&a.paper_name&&<button type="button" onClick={async()=>{try{const doc=await call('paper',{learner:token,query:{s:s.id}});location.assign(doc.url)}catch(e){setError(e.message)}}}>View assignment brief</button>}
         {feedback&&a.assignment_criteria_available&&<button type="button" onClick={async()=>{try{const doc=await call('paper',{learner:token,query:{s:s.id,criteria:1}});location.assign(doc.url)}catch(e){setError(e.message)}}}>View rubric</button>}
+        {feedback&&state.original_work_ext==='pdf'&&feedback.includes('Annotation: ')&&<button type="button" disabled={busy} onClick={async()=>{setBusy(true);setError('');try{const doc=await call('learner-original-work',{learner:token,query:{s:s.id}});await exportAssignmentAnnotations(doc.url,feedback,a.title)}catch(e){setError(e.message)}finally{setBusy(false)}}}>Download annotated work</button>}
         {feedback&&state.original_work_available&&<button type="button" onClick={async()=>{try{const doc=await call('learner-original-work',{learner:token,query:{s:s.id}});location.assign(doc.url)}catch(e){setError(e.message)}}}>View my submitted work</button>}
       </>:<>
         <p>Due {formatDateTime(a.end_time)}</p>
@@ -51,6 +58,7 @@ export function AssignmentUpload({state,token,paper,refresh,apply}){
 }
 
 function Feedback({data,submission:s,refresh}){
+  const [stage,setStage]=useState('formal');
   const [draft,setDraft]=useState(s.feedback_draft || ''),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
   async function run(operation){
     const generate=operation==='generate';
@@ -60,8 +68,8 @@ function Feedback({data,submission:s,refresh}){
     setBusy(true);setMessage('');
     try{
       const result=await call(generate?'suggest-marks':'assignment-review',{method:'POST',teacher:true,
-        body:{id:data.assessment.id,submission_id:s.id,operation,consent:generate,feedback:draft}});
-      if(result.url){if(tab)tab.location=result.url;else location.assign(result.url);return}
+        body:{id:data.assessment.id,submission_id:s.id,operation:operation==='annotations'?'open':operation,consent:generate,feedback:draft,assignment_stage:stage}});
+      if(result.url){if(operation==='annotations'){await exportAssignmentAnnotations(result.url,draft,data.assessment.title,true);setMessage('Annotated draft downloaded. Check the reported page links.');return}if(tab)tab.location=result.url;else location.assign(result.url);return}
       if(result.feedback_draft)setDraft(result.feedback_draft);
       setMessage(({generate:'Draft ready. Check the evidence and edit before release.',save:'Draft saved.',publish:'Feedback released.',withdraw:'Feedback withdrawn.'})[operation]);
       await refresh();
@@ -75,11 +83,13 @@ function Feedback({data,submission:s,refresh}){
     <ResultsPdfButton data={data} submission={s} disabled={busy}/>
     {s.work_key && <>
       <div className="acc-actions"><button disabled={busy} onClick={()=>run('open')}>Open submitted work</button>
-        <button className="primary" disabled={busy||!data.markingKeyConfigured} onClick={()=>run('generate')}>Generate developmental feedback</button>
+        {s.work_key.endsWith('.pdf')&&draft.includes('Annotation: ')&&<button disabled={busy} onClick={()=>run('annotations')}>Download annotated draft</button>}
+        <button className="primary" disabled={busy||!data.markingKeyConfigured} onClick={()=>run('generate')}>Mark assignment</button>
       </div>
+      <label>Assessment stage<select value={stage} disabled={busy} onChange={e=>setStage(e.target.value)}><option value="formal">Formal assessment / resubmission</option><option value="formative">Formative practice</option></select></label>
       {!data.markingKeyConfigured&&<Notice tone="warn">AI marking unavailable.</Notice>}
-      {draft.trim()&&<div className="acc-card"><b>Teacher feedback overview</b><p style={{whiteSpace:'pre-wrap'}}>{teacherPerspective(draft)}</p></div>}
-      <label>Learner-facing feedback draft<textarea rows={10} maxLength={3000} value={draft} disabled={busy} onChange={e=>setDraft(e.target.value)}/></label>
+      {draft.includes('Status: Review required')&&<Notice tone="warn">{(draft.match(/^Status: Review required$/gm)||[]).length} criterion decision(s) need teacher review.</Notice>}
+      <label>Learner-facing criterion report<textarea rows={20} maxLength={30000} value={draft} disabled={busy} onChange={e=>setDraft(e.target.value)}/></label>
       <div className="acc-actions">
         <button disabled={busy||!draft.trim()} onClick={()=>run('save')}>Save draft</button>
         <button className="primary" disabled={busy||!draft.trim()} onClick={()=>run('publish')}>Release feedback</button>
