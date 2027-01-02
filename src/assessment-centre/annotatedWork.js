@@ -1,4 +1,4 @@
-import { PDFDocument, PageSizes } from 'pdf-lib';
+import { PDFDocument, PageSizes, PDFName, PDFHexString, StandardFonts, rgb } from 'pdf-lib';
 import { aiMarkDetails,questionGuidance,conciseQuestionFeedback } from './marking.js';
 import { answerResult, resultSnapshot, resultsFilename } from './resultsPdf.js';
 
@@ -213,6 +213,26 @@ export function assignmentAnnotationRows(report,sourcePages=0){
   }
   return rows;
 }
+
+async function addAssignmentPageNote(output,page,rows){
+  // Add a new margin on unrotated pages with ordinary equal media/crop boxes.
+  // Never place a note over source content, or imply a handwriting position.
+  const media=page.getMediaBox(),crop=page.getCropBox();
+  if(page.getRotation().angle!==0||['x','y','width','height'].some(k=>Math.abs(media[k]-crop[k])>0.1))return;
+  const margin=36;
+  page.setMediaBox(media.x,media.y,media.width+margin,media.height);
+  page.setCropBox(crop.x,crop.y,crop.width+margin,crop.height);
+  const x=media.x+media.width+7,y=media.y+media.height-28;
+  const font=await output.embedFont(StandardFonts.Helvetica);
+  page.drawText('Note',{x:x-2,y:y-12,font,size:8,color:rgb(.65,.05,.1)});
+  const note=output.context.obj({
+    Type:PDFName.of('Annot'),Subtype:PDFName.of('Text'),Rect:[x,y,x+22,y+22],
+    Contents:PDFHexString.fromText('Reported page – check the evidence location.\n'+rows.map(row=>[row.criterion,row.status,row.annotation,'Evidence: '+row.evidence].join('\n')).join('\n\n')),
+    T:PDFHexString.fromText('JD Science'),Name:PDFName.of('Comment'),C:[.65,.05,.1],F:4
+  });
+  page.node.addAnnot(output.context.register(note));
+}
+
 export async function createAssignmentAnnotatedPdf({originalBytes,report,title='',renderNoteBytes,draft=false}){
   const input=originalBytes instanceof Uint8Array?originalBytes:new Uint8Array(originalBytes);
   const out=await PDFDocument.create(),sourcePages=await appendOriginal(out,input,'pdf');
@@ -236,6 +256,7 @@ export async function createAssignmentAnnotatedPdf({originalBytes,report,title='
     return out.copyPages(pdf,pdf.getPageIndices());
   }
   for(const [page,group] of [...groups.entries()].sort((a,b)=>a[0]-b[0])){
+    await addAssignmentPageNote(out,out.getPage(page+offset-1),group);
     const notes=await rendered(group,page);
     for(const [i,note] of notes.entries())out.insertPage(page+offset+i,note);
     offset+=notes.length;
