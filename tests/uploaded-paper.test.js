@@ -51,3 +51,43 @@ test('scientific superscripts are retained beside actual baseline, not mistaken 
  assert.match(text,/A 7\.7 × 10³ kg/);
  assert.match(text,/B 7\.7 × 10⁶ kg/);
 });
+
+// Invented layout reproduces Pearson paper text-layer collisions and the
+// alternative starred/compact/wrapped scheme labels. No real exam content.
+const marginPaper=[
+  'Mock booklet\nTotal marks for this paper is 10.',
+  '1 (a) State a quantity.\n(1) DO NOT WRITE IN THIS AREA\nDO NOT WRITE IN THIS AREA(b) Give two reasons.\n(2)\n(Total for Question 1 = 3 marks)',
+  '2 (a) Identify the variable.\n(1)\nDO NOT WRITE IN THIS AREA*(b) Explain the result.\n(6) DO NOT WRITE IN THIS AREA\nDO NOT WRITE IN THIS AREA(Total for Question 2 = 7 marks)\nTOTAL FOR PAPER = 10 MARKS'
+];
+const marginScheme=[
+  'Question Answer Mark\n1(a) A relevant quantity\n(1)\n1(b)\nTwo reasons (2)\nTotal for Question 1 = 3 marks',
+  'Question Answer Mark\n2(a) A variable (1)\nQuestion Indicative content Mark\n2b* A level-based response (6)\nLevel 3 5–6\nTotal for Question 2 = 7 marks'
+];
+test('recovers printed marks and labels collided with page-margin text; reads split and starred mark scheme rows',()=>{
+ const result=detectPaperParts(marginPaper,marginScheme);
+ assert.equal(result.uncertain,false,JSON.stringify(result.issues));
+ assert.equal(result.declaredTotal,10);
+ assert.deepEqual(result.rows.map(r=>[r.question_number,r.marks_available]),[['1(a)',1],['1(b)',2],['2(a)',1],['2(b)',6]]);
+ assert.ok(result.rows.every(r=>!r.prompt.includes('DO NOT WRITE')&&r.expected_answer===''));
+ for(const starred of ['*2(b)','2 *(b)','2(b)*']){
+   const alternative=marginScheme.map(p=>p.replace('2b*',starred));
+   assert.equal(detectPaperParts(marginPaper,alternative).uncertain,false,starred);
+ }
+});
+test('a partial or conflicting mark scheme cannot change paper numbering, invent marks or quietly pass confirmation',()=>{
+ const bad=marginScheme.map(p=>p.replace('1(a) A relevant quantity\n(1)\n',''));
+ const p=detectPaperParts(marginPaper,bad);
+ assert.equal(p.uncertain,true);
+ assert.deepEqual(p.rows.map(r=>[r.question_number,r.marks_available]),[['1(a)',1],['1(b)',2],['2(a)',1],['2(b)',6]]);
+ const conflict=marginScheme.map(p=>p.replace('Two reasons (2)','Two reasons (3)'));
+ assert.equal(detectPaperParts(marginPaper,conflict).uncertain,true);
+ const duplicate=marginPaper.map(p=>p.replace('(2)\n(Total for Question 1','(2)\n(b) An actual duplicate label.\n(2)\n(Total for Question 1'));
+ assert.ok(detectPaperParts(duplicate,marginScheme).issues.some(i=>i.includes('Duplicate question label')));
+});
+
+test('printed group totals keep Pearson specimen graph decimals out of AQA boxed-question detection',()=>{
+ const graph=marginPaper.map((p,i)=>i===1?p.replace('1 (a) State a quantity.','1 (a) State a quantity.\n1 0 . 1 plotted value\n2 0 . 2 plotted value'):p);
+ const p=detectPaperParts(graph,marginScheme);
+ assert.equal(p.uncertain,false,JSON.stringify(p.issues));
+ assert.deepEqual(p.rows.map(r=>[r.question_number,r.marks_available]),[['1(a)',1],['1(b)',2],['2(a)',1],['2(b)',6]]);
+});
