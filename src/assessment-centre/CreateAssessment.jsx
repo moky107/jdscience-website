@@ -402,8 +402,6 @@ export default function CreateAssessment({ id }) {
             <h2>4. When learners can take it</h2>
             <label className="acc-check"><input type="checkbox" disabled={started} checked={!!form.exam_mode} onChange={e => setForm({ ...form, exam_mode: e.target.checked, ...(!e.target.checked?{strict_exam_mode:false}:{}) })} />Supervised exam mode</label>
             {form.type==='exam'&&(strictAvailable||form.strict_exam_mode)&&<label className="acc-check"><input type="checkbox" disabled={started} checked={!!form.strict_exam_mode} onChange={e=>setForm(f=>({...f,strict_exam_mode:e.target.checked,exam_mode:e.target.checked||f.exam_mode}))}/>Strict exam mode</label>}
-            {form.strict_exam_mode&&<Notice tone="error">Leaving the exam tab, changing browser sessions or leaving full screen may lock the attempt. Saved work is retained; the examiner decides whether to allow a resume. Allow for accessibility needs.</Notice>}
-            {form.exam_mode && <Notice tone="warn">Paste and drop restricted; tab visibility recorded. Other sites and devices remain accessible. Allow for assistive technology.</Notice>}
             <div className="acc-grid3">
               <label>Start time <span className="acc-req">*</span><input required type="datetime-local" value={form.start} onChange={set('start')} /></label>
               <label>Finish time <span className="acc-req">*</span><input required type="datetime-local" value={form.end} onChange={set('end')} /></label>
@@ -424,7 +422,8 @@ export default function CreateAssessment({ id }) {
               <h2 id="edit-parts">6. Question paper</h2>
               <p className="acc-total" role="status">{pending?'Reading question paper…':questions.length+' question parts · '+totalMarks+' marks'}{!pending&&confirmedParts&&totalsMatch?' · Confirmed':''}</p>
               {!pending&&extraction&&<label>Original paper total <input type="number" min={1} max={30000} step="0.5" value={declaredTotal} readOnly={Number(extraction.declaredTotal)>0} onChange={e=>{setDeclaredTotal(e.target.value);setConfirmedParts(false);}}/></label>}
-              {!pending&&extraction&&!paperReady&&<Notice tone="warn">{!totalsMatch?'Detected marks must match the original paper total.':!validParts?'Every part needs a unique label and valid positive mark.':'Review or correct the detected parts before publication.'}</Notice>}
+              {!pending&&extraction&&!totalsMatch&&<p className="acc-small" role="status">{targetTotal>0?Math.abs(Number((targetTotal-totalMarks).toFixed(6)))+' '+(totalMarks<targetTotal?'marks missing':'extra marks'):'Enter the original total.'}</p>}
+              {!pending&&extraction&&!validParts&&<p className="acc-small" role="status">Check question labels and marks.</p>}
               {!pending&&<details open={!paperReady}><summary>Review or correct detected questions</summary>{questionEditor}
                 {extraction&&<>{(extraction.issues||[]).map((issue,i)=><p key={i} className="acc-muted">{String(issue)}</p>)}
                 <label className="acc-check"><input type="checkbox" checked={confirmedParts} disabled={!validParts||!totalsMatch} onChange={e=>setConfirmedParts(e.target.checked)}/>I checked each question label, answer box and marks against the original paper.</label></>}
