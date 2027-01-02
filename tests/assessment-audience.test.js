@@ -1,0 +1,56 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {parseAudience,rosterEntry} from '../src/assessment-centre/assessmentAudience.js';
+const dir=fs.mkdtempSync(path.join(os.tmpdir(),'jd-audience-'));
+process.env.ASSESSMENT_CENTRE_STORE='local';process.env.ASSESSMENT_CENTRE_LOCAL_DIR=dir;
+const {default:handler}=await import('../api/_lib/assessmentCentre.js');
+const call=async(action,body,token,query)=>{const res={statusCode:0,setHeader(){},end(v){this.body=JSON.parse(v)}};await handler({method:body===undefined?'GET':'POST',query:{action,...query},headers:token?{authorization:'Bearer '+token}:{},body},res);return res;};
+test('roster validation, case and spacing, duplicate entries and empty restriction',()=>{
+  assert.equal(parseAudience('open',''),null);
+  assert.throws(()=>parseAudience('names',''));assert.throws(()=>parseAudience('names','Alex Smith\n alex  smith'));
+  assert.throws(()=>parseAudience('names','Smith'));assert.throws(()=>parseAudience('unknown','abc'));
+  assert.equal(rosterEntry(parseAudience('names','Alex Smith\nJamie Jones'),'ALEX  SMITH'),'Alex Smith');
+  assert.equal(rosterEntry(parseAudience('identifiers','001\n002'),'Other Name','001'),'001');
+  assert.equal(rosterEntry(parseAudience('identifiers','001'),'Other Name','1'),undefined);
+});
+test('restricted and unrestricted assessments, private roster, atomic single attempt and recovery',async()=>{
+  const teacher=(await call('signup',{name:'Teacher',email:'teacher@example.test',password:'excellentpassword'})).body.token;
+  const outside=(await call('signup',{name:'Other',email:'other@example.test',password:'excellentpassword'})).body.token;
+  const now=Date.now(),base={title:'Synthetic class',type:'exam',start_time:new Date(now-60000).toISOString(),end_time:new Date(now+3600000).toISOString(),results_release:'teacher',questions:[{question_number:'1',prompt:'Test',question_type:'short',expected_answer:'yes',marks_available:1}]};
+  const create=audience=>call('create',{...base,audience},teacher);
+  const invalid=await create({mode:'names',entries:'',group:''});assert.equal(invalid.statusCode,400);
+  const names=await create({mode:'names',entries:'Alex Smith\nJamie Jones',group:'Class A'});assert.equal(names.statusCode,200,JSON.stringify(names.body));
+  const a=names.body.assessment;
+  const lookup=await call('lookup',undefined,undefined,{code:a.access_code});assert.equal(lookup.body.assessment.audience_mode,'names');assert.ok(!JSON.stringify(lookup.body).includes('Jamie Jones'));assert.equal(lookup.body.assessment.access_roster,undefined);
+  assert.equal((await call('get',undefined,outside,{id:a.id})).statusCode,404);
+  const join=(assessment,extra)=>call('join',{code:assessment.access_code,given_name:'Alex',surname:'Smith',password:'otter-cactus-monsoon',agreed:true,...extra});
+  assert.equal((await join(a,{given_name:'Other'})).statusCode,401);
+  assert.equal((await call('join',{code:a.access_code,name:'Alex Smith',agreed:true})).statusCode,401);
+  const allowed=await join(a,{});assert.equal(allowed.statusCode,200,JSON.stringify(allowed.body));
+  assert.equal((await join(a,{password:'another-random-password'})).statusCode,409);
+  assert.equal((await call('update',{id:a.id,audience:{mode:'open',entries:'',group:''}},teacher)).statusCode,409);
+  const rec=await call('recover-learner',{access_code:a.access_code,surname:'Smith',password:'otter-cactus-monsoon'});assert.equal(rec.statusCode,200);assert.equal(rec.body.submission_id,allowed.body.submission_id);
+  const ids=(await create({mode:'identifiers',entries:'000123\n000456',group:'Class B'})).body.assessment;
+  assert.equal((await join(ids,{identifier:'123'})).statusCode,401);
+  assert.equal((await join(ids,{})).statusCode,401);
+  const raced=await Promise.all([join(ids,{identifier:'000123',password:'interesting-password'}),join(ids,{identifier:'000123',surname:'Jones',password:'another-interesting-password'})]);
+  assert.deepEqual(raced.map(r=>r.statusCode).sort(),[200,409]);
+  const report=await call('results',undefined,teacher,{id:ids.id});assert.equal(report.body.submissions.length,1);assert.equal(report.body.submissions[0].roster_identifier,'000123');
+  const selected=raced.find(r=>r.statusCode===200).body;
+  const sit=await call('sit',undefined,selected.token,{s:selected.submission_id});
+  assert.equal(sit.statusCode,200);assert.equal(sit.body.assessment.access_roster,undefined);assert.ok(!JSON.stringify(sit.body).includes('000456'));
+  const legacy=(await create(undefined)).body.assessment;assert.equal((await join(legacy,{given_name:'Any'})).statusCode,200);
+  for(const type of ['homework','end_of_topic','afl','plenary','worksheet']){
+    const res=await call('create',{...base,type,audience:{mode:'identifiers',entries:'PRIVATE-KEY',group:'Group'}},teacher);
+    assert.equal(res.statusCode,200,JSON.stringify(res.body));
+    assert.equal((await join(res.body.assessment,{})).statusCode,401);
+    assert.equal((await join(res.body.assessment,{identifier:'PRIVATE-KEY'})).statusCode,200);
+  }
+  const editable=(await create({mode:'names',entries:'Alex Smith',group:''})).body.assessment;
+  assert.equal((await call('update',{id:editable.id,audience:{mode:'identifiers',entries:'AAA123',group:'Changed'}},teacher)).statusCode,200);
+  assert.equal((await join(editable,{})).statusCode,401);
+  assert.equal((await join(editable,{identifier:'AAA123'})).statusCode,200);
+});

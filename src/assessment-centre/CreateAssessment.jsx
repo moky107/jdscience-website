@@ -1,3 +1,4 @@
+import {parseAudience} from './assessmentAudience.js';
 import {teacherCriteriaReady} from './bulkMarking.js';
 import {uploadedExamReviewReady} from './examUpload.js';
 import WordPaper from './WordPaper.jsx';
@@ -81,6 +82,8 @@ export default function CreateAssessment({ id }) {
     type: 'end_of_topic', title: '', subject: '', qualification: 'GCSE', exam_board: 'AQA', board_other: '',
     start: toLocalInput(start), end: toLocalInput(start + 3600000), duration: '', results_release: 'teacher', auto_ai_marking:false,
   });
+  const [audience,setAudience]=useState('open'),[roster,setRoster]=useState(''),[group,setGroup]=useState('');
+  const [audienceAvailable,setAudienceAvailable]=useState(false);
   const [mapping, setMapping] = useState(false);
   const [sourceFile, setSourceFile] = useState(null);
   const [sourceMode,setSourceMode]=useState('upload');
@@ -101,7 +104,7 @@ export default function CreateAssessment({ id }) {
   const examAutoMark=quickExam&&markingAvailable===true&&!!paper&&!!scheme;
   useEffect(()=>setExamTerms(false),[sourceFile,schemeFile,form.type,sourceMode,markingAvailable]);
 
-  useEffect(()=>{getConfig().then(c=>{setMarkingAvailable(!!c.markingAvailable);setStrictAvailable(!!c.strictExamAvailable)})},[]);
+  useEffect(()=>{getConfig().then(c=>{setMarkingAvailable(!!c.markingAvailable);setStrictAvailable(!!c.strictExamAvailable);setAudienceAvailable(!!c.audienceAvailable)})},[]);
   const [questions, setQuestions] = useState(() => [blankQuestion(0)]);
   const [visualIndex,setVisualIndex]=useState(null),[savedPaperUrl,setSavedPaperUrl]=useState(null);
   const sourcePdf=useSourcePdf(visualIndex!=null&&/\.pdf$/i.test(paper?.name||'')?(sourceFile||savedPaperUrl):null,questions);
@@ -128,6 +131,7 @@ export default function CreateAssessment({ id }) {
     if (!id) return;
     call('get', { teacher: true, query: { id } }).then(({ assessment: a, questions: qs, started }) => {
       setStarted(!!started);
+      setAudience(a.access_roster?.mode||'open');setRoster(a.access_roster?.entries?.join('\n')||'');setGroup(a.access_roster?.group||'');
       if(a.type==='assignment')setInstructions(qs[0]?.prompt || '');
       const known = EXAM_BOARDS.includes(a.exam_board || '');
       setForm({
@@ -232,12 +236,14 @@ export default function CreateAssessment({ id }) {
     if (!assignment && !started && !uploadedPdf && sourceMode==='upload' && !confirm(`Publish ${questions.length} question parts worth ${totalMarks} marks? Confirm every part of the original paper has a matching answer box.`)) return;
     const startMs = Date.parse(form.start), endMs = Date.parse(form.end);
     if (!(endMs > startMs)) return setError('The finish time must be after the start time.');
+    try{parseAudience(audience,roster,group);}catch(e){return setError(e.message);}
     const parsedBoundaries = parseBoundaries(boundaries);
     const body = {
       exam_mode: !!form.exam_mode, ...(strictAvailable||form.strict_exam_mode?{strict_exam_mode:form.type==='exam'&&!!form.strict_exam_mode}:{}), title: form.title, type: form.type, subject: form.subject, qualification: form.qualification,
       exam_board: form.exam_board === 'Other' ? form.board_other : form.exam_board,
       start_time: new Date(startMs).toISOString(), end_time: new Date(endMs).toISOString(),
       duration_minutes: form.duration === '' ? null : Number(form.duration), results_release: 'teacher',
+      ...(audienceAvailable&&!started?{audience:{mode:audience,entries:roster,group}}:{}),
       grade_boundaries: parsedBoundaries, questions: questions.map(q => ({ ...q, marks_available: Number(q.marks_available), tolerance: Number(q.tolerance) || 0 })),
     };
     if(assignment)Object.assign(body,{duration_minutes:null,results_release:'teacher',grade_boundaries:null,exam_mode:false,
@@ -459,6 +465,19 @@ export default function CreateAssessment({ id }) {
           {!quickExam&&gradeBoundaryCard}
 
           </>}
+          {(audienceAvailable||audience!=='open')&&<div className="acc-card">
+            <h2>Who can take this assessment?</h2>
+            <div className="acc-radios" role="radiogroup" aria-label="Who can take this assessment?">
+              <label><input type="radio" name="audience" disabled={started||busy} checked={audience==='open'} onChange={()=>setAudience('open')}/>Anyone with the code</label>
+              <label><input type="radio" name="audience" disabled={started||busy} checked={audience!=='open'} onChange={()=>setAudience('names')}/>Selected group</label>
+            </div>
+            {audience!=='open'&&<>
+              <label>Group name (optional)<input disabled={started||busy} maxLength={120} value={group} onChange={e=>setGroup(e.target.value)} placeholder="e.g. Year 11 Physics"/></label>
+              <label>Identify learners by<select disabled={started||busy} value={audience} onChange={e=>{setAudience(e.target.value);setRoster('');}}><option value="names">Full names</option><option value="identifiers">Student IDs / identifiers</option></select></label>
+              <label>{audience==='names'?'Full names (one per line)':'Student IDs (one per line)'}<textarea required disabled={started||busy} rows={5} maxLength={60000} value={roster} onChange={e=>setRoster(e.target.value)} placeholder={audience==='names'?'Alex Smith\nJamie Jones':'ST001\nST002'}/></label>
+              <p className="acc-muted acc-small">{roster.split(/\r?\n/).filter(x=>x.trim()).length} learners · {audience==='names'?'Unique private IDs offer stronger access control.':'Use identifiers known only to each learner.'}</p>
+            </>}
+          </div>}
           <Notice tone="error">{error}</Notice>
           {quickExam&&paper&&scheme&&<div className="acc-card">
             {markingAvailable===false&&<Notice tone="warn">AI marking is unavailable. Teacher marking remains available.</Notice>}
