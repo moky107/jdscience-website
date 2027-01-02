@@ -51,6 +51,7 @@ export function AssignmentUpload({state,token,paper,refresh,apply}){
 }
 
 function Feedback({data,submission:s,refresh}){
+  const [stage,setStage]=useState('formal');
   const [draft,setDraft]=useState(s.feedback_draft || ''),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
   async function run(operation){
     const generate=operation==='generate';
@@ -60,7 +61,7 @@ function Feedback({data,submission:s,refresh}){
     setBusy(true);setMessage('');
     try{
       const result=await call(generate?'suggest-marks':'assignment-review',{method:'POST',teacher:true,
-        body:{id:data.assessment.id,submission_id:s.id,operation,consent:generate,feedback:draft}});
+        body:{id:data.assessment.id,submission_id:s.id,operation,consent:generate,feedback:draft,assignment_stage:stage}});
       if(result.url){if(tab)tab.location=result.url;else location.assign(result.url);return}
       if(result.feedback_draft)setDraft(result.feedback_draft);
       setMessage(({generate:'Draft ready. Check the evidence and edit before release.',save:'Draft saved.',publish:'Feedback released.',withdraw:'Feedback withdrawn.'})[operation]);
@@ -75,11 +76,12 @@ function Feedback({data,submission:s,refresh}){
     <ResultsPdfButton data={data} submission={s} disabled={busy}/>
     {s.work_key && <>
       <div className="acc-actions"><button disabled={busy} onClick={()=>run('open')}>Open submitted work</button>
-        <button className="primary" disabled={busy||!data.markingKeyConfigured} onClick={()=>run('generate')}>Generate developmental feedback</button>
+        <button className="primary" disabled={busy||!data.markingKeyConfigured} onClick={()=>run('generate')}>Mark assignment</button>
       </div>
+      <label>Assessment stage<select value={stage} disabled={busy} onChange={e=>setStage(e.target.value)}><option value="formal">Formal assessment / resubmission</option><option value="formative">Formative practice</option></select></label>
       {!data.markingKeyConfigured&&<Notice tone="warn">AI marking unavailable.</Notice>}
       {draft.trim()&&<div className="acc-card"><b>Teacher feedback overview</b><p style={{whiteSpace:'pre-wrap'}}>{teacherPerspective(draft)}</p></div>}
-      <label>Learner-facing feedback draft<textarea rows={10} maxLength={3000} value={draft} disabled={busy} onChange={e=>setDraft(e.target.value)}/></label>
+      <label>Learner-facing criterion report<textarea rows={20} maxLength={30000} value={draft} disabled={busy} onChange={e=>setDraft(e.target.value)}/></label>
       <div className="acc-actions">
         <button disabled={busy||!draft.trim()} onClick={()=>run('save')}>Save draft</button>
         <button className="primary" disabled={busy||!draft.trim()} onClick={()=>run('publish')}>Release feedback</button>
