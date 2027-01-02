@@ -101,7 +101,7 @@ export function AssignmentResults({data,refresh,openFile,select,current,error}){
         {a.mark_scheme_url&&<button onClick={()=>openFile('mark_scheme')}>Rubric / criteria</button>}
         <Link to={'/assessment-centre/edit/'+a.id}>Edit assignment</Link>
       </div>
-      <SharePanel assessment={a}/>
+      <SharePanel assessment={a}/>{a.access_roster&&<p>{a.access_roster.group||'Selected group'} · {a.access_roster.entries.length} eligible learners</p>}
       {a.results_released&&<p>Released feedback is available using the original assessment code and each learner’s private password.</p>}
     </section>
     <Notice tone="error">{error}</Notice>
@@ -109,7 +109,7 @@ export function AssignmentResults({data,refresh,openFile,select,current,error}){
       <div className="acc-line"><h2>Submissions</h2><button onClick={refresh}>Refresh</button></div>
       <ResultsPdfButton data={data} disabled={!data.submissions.length}/>
       {!data.submissions.length && <p>No submissions yet.</p>}
-      {data.submissions.map(s=><p key={s.id}><button onClick={()=>select(s.id)}>{s.student_name}</button> {s.released_feedback?'Released':s.feedback_draft?'Draft saved':s.work_key?'Ready for review':'Awaiting upload'}</p>)}
+      {data.submissions.map(s=><p key={s.id}><button onClick={()=>select(s.id)}>{s.student_name}</button> {s.roster_identifier&&<small>ID: {s.roster_identifier} · </small>}{s.released_feedback?'Released':s.feedback_draft?'Draft saved':s.work_key?'Ready for review':'Awaiting upload'}</p>)}
     </section>
     {current && <Feedback key={current.id} data={data} submission={current} refresh={refresh}/>}</div>
   </main>;

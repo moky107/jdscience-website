@@ -17,7 +17,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { AwsClient } from 'aws4fetch';
 import { createClient } from '@supabase/supabase-js';
-import { deadlineFor,markAnswer,summarise,defaultBoundaries } from '../../src/assessment-centre/marking.js';
+import { deadlineFor,markAnswer,summarise,defaultBoundaries,availability } from '../../src/assessment-centre/marking.js';
 
 export const clean = value => String(value || '').trim().replace(/^["']|["']$/g, '').trim();
 export const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -182,6 +182,17 @@ function documentTables(backend) {
         });
       });
     },
+    // Roster and attempt creation share the same document CAS, so a join
+    // cannot use a stale access list or claim an already-used identifier.
+    joinWithAudience(assessmentId,expectedRoster,values){
+      return mutate(doc=>{
+        const assessment=tableOf(doc,'assessments').find(a=>a.id===assessmentId);
+        if(!assessment||assessment.workflow==='markit'||availability(assessment)!=='open')throw new StoreError('This assessment is not currently available.',403);
+        if(JSON.stringify(assessment.access_roster??null)!==JSON.stringify(expectedRoster))throw new StoreError('Assessment access has changed. Reload and try again.',409);
+        const rows=tableOf(doc,'submissions'),row={id:randomUUID(),...DEFAULTS.submissions(),...values};
+        assertUnique(rows,row,'submissions');rows.push(row);return [row];
+      });
+    },
     strictExamFinalise(assessmentId,id,auto){
       return mutate(doc=>{
         const a=tableOf(doc,'assessments').find(x=>x.id===assessmentId);
@@ -279,6 +290,7 @@ function documentTables(backend) {
       return mutate(doc => {
         const rows = tableOf(doc, table);
         const hit = rows.filter(r => matches(r, match));
+        if(table==='assessments'&&patch.access_roster!==undefined&&hit.some(row=>JSON.stringify(row.access_roster??null)!==JSON.stringify(patch.access_roster)&&tableOf(doc,'submissions').some(s=>s.assessment_id===row.id)))throw new StoreError('Assessment access is locked after a learner starts.',409);
         for (const row of hit) { assertUnique(rows, { ...row, ...patch }, table, row); Object.assign(row, patch); }
         return hit;
       });

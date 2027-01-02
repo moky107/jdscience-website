@@ -1,3 +1,4 @@
+import {parseAudience,audienceMode,rosterEntry,normaliseRosterEntry} from '../../src/assessment-centre/assessmentAudience.js';
 import {normaliseGradePolicy} from '../../src/assessment-centre/gradeBoundaries.js';
 import {markingProvider} from './markingProvider.js';
 import {markingSource,markingInProgress} from '../../src/assessment-centre/bulkMarking.js';
@@ -343,8 +344,16 @@ function checkStrictMode(store,fields,existing={}){
     if(merged.type!=='exam'||!merged.exam_mode)fail('Strict exam mode requires a supervised exam.');
   }else if(!store.db.strictExamAttempt)delete fields.strict_exam_mode;
 }
+function applyAudience(store,body,fields,existing){
+  if(body.audience===undefined)return;
+  const {mode,entries,group}=body.audience||{};
+  let roster;try{roster=parseAudience(mode,entries,group);}catch(e){fail(e.message);}
+  if(!store.db.joinWithAudience){if(roster||existing?.access_roster)fail('Restricted assessment access is unavailable on this storage backend.',503);return;}
+  if(JSON.stringify(roster)!==JSON.stringify(existing?.access_roster??null))fields.access_roster=roster;
+}
 async function create({ store, teacher, body, req }) {
   const fields = await checkFiles(store, assessmentFields(body, teacher));
+  applyAudience(store,body,fields);
   checkStrictMode(store,fields);
   if (Date.parse(fields.end_time) <= Date.parse(fields.start_time)) fail('The finish time must be after the start time.');
   const questions = questionRows(body.questions);
@@ -376,11 +385,13 @@ async function update({ store, teacher, body, req }) {
   const assessment = await owned(store, teacher, body.id);
   if(isMarkit(assessment))fail('Markit jobs use reviewed private criteria. Create a new private job to change its assessment criteria.',409);
   const fields = await checkFiles(store, assessmentFields(body, teacher, true));
+  applyAudience(store,body,fields,assessment);
   checkStrictMode(store,fields,assessment);
   const start = fields.start_time || assessment.start_time, end = fields.end_time || assessment.end_time;
   if (Date.parse(end) <= Date.parse(start)) fail('The finish time must be after the start time.');
   let questions = await questionsOf(store, assessment.id);
   const started = (await store.db.select('submissions', { assessment_id: assessment.id }, { columns: 'id' })).length > 0;
+  if(started&&fields.access_roster!==undefined)fail('Assessment access is locked after a learner starts.',409);
   if(fields.type && (fields.type==='assignment')!==(assessment.type==='assignment'))fail('Create a new assessment to switch assignment mode.');
   if(fields.auto_ai_marking!==undefined&&started&&fields.auto_ai_marking!==!!assessment.auto_ai_marking)fail('Automatic AI marking cannot change after learners have started.',409);
   if((fields.auto_ai_marking===true&&!assessment.auto_ai_marking)||fields.mark_scheme_url!==undefined||fields.paper_url!==undefined||body.questions!==undefined)checkAutoAi({...assessment,...fields}, req,body.questions?questionRows(body.questions):questions);
@@ -881,7 +892,7 @@ const unavailableMessage = 'This assessment is not currently available.';
 
 async function lookup({ store, query }) {
   const assessment = await byCode(store, query.code);
-  return { assessment: pick(assessment, PUBLIC_FIELDS), availability: availability(assessment), code: assessment.access_code, message: availability(assessment) === 'open' ? null : unavailableMessage };
+  return { assessment: {...pick(assessment, PUBLIC_FIELDS),audience_mode:audienceMode(assessment.access_roster)}, availability: availability(assessment), code: assessment.access_code, message: availability(assessment) === 'open' ? null : unavailableMessage };
 }
 
 const identity=value=>String(value||'').trim().replace(/\s+/g,' ').toLocaleLowerCase('en-GB');
@@ -911,12 +922,12 @@ async function join({ store, body, req }) {
   const assessment = await byCode(store, body.code);
   if (availability(assessment) !== 'open') fail(unavailableMessage, 403);
   const modern=body.surname!==undefined||body.password!==undefined;
-  let name,secret,hash;
+  let name,secret,hash,surname;
   if(body.agreed!==true)fail('Please read and accept the assessment terms.');
   if(assessment.strict_exam_mode&&body.strict_ack!==true)fail('Read and acknowledge the strict exam warning before starting.');
   if(assessment.strict_exam_mode&&typeof store.db.strictExamAttempt!=='function')fail('Strict exam mode is unavailable.',503);
   if(modern){
-    const surname=text(String(body.surname||'').replace(/\s+/g,' '),100,'your surname',true);
+    surname=text(String(body.surname||'').replace(/\s+/g,' '),100,'your surname',true);
     if(!/\p{L}/u.test(surname))fail('Please enter your surname.');
     const given=text(String(body.given_name||'').replace(/\s+/g,' '),100,'your first name');
     name=text([given,surname].filter(Boolean).join(' '),120,'your name',true);
@@ -925,6 +936,7 @@ async function join({ store, body, req }) {
     // An attempted duplicate join would otherwise act as a password-guessing
     // oracle. Limit all joins, including successful new registrations.
     await reserveLearnerAttempt(store,body,req,assessment.access_code,'join');
+    if(assessment.access_roster!=null&&rosterEntry(assessment.access_roster,name,body.identifier)===undefined)fail('Your details do not match the assessment list. Ask your examiner.',401);
     hash=await passwordHash(store,assessment,surname,password);
   }else{
     // Old clients and previously issued random credentials remain valid.
@@ -933,16 +945,27 @@ async function join({ store, body, req }) {
     secret=body.personal_secret==null?newPersonalSecret():tidySecret(body.personal_secret);
     if(!validSecret(secret))fail('Enter the full 24-character private secret shown at sign-in.');
     await reserveLearnerAttempt(store,body,req,assessment.access_code,'join');
+    if(assessment.access_roster!=null)fail('This assessment requires the current sign-in form. Reload the page.',401);
     hash=privateHash(store,assessment,name,secret);
   }
   const token = randomBytes(24).toString('base64url');
   const at = new Date().toISOString();
   try{
-    const [submission] = await store.db.insert('submissions', {
+    const entry=rosterEntry(assessment.access_roster,name,body.identifier);
+    const row={
       assessment_id: assessment.id, ...(assessment.auto_ai_marking?{auto_mark_status:'pending'}:{}), student_name: name, agreed_terms: true, agreed_at: at, started_at: at, status: 'in_progress', access_token_hash: sha256(token),candidate_secret_hash:hash,
-    });
+    };
+    if(assessment.access_roster){
+      if(entry===undefined||!store.db.joinWithAudience)fail('Your details do not match the assessment list. Ask your examiner.',401);
+      // An opaque ID derived from the roster entry enforces one attempt even
+      // when two requests race or a different password is chosen.
+      const hex=createHmac('sha256',store.secret).update(JSON.stringify(['roster-v1',assessment.id,assessment.access_roster.mode,normaliseRosterEntry(entry)])).digest('hex').slice(0,32);
+      row.id=hex.slice(0,8)+'-'+hex.slice(8,12)+'-'+hex.slice(12,16)+'-'+hex.slice(16,20)+'-'+hex.slice(20);
+      if(assessment.access_roster.mode==='identifiers')row.roster_identifier=entry;
+    }
+    const [submission]=store.db.joinWithAudience?await store.db.joinWithAudience(assessment.id,assessment.access_roster??null,row):await store.db.insert('submissions',row);
     return {submission_id:submission.id,token,...(!modern?{personal_secret:secret}:{})};
-  }catch(e){if(e.code==='duplicate')fail('These sign-in details are already in use for this assessment. Continue the existing attempt or choose a different password.',409);throw e;}
+  }catch(e){if(e.code==='duplicate'&&assessment.access_roster)fail('Unable to start another attempt. Continue your existing assessment or ask your examiner.',409);if(e.code==='duplicate')fail('These sign-in details are already in use for this assessment. Continue the existing attempt or choose a different password.',409);throw e;}
 }
 const learnerCredential = (req, fallback) => String(req?.headers?.authorization || '').replace(/^Bearer /i,'') || (/^r1\./.test(String(fallback||''))?null:fallback);
 // A result grant is distinct from the sitting key. It is scoped to the one
@@ -1308,7 +1331,7 @@ export default async function assessmentCentre(req, res) {
   const action = String(query.action || '');
   try {
     const store = await getStore();
-    if (action === 'config') return send(res, 200, { paperDelivery: 'same-origin', mode: store.mode, auth: store.auth || null, notice: store.notice || '', available: store.mode !== 'unavailable', markingAvailable:!!markingProvider(process.env, req),strictExamAvailable:!!store.db?.strictExamAttempt });
+    if (action === 'config') return send(res, 200, { paperDelivery: 'same-origin', mode: store.mode, auth: store.auth || null, notice: store.notice || '', available: store.mode !== 'unavailable', markingAvailable:!!markingProvider(process.env, req),strictExamAvailable:!!store.db?.strictExamAttempt,audienceAvailable:!!store.db?.joinWithAudience });
     if (store.mode === 'unavailable') fail(store.notice, 503);
     const handler = ACTIONS[action] || fail('Unknown action.', 404);
     if (req.method !== handler.method) { res.setHeader('Allow', handler.method); fail('Method not allowed.', 405); }

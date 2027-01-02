@@ -8,7 +8,7 @@ const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const dir=mkdtempSync(path.join(root,'.tmp-exam-form-'));
 const outfile=path.join(dir,'Exam.bundle.mjs');
 const stubs={
- './api.js':`export const getConfig=async()=>({markingAvailable:true,strictExamAvailable:true}); export const uploadFile=async f=>({name:f.name,url:'https://invalid.example/'+f.name}); export const call=async(op,request)=>{globalThis.__examCalls.push({op,request});return {assessment:{id:'synthetic',title:request.body.title}}};`,
+ './api.js':`export const getConfig=async()=>({markingAvailable:true,strictExamAvailable:true,audienceAvailable:true}); export const uploadFile=async f=>({name:f.name,url:'https://invalid.example/'+f.name}); export const call=async(op,request)=>{globalThis.__examCalls.push({op,request});return {assessment:{id:'synthetic',title:request.body.title}}};`,
  './AssessmentCentre.jsx':`import React from 'react';export const useCentre=()=>({go:()=>{}});export const Link=({children,...p})=><a href={p.to}>{children}</a>;export const Notice=({children})=>children?<div>{children}</div>:null;export const SharePanel=()=>null;export const TopBar=()=>null;`,
  './QuestionSource.jsx':`export const useSourcePdf=()=>({});export default function QuestionSource(){return null;}`,
  './WordPaper.jsx':`export default function WordPaper(){return null;}`,
@@ -63,6 +63,17 @@ try{
  assert.deepEqual(body.paper_review,{confirmed:true,total_marks:6,part_count:2});
  assert.equal(body.results_release,'teacher');
  assert.equal(body.questions.length,2);
+ assert.equal(body.audience.mode,'open');
+ await selectExam({rows,declaredTotal:6,uncertain:false,issues:[]});
+ await chooseFile(0,'paper.pdf');await chooseFile(1,'scheme.pdf');
+ const group=[...document.querySelectorAll('input[name="audience"]')].find(x=>x.closest('label').textContent.includes('Selected group'));
+ await act(async()=>{group.click();await flush()});
+ const list=[...document.querySelectorAll('textarea')].find(x=>x.closest('label')?.textContent.includes('Full names (one per line)'));
+ assert.ok(list);
+ await act(async()=>{Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype,'value').set.call(list,'Alex Smith\nJamie Jones');list.dispatchEvent(new window.Event('input',{bubbles:true}));await flush()});
+ await act(async()=>{terms().click();await flush()});
+ await act(async()=>{document.querySelector('form').dispatchEvent(new window.Event('submit',{bubbles:true,cancelable:true}));await flush()});
+ assert.deepEqual(globalThis.__examCalls[1].request.body.audience,{mode:'names',entries:'Alex Smith\nJamie Jones',group:''});
  await selectExam({rows,declaredTotal:10,uncertain:true,issues:['Detected marks (6) do not match the printed total (10).']});
  await chooseFile(0,'paper.pdf');await chooseFile(1,'scheme.pdf');
  assert.ok(terms().disabled);assert.ok(submitButton().disabled);assert.ok(document.body.textContent.includes('4 marks missing'));
