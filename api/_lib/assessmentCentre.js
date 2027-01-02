@@ -322,7 +322,7 @@ async function assignmentReview({store,teacher,body}){
   const [s]=await store.db.select('submissions',{id:body.submission_id,assessment_id:a.id});
   if(!s?.work_key)fail('No work submitted.',404);
   if(body.operation==='open')return {url:await store.blobs.getUrl(s.work_key,{name:'submission.'+s.work_key.split('.').pop(),seconds:600})};
-  const feedback=text(body.feedback,3000,'feedback',body.operation!=='withdraw');
+  const feedback=text(body.feedback,30000,'feedback',body.operation!=='withdraw');
   const patch=body.operation==='withdraw'?{released_feedback:null,feedback_release_nonce:randomUUID()}:body.operation==='publish'?
     {released_feedback:feedback,feedback_draft:feedback,feedback_release_nonce:randomUUID()}:{feedback_draft:feedback};
   await store.db.update('submissions',{id:s.id},patch);
@@ -606,7 +606,7 @@ async function suggestMarks({store,teacher,body,req}) {
     work.bytes=source?Buffer.from(await source.arrayBuffer()):store.blobs.read(submission.work_key);
     const [brief,criteria]=await Promise.all([assessment.paper_url?read('paper'):null,assessment.mark_scheme_url?read('mark_scheme'):null]);
     if((brief?.bytes.length||0)+(criteria?.bytes.length||0)+work.bytes.length>45000000)fail('Combined files exceed 45 MB.');
-    const feedback_draft=nameAssignmentFeedback(await develop({brief,criteria,work,instructions:questions[0].prompt,...provider}),submission.student_name);
+    const feedback_draft=nameAssignmentFeedback(await develop({brief,criteria,work,instructions:questions[0].prompt,subject:assessment.subject,qualification:assessment.qualification,examBoard:assessment.exam_board,stage:body.assignment_stage==='formative'?'formative':'formal',...provider}),submission.student_name);
     await store.db.update('submissions',{id:submission.id},{feedback_draft});
     return {feedback_draft};
   }
