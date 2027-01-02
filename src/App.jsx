@@ -47,6 +47,7 @@ import { AQA_GCSE_MATHS_RESOURCES } from "./aqaGcseMathsResources";
 import { AQA_ALEVEL_CHEMISTRY_RESOURCES } from "./aqaAlevelChemistryResources";
 import { AQA_SCIENCE_RESOURCES } from "./aqaScienceResources";
 import { EDEXCEL_SCIENCE_MATHS_RESOURCES } from "./edexcelScienceMathsResources";
+import { edexcelScienceQualification, compareEdexcelScienceGroups } from "./edexcelAdditionalScienceResources";
 import { OCR_SCIENCE_MATHS_RESOURCES } from "./ocrScienceMathsResources";
 import { EDUQAS_WJEC_SCIENCE_MATHS_RESOURCES } from "./eduqasWjecScienceMathsResources";
 import { EDUQAS_GCSE_MATHEMATICS_RESOURCES } from "./eduqasGcseMathematicsResources";
@@ -1324,6 +1325,7 @@ function PastPapers({ subject, level, resType, board, isAdmin, resources, reload
   const [activeSubject, setActiveSubject] = useState(subject || subjectsForLevel[0]);
   const [activeRes, setActiveRes] = useState(resType || "Past Questions");
   const [activeBoard, setActiveBoard] = useState(board || null);
+  const [preferredEdexcelQualification, setPreferredEdexcelQualification] = useState("");
   const [uploadBoard, setUploadBoard] = useState(null); // board name -> opens modal
   const [openUnitByBoard, setOpenUnitByBoard] = useState({});
   const [selectedResourceIds, setSelectedResourceIds] = useState(() => new Set());
@@ -1357,11 +1359,22 @@ function PastPapers({ subject, level, resType, board, isAdmin, resources, reload
     });
   }
   const shownVideoIds = new Set(videoItems.map((r) => r.id));
+  const isEdexcelSciencePapers = ["GCSE/IGCSE", "A-Level"].includes(activeLevel)
+    && ["Biology", "Chemistry", "Physics"].includes(activeSubject)
+    && ["Past Questions", "Mark Schemes"].includes(activeRes);
+  const edexcelQualificationOptions = activeLevel === "A-Level"
+    ? ["AS Level", "A Level"]
+    : ["GCSE", "GCSE Combined Science", "International GCSE"];
+  const selectedEdexcelQualification = edexcelQualificationOptions.includes(preferredEdexcelQualification)
+    ? preferredEdexcelQualification : "";
+
 
   const itemsFor = (board) =>
     resources.filter((r) => {
       if (isElevenPlusOriginal(r)) return false;
       if (isBtecAppliedScienceOriginal(r)) return false;
+      if (isEdexcelSciencePapers && activeBoard === "Edexcel" && board === "Edexcel"
+        && selectedEdexcelQualification && edexcelScienceQualification(r) !== selectedEdexcelQualification) return false;
       const titleBlob = `${r.title || ""} ${r.file_name || ""} ${r.storage_path || ""} ${r.file_url || ""}`;
       if (slugify(activeSubject) === "biology" && /physics/i.test(titleBlob) && !/physical chemistry/i.test(titleBlob)) {
         return false;
@@ -1559,6 +1572,18 @@ function PastPapers({ subject, level, resType, board, isAdmin, resources, reload
           ))}
         </div>
 
+        {isEdexcelSciencePapers && activeBoard === "Edexcel" && (
+          <label style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginBottom: 18, fontWeight: 700, color: "#475569", fontSize: 14 }}>
+            Qualification
+            <select aria-label="Edexcel science qualification" value={selectedEdexcelQualification}
+              onChange={(event) => setPreferredEdexcelQualification(event.target.value)}
+              style={{ padding: "10px 12px", minHeight: 44, borderRadius: 8, border: "1px solid #cbd5e1", background: "#fff", color: "#0f172a" }}>
+              <option value="">All qualifications</option>
+              {edexcelQualificationOptions.map((q) => <option key={q} value={q}>{q}</option>)}
+            </select>
+          </label>
+        )}
+
         {isVideos && videoItems.length > 0 && (
           <div style={{ display: "flex", flexDirection: "column", gap: 18, marginBottom: 22 }}>
             {videoItems.map((video) => {
@@ -1599,10 +1624,13 @@ function PastPapers({ subject, level, resType, board, isAdmin, resources, reload
             if (items.length === 0 && !isAdmin) return null;
             const grouped = [];
             const groupMap = new Map();
+            const splitEdexcel = board === "Edexcel" && isEdexcelSciencePapers;
             items.forEach((p) => {
-              const key = p.series_label || "";
+              const series = p.series_label || "";
+              const qualification = splitEdexcel ? edexcelScienceQualification(p) : "";
+              const key = splitEdexcel ? [qualification, series].filter(Boolean).join(" · ") : series;
               if (!groupMap.has(key)) {
-                const group = { key, items: [] };
+                const group = { key, series, qualification, items: [] };
                 groupMap.set(key, group);
                 grouped.push(group);
               }
@@ -1612,6 +1640,7 @@ function PastPapers({ subject, level, resType, board, isAdmin, resources, reload
               .filter((group) => isUnitFolderLabel(group.key))
               .sort((a, b) => unitFolderNumber(a.key) - unitFolderNumber(b.key));
             const otherGroups = grouped.filter((group) => !isUnitFolderLabel(group.key));
+            if (splitEdexcel) otherGroups.sort(compareEdexcelScienceGroups);
             const openUnit = openUnitByBoard[board] || null;
             const openUnitGroup = unitGroups.find((group) => group.key === openUnit) || null;
             return (

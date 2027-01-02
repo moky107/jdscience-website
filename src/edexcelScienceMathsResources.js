@@ -2,6 +2,8 @@
    Links use Pearson's public qualifications library (the same materials as ExamWizard).
    Locked recent papers that Pearson only releases to centres are omitted. */
 
+import { EDEXCEL_ADDITIONAL_SCIENCE_RESOURCES } from "./edexcelAdditionalScienceResources.js";
+
 export const EDEXCEL_SCIENCE_MATHS_RESOURCES = [
   {
     level: "A-Level",
@@ -5663,4 +5665,5 @@ export const EDEXCEL_SCIENCE_MATHS_RESOURCES = [
     series_label: "Specification",
     file_url_override: "https://qualifications.pearson.com/content/dam/pdf/GCSE/Science/2016/Specification/gcse-physics-spec.pdf",
   },
+  ...EDEXCEL_ADDITIONAL_SCIENCE_RESOURCES,
 ];
