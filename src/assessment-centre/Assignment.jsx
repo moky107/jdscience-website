@@ -1,6 +1,5 @@
 import React,{useState} from 'react';
 import ResultsPdfButton from './ResultsPdfButton.jsx';
-import {teacherPerspective} from './marking.js';
 import {call,formatDateTime} from './api.js';
 import {Link,Notice,SharePanel,TopBar} from './AssessmentCentre.jsx';
 import {ReturnCredentials,IssueResultsAccess} from './LearnerReturn.jsx';
@@ -89,7 +88,7 @@ function Feedback({data,submission:s,refresh}){
       </div>
       <label>Assessment stage<select value={stage} disabled={busy} onChange={e=>setStage(e.target.value)}><option value="formal">Formal assessment / resubmission</option><option value="formative">Formative practice</option></select></label>
       {!data.markingKeyConfigured&&<Notice tone="warn">AI marking unavailable.</Notice>}
-      {draft.trim()&&<div className="acc-card"><b>Teacher feedback overview</b><p style={{whiteSpace:'pre-wrap'}}>{teacherPerspective(draft)}</p></div>}
+      {draft.includes('Status: Review required')&&<Notice tone="warn">{(draft.match(/^Status: Review required$/gm)||[]).length} criterion decision(s) need teacher review.</Notice>}
       <label>Learner-facing criterion report<textarea rows={20} maxLength={30000} value={draft} disabled={busy} onChange={e=>setDraft(e.target.value)}/></label>
       <div className="acc-actions">
         <button disabled={busy||!draft.trim()} onClick={()=>run('save')}>Save draft</button>
