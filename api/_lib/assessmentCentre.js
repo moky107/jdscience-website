@@ -1106,7 +1106,7 @@ async function learnerState(store, assessment, questions, submission,resultsAuth
     },
     server_time: new Date().toISOString(),
     return_status:learnerReturnStatus(assessment,submission,resultsAuthorised),
-    ...(visible?{original_work_available:!!submission.work_key,scanned:isScanned(submission)}:{}),
+    ...(visible?{original_work_available:!!submission.work_key,...(assessment.type==='assignment'&&submission.work_key?{original_work_ext:submission.work_key.split('.').pop().toLowerCase()}:{}),scanned:isScanned(submission)}:{}),
     ...(assessment.type==='assignment'?{feedback:visible?submission.released_feedback||null:null}:{}),
     result: visible && assessment.type!=='assignment' ? {
       total: submission.total_mark, available: assessment.total_marks, percentage: submission.percentage, grade: submission.grade,
