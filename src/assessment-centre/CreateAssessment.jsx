@@ -1,4 +1,5 @@
 import {teacherCriteriaReady} from './bulkMarking.js';
+import {uploadedExamReviewReady} from './examUpload.js';
 import WordPaper from './WordPaper.jsx';
 import WorksheetGenerator from './WorksheetGenerator.jsx';
 import QuestionSource,{useSourcePdf} from './QuestionSource.jsx';
@@ -89,12 +90,17 @@ export default function CreateAssessment({ id }) {
   const [schemeFile,setSchemeFile]=useState(null);
   const [paperUploading,setPaperUploading]=useState(false),[schemeUploading,setSchemeUploading]=useState(false);
   const [extraction,setExtraction]=useState(null),[declaredTotal,setDeclaredTotal]=useState(''),[confirmedParts,setConfirmedParts]=useState(false);
+  const [examTerms,setExamTerms]=useState(false);
   const [pending, setPending] = useState(false);
   const [started, setStarted] = useState(false);
   const [paper, setPaper] = useState(null);
   const [scheme, setScheme] = useState(null);
   const uploadedPdf=(!!sourceFile&&/\.pdf$/i.test(sourceFile.name))|| (!!extraction&&/\.pdf$/i.test(paper?.name||''));
+  const quickExam=!id&&form.type==='exam'&&sourceMode==='upload'&&(!sourceFile||uploadedPdf);
   const [markingAvailable,setMarkingAvailable]=useState(null),[strictAvailable,setStrictAvailable]=useState(false);
+  const examAutoMark=quickExam&&markingAvailable===true&&!!paper&&!!scheme;
+  useEffect(()=>setExamTerms(false),[sourceFile,schemeFile,form.type,sourceMode,markingAvailable]);
+
   useEffect(()=>{getConfig().then(c=>{setMarkingAvailable(!!c.markingAvailable);setStrictAvailable(!!c.strictExamAvailable)})},[]);
   const [questions, setQuestions] = useState(() => [blankQuestion(0)]);
   const [visualIndex,setVisualIndex]=useState(null),[savedPaperUrl,setSavedPaperUrl]=useState(null);
@@ -142,15 +148,15 @@ export default function CreateAssessment({ id }) {
 
   useEffect(() => { if (!boundariesEdited) setBoundaries(formatBoundaries(defaultBoundaries(form.qualification))); }, [form.qualification]);
 
-  const updateQuestion = (i, patch) => {if(uploadedPdf&&('question_number' in patch||'marks_available' in patch||'prompt' in patch||'question_type' in patch))setConfirmedParts(false);setQuestions(qs => qs.map((q, j) => (j === i ? { ...q, ...patch } : q)));};
+  const updateQuestion = (i, patch) => {if(uploadedPdf&&('question_number' in patch||'marks_available' in patch||'prompt' in patch||'question_type' in patch)){setConfirmedParts(false);setExamTerms(false);}setQuestions(qs => qs.map((q, j) => (j === i ? { ...q, ...patch } : q)));};
   const resize = n => {
-    if(uploadedPdf)setConfirmedParts(false);
+    if(uploadedPdf){setConfirmedParts(false);setExamTerms(false);}
     const size = Math.max(1, Math.min(300, Number(n) || 1));
     setQuestions(qs => (size <= qs.length ? qs.slice(0, size) : [...qs, ...Array.from({ length: size - qs.length }, (_, k) => blankQuestion(qs.length + k))]));
     setCount(size);
   };
   const fillFromList = () => {
-    if(uploadedPdf)setConfirmedParts(false);
+    if(uploadedPdf){setConfirmedParts(false);setExamTerms(false);}
     const rows = parseAnswerList(paste);
     if (!rows.length) return;
     if (questions.some(q => q.prompt || q.area)) {
@@ -193,8 +199,14 @@ export default function CreateAssessment({ id }) {
   const validParts=validRows(questions);
   const targetTotal=Number(declaredTotal);
   const totalsMatch=Number.isFinite(targetTotal)&&targetTotal>0&&Math.abs(totalMarks-targetTotal)<1e-6;
-  const paperReady=!uploadedPdf||(!!extraction&&validParts&&totalsMatch&&confirmedParts&&!pending);
+  const automaticExamReview=quickExam&&uploadedPdf&&uploadedExamReviewReady({extraction,questions,validParts,totalsMatch,pending});
+  const examReviewReady=automaticExamReview||confirmedParts;
+  const canAcceptExamTerms=quickExam&&!!paper&&!!scheme&&uploadedPdf&&!!extraction&&validParts&&totalsMatch
+    &&examReviewReady&&!pending&&!paperUploading&&!schemeUploading&&markingAvailable!==null;
+  const finalPaperConfirmed=confirmedParts||(quickExam&&automaticExamReview&&examTerms);
+  const paperReady=!uploadedPdf||(!!extraction&&validParts&&totalsMatch&&finalPaperConfirmed&&!pending);
   function acceptExtraction(detected){
+    setExamTerms(false);
     const rows=Array.isArray(detected.rows)?detected.rows:[];
     setExtraction(detected);setQuestions(rows);setCount(rows.length||'');
     const total=Number(detected.declaredTotal);
@@ -210,6 +222,8 @@ export default function CreateAssessment({ id }) {
     if(assignment&&(!paper&&!scheme||[paper,scheme].some(f=>f&&!/\.(pdf|docx)$/i.test(f.name))))return setError('Upload an assignment brief or rubric as PDF or DOCX.');
     if(assignment&&!paper&&!instructions.trim())return setError('Enter the assignment task instructions when uploading only a rubric.');
     if(paperUploading||schemeUploading||generating)return setError('Wait for the current operation to finish.');
+    if(quickExam&&(!paper||!scheme||!uploadedPdf))return setError('Upload the question paper PDF and mark scheme.');
+    if(quickExam&&(!canAcceptExamTerms||!examTerms))return setError('Complete the paper check and accept the terms before submitting.');
     if(sourceMode==='generate'&&(!generationCurrent||!canGenerate||!validParts||!teacherCriteriaReady(questions)))return setError('Generate the assessment and review each question and marking criterion before publishing.');
     if (!assignment && pending) return setError('Review the question paper draft first.');
     if(!assignment&&!paperReady)return setError('Review every labelled part and mark allocation and confirm the original paper total before publishing.');
@@ -228,10 +242,10 @@ export default function CreateAssessment({ id }) {
     };
     if(assignment)Object.assign(body,{duration_minutes:null,results_release:'teacher',grade_boundaries:null,exam_mode:false,
       questions:[{id:questions[0]?.id,question_number:'1',question_type:'extended',marks_available:0,prompt:instructions.trim()||'Complete the unit assignment using the attached assignment brief and any rubric or assessment criteria provided.'}]});
-    if(uploadedPdf&&!assignment)body.paper_review={confirmed:confirmedParts,total_marks:targetTotal,part_count:questions.length};
-    if(!assignment&&form.auto_ai_marking){
+    if(uploadedPdf&&!assignment)body.paper_review={confirmed:finalPaperConfirmed,total_marks:targetTotal,part_count:questions.length};
+    if(!assignment&&(quickExam?examAutoMark:form.auto_ai_marking)){
       if(!(paper&&scheme)&&!teacherCriteriaReady(questions))return setError('Upload the paper and marking scheme or enter criteria for every question before enabling automatic AI marking.');
-      if(!id&&!window.confirm('Allow automatic AI marking of learner responses against the uploaded scheme or teacher-entered criteria? Confirm permission to process learner answers without learner names.'))return;
+      if(!id&&!quickExam&&!window.confirm('Allow automatic AI marking of learner responses against the uploaded scheme or teacher-entered criteria? Confirm permission to process learner answers without learner names.'))return;
       body.auto_ai_marking=true;body.ai_consent=true;
     }
     else if(id&&!assignment)body.auto_ai_marking=false;
@@ -246,6 +260,25 @@ export default function CreateAssessment({ id }) {
     } catch (err) { setError(err.message); }
     setBusy(false);
   }
+
+  const timingCard=(
+<div className="acc-card">
+            <h2>{quickExam?'3. Exam settings':'4. When learners can take it'}</h2>
+            <label className="acc-check"><input type="checkbox" disabled={started} checked={!!form.exam_mode} onChange={e => setForm({ ...form, exam_mode: e.target.checked, ...(!e.target.checked?{strict_exam_mode:false}:{}) })} />Supervised exam mode</label>
+            {form.type==='exam'&&(strictAvailable||form.strict_exam_mode)&&<label className="acc-check"><input type="checkbox" disabled={started} checked={!!form.strict_exam_mode} onChange={e=>setForm(f=>({...f,strict_exam_mode:e.target.checked,exam_mode:e.target.checked||f.exam_mode}))}/>Strict exam mode</label>}
+            <div className="acc-grid3">
+              <label>Start time <span className="acc-req">*</span><input required type="datetime-local" value={form.start} onChange={set('start')} /></label>
+              <label>Finish time <span className="acc-req">*</span><input required type="datetime-local" value={form.end} onChange={set('end')} /></label>
+              <label>Time limit in minutes <span className="acc-muted">(optional)</span><input type="number" min={1} max={10080} value={form.duration} onChange={set('duration')} placeholder="No limit" /></label>
+            </div>
+          </div>
+  );
+  const gradeBoundaryCard=(
+<details className="acc-card">
+            <summary>Grade boundaries (optional)</summary>
+            <textarea rows={2} value={boundaries} onChange={e => { setBoundaries(e.target.value); setBoundariesEdited(true); }} />
+          </details>
+  );
 
   const questionEditor=(<>            <div className="acc-inline">
               <label>{sourceMode==='generate'?'Number of questions':'Number of answer boxes'}<input disabled={started} type="number" min={1} max={300} value={count} onChange={e => setCount(e.target.value)} onBlur={e => resize(e.target.value)} /></label>
@@ -283,10 +316,10 @@ export default function CreateAssessment({ id }) {
                     <button type="button" disabled={questions.length >= 300} onClick={() => {
                       const next = [...questions];
                       next.splice(i + 1, 0, { ...blankQuestion(i+1), question_number: '' });
-                      setQuestions(next); setCount(next.length);if(uploadedPdf)setConfirmedParts(false);
+                      setQuestions(next); setCount(next.length);if(uploadedPdf){setConfirmedParts(false);setExamTerms(false);}
                     }}>Insert part below</button>
                     <button type="button" disabled={questions.length === 1} onClick={() => {
-                      setQuestions(questions.filter((_, j) => j !== i)); setCount(questions.length - 1);if(uploadedPdf)setConfirmedParts(false);
+                      setQuestions(questions.filter((_, j) => j !== i)); setCount(questions.length - 1);if(uploadedPdf){setConfirmedParts(false);setExamTerms(false);}
                     }}>Remove part</button>
                   </div>}
                 </div>
@@ -359,8 +392,9 @@ export default function CreateAssessment({ id }) {
               <label>Submission deadline<input required type="datetime-local" value={form.end} onChange={set('end')}/></label>
             </div>
           </section> : <>
+          {quickExam&&<>{timingCard}{gradeBoundaryCard}</>}
           <div className="acc-card">
-            <h2>3. Question source</h2>
+            <h2>{quickExam?'4. Upload exam':'3. Question source'}</h2>
             {!id&&<div className="acc-radios" role="radiogroup" aria-label="Question source">
               {canGenerate&&<label className={sourceMode==='generate'?'acc-selected':''}><input type="radio" disabled={paperUploading||schemeUploading||generating} name="questionSource" checked={sourceMode==='generate'} onChange={()=>changeSourceMode('generate')}/>Generate from topics</label>}
               <label className={sourceMode==='upload'?'acc-selected':''}><input type="radio" disabled={paperUploading||schemeUploading||generating} name="questionSource" checked={sourceMode==='upload'} onChange={()=>changeSourceMode('upload')}/>Upload paper</label>
@@ -389,7 +423,7 @@ export default function CreateAssessment({ id }) {
             </>}
             {sourceMode==='upload'&&<><div className="acc-grid2">
               {started ? <p>Original paper · {paper?.name}</p> : <DropZone label="Question paper" required={!id} value={paper} onBusy={setPaperUploading} onChange={(value, file) => { setPaper(value); setSourceFile(file || null); setSavedPaperUrl(null); setVisualIndex(null); setMapping(false); setExtraction(null);setDeclaredTotal('');setConfirmedParts(false);if(file&&/\.pdf$/i.test(file.name)){setQuestions([]);setCount('');setPending(true);}else setQuestions(rows => rows.map(q => ({ ...q, area: null }))); }} />}
-              <DropZone label="Mark scheme" value={scheme} onBusy={setSchemeUploading} onChange={(value,file) => {setScheme(value);setSchemeFile(file||null);if(uploadedPdf&&(file||schemeFile)){setPending(true);setConfirmedParts(false);} if(!id)setForm(f=>({...f,auto_ai_marking:!!value&&markingAvailable===true}));}} />
+              <DropZone label="Mark scheme" required={quickExam} value={scheme} onBusy={setSchemeUploading} onChange={(value,file) => {setScheme(value);setSchemeFile(file||null);if(uploadedPdf&&(file||schemeFile)){setPending(true);setConfirmedParts(false);} if(!id)setForm(f=>({...f,auto_ai_marking:!!value&&markingAvailable===true}));}} />
             </div>
             {started ? <Notice>Question layout locked: learners have started.</Notice> :
               <PartImport file={sourceFile} schemeFile={schemeFile} savedScheme={scheme?.existing?scheme:null} paper={paper} id={id} onPending={setPending} onExtract={acceptExtraction} onApply={rows => {
@@ -398,48 +432,40 @@ export default function CreateAssessment({ id }) {
               }} />}</>}
           </div>
 
-          <div className="acc-card">
-            <h2>4. When learners can take it</h2>
-            <label className="acc-check"><input type="checkbox" disabled={started} checked={!!form.exam_mode} onChange={e => setForm({ ...form, exam_mode: e.target.checked, ...(!e.target.checked?{strict_exam_mode:false}:{}) })} />Supervised exam mode</label>
-            {form.type==='exam'&&(strictAvailable||form.strict_exam_mode)&&<label className="acc-check"><input type="checkbox" disabled={started} checked={!!form.strict_exam_mode} onChange={e=>setForm(f=>({...f,strict_exam_mode:e.target.checked,exam_mode:e.target.checked||f.exam_mode}))}/>Strict exam mode</label>}
-            <div className="acc-grid3">
-              <label>Start time <span className="acc-req">*</span><input required type="datetime-local" value={form.start} onChange={set('start')} /></label>
-              <label>Finish time <span className="acc-req">*</span><input required type="datetime-local" value={form.end} onChange={set('end')} /></label>
-              <label>Time limit in minutes <span className="acc-muted">(optional)</span><input type="number" min={1} max={10080} value={form.duration} onChange={set('duration')} placeholder="No limit" /></label>
-            </div>
-          </div>
+          {!quickExam&&timingCard}
 
-          <div className="acc-card">
+          {!quickExam&&<div className="acc-card">
             <h2>5. Marking and results</h2>
             <label className="acc-check"><input type="checkbox" checked={!!form.auto_ai_marking} disabled={started||markingAvailable!==true||(!(paper&&scheme)&&!teacherCriteriaReady(questions))} onChange={e=>{if(!id||!e.target.checked||window.confirm('Confirm permission to send the marking criteria and learner answers without learner names to the configured AI provider.'))setForm(f=>({...f,auto_ai_marking:e.target.checked}));}}/>Automatically mark with AI using the uploaded scheme or teacher-entered criteria</label>
             {markingAvailable===false&&<Notice tone="warn">AI marking provider unavailable. Automatic answer checks and teacher review remain available.</Notice>}
 
             <p>Results remain private until you release them.</p>
-          </div>
+          </div>}
 
-          {(sourceMode!=='generate'||generation&&!generating)&&<div className="acc-card">
+          {(!quickExam||uploadedPdf)&&(sourceMode!=='generate'||generation&&!generating)&&<div className="acc-card">
             {uploadedPdf?<section aria-label="Detected question parts">
-              <h2 id="edit-parts">6. Question paper</h2>
-              <p className="acc-total" role="status">{pending?'Reading question paper…':questions.length+' question parts · '+totalMarks+' marks'}{!pending&&confirmedParts&&totalsMatch?' · Confirmed':''}</p>
-              {!pending&&extraction&&<label>Original paper total <input type="number" min={1} max={30000} step="0.5" value={declaredTotal} readOnly={Number(extraction.declaredTotal)>0} onChange={e=>{setDeclaredTotal(e.target.value);setConfirmedParts(false);}}/></label>}
+              <h2 id="edit-parts">{quickExam?'Paper check':'6. Question paper'}</h2>
+              <p className="acc-total" role="status">{pending?'Reading question paper…':questions.length+' question parts · '+totalMarks+' marks'}{!pending&&(confirmedParts||automaticExamReview)&&totalsMatch?(quickExam?' · Ready':' · Confirmed'):''}</p>
+              {!pending&&extraction&&(!quickExam||!automaticExamReview)&&<label>Original paper total <input type="number" min={1} max={30000} step="0.5" value={declaredTotal} readOnly={Number(extraction.declaredTotal)>0} onChange={e=>{setDeclaredTotal(e.target.value);setConfirmedParts(false);setExamTerms(false);}}/></label>}
               {!pending&&extraction&&!totalsMatch&&<p className="acc-small" role="status">{targetTotal>0?Math.abs(Number((targetTotal-totalMarks).toFixed(6)))+' '+(totalMarks<targetTotal?'marks missing':'extra marks'):'Enter the original total.'}</p>}
               {!pending&&extraction&&!validParts&&<p className="acc-small" role="status">Check question labels and marks.</p>}
-              {!pending&&<details open={!paperReady}><summary>Review or correct detected questions</summary>{questionEditor}
-                {extraction&&<>{(extraction.issues||[]).map((issue,i)=><p key={i} className="acc-muted">{String(issue)}</p>)}
-                <label className="acc-check"><input type="checkbox" checked={confirmedParts} disabled={!validParts||!totalsMatch} onChange={e=>setConfirmedParts(e.target.checked)}/>I checked each question label, answer box and marks against the original paper.</label></>}
+              {!pending&&<details open={quickExam?!examReviewReady:!paperReady}><summary>{quickExam&&examReviewReady?'Review questions (optional)':'Review or correct detected questions'}</summary>{questionEditor}
+                {extraction&&(!quickExam||!automaticExamReview)&&<>{(extraction.issues||[]).map((issue,i)=><p key={i} className="acc-muted">{String(issue)}</p>)}
+                <label className="acc-check"><input type="checkbox" checked={confirmedParts} disabled={!validParts||!totalsMatch} onChange={e=>{setConfirmedParts(e.target.checked);setExamTerms(false);}}/>I checked each question label, answer box and marks against the original paper.</label></>}
               </details>}
             </section>:<><h2 id="edit-parts">6. {sourceMode==='generate'?'Review generated questions':'Edit questions and marking criteria'}</h2>{sourceMode==='generate'?<><p>{questions.length} questions · {totalMarks} marks</p><details open><summary>Review or edit questions and marking criteria</summary>{questionEditor}</details></>:questionEditor}</>}
           </div>}
 
-          <details className="acc-card">
-            <summary>Grade boundaries (optional)</summary>
-            <textarea rows={2} value={boundaries} onChange={e => { setBoundaries(e.target.value); setBoundariesEdited(true); }} />
-          </details>
+          {!quickExam&&gradeBoundaryCard}
 
           </>}
           <Notice tone="error">{error}</Notice>
+          {quickExam&&paper&&scheme&&<div className="acc-card">
+            {markingAvailable===false&&<Notice tone="warn">AI marking is unavailable. Teacher marking remains available.</Notice>}
+            <label className="acc-check"><input type="checkbox" required checked={examTerms} disabled={!canAcceptExamTerms} onChange={e=>setExamTerms(e.target.checked)}/><span>I accept the <a href="/terms/" target="_blank" rel="noreferrer">terms and conditions</a>, confirm the uploaded paper and mark scheme belong together{examAutoMark?', and authorise AI marking of responses without learner names':''}.</span></label>
+          </div>}
           <div className="acc-submit">
-            <button className="primary acc-big" disabled={busy || generating || paperUploading || schemeUploading || (sourceMode==='generate'&&(!generationCurrent||!canGenerate||!validParts||!teacherCriteriaReady(questions))) || (!assignment && (pending||!paperReady))}><FileText size={18} />{busy ? 'Saving…' : id ? 'Save changes' : 'Create assessment'}</button>
+            <button className="primary acc-big" disabled={busy || generating || paperUploading || schemeUploading || (quickExam&&(!canAcceptExamTerms||!examTerms)) || (sourceMode==='generate'&&(!generationCurrent||!canGenerate||!validParts||!teacherCriteriaReady(questions))) || (!assignment && (pending||!paperReady))}><FileText size={18} />{busy ? 'Saving…' : id ? 'Save changes' : quickExam?'Submit exam':'Create assessment'}</button>
           </div>
           </>}
         </form>
